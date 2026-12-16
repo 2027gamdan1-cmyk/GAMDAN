@@ -1,16 +1,16 @@
-﻿# ============================================================
-# PRIVILEGES: function EXECUTE hardening (baseline companion)
-# Date: 2026-08-18
-#
-# The schema/functions/triggers baselines are generated schema-only and do
-# NOT capture grants. Supabase grants default PUBLIC EXECUTE on new
-# functions, which lets the anon role invoke every one of them. This file
-# re-applies the hardening applied to the live project:
-#   - revoke EXECUTE from PUBLIC and anon
-#   - grant EXECUTE to authenticated only (frontend role)
-# service_role keeps its explicit grants. The 12 functions used by RLS
-# policies / views are intentionally left anon-executable.
-# ============================================================
+-- ============================================================
+-- PRIVILEGES: function EXECUTE hardening (baseline companion)
+-- Date: 2026-08-18
+--
+-- The schema/functions/triggers baselines are generated schema-only and do
+-- NOT capture grants. Supabase grants default PUBLIC EXECUTE on new
+-- functions, which lets the anon role invoke every one of them. This file
+-- re-applies the hardening applied to the live project:
+--   - revoke EXECUTE from PUBLIC and anon
+--   - grant EXECUTE to authenticated only (frontend role)
+-- service_role keeps its explicit grants. The 12 functions used by RLS
+-- policies / views are intentionally left anon-executable.
+-- ============================================================
 
 GRANT EXECUTE ON FUNCTION admin_recalculate_all_stock(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION api_v1_fin_generate_grn_je(uuid,uuid,uuid) TO authenticated;
@@ -158,7 +158,7 @@ GRANT EXECUTE ON FUNCTION prevent_sys_domain_events_payload_update() TO authenti
 GRANT EXECUTE ON FUNCTION prevent_system_account_modification() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_expense_v2(uuid, uuid, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_payment(uuid, uuid, text, numeric, date, uuid, text, uuid, text, text, text, text, numeric, numeric, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.commit_purchase_invoice(uuid, uuid, uuid, jsonb, numeric, text, date, text, uuid, text, text, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.commit_purchase_invoice(uuid, uuid, uuid, jsonb, numeric, text, date, text, uuid, text, text, uuid, date) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_purchase_return(uuid, uuid, uuid, jsonb, text, text, numeric, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_sale_return(uuid, uuid, uuid, jsonb, numeric, text, uuid, text, text, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.commit_sales_invoice_v2(uuid, date, date, jsonb, text, text, text, numeric, text, uuid) TO authenticated;
@@ -499,8 +499,8 @@ REVOKE EXECUTE ON FUNCTION public.commit_expense_v2(uuid, uuid, jsonb) FROM anon
 REVOKE EXECUTE ON FUNCTION public.commit_expense_v2(uuid, uuid, jsonb) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.commit_payment(uuid, uuid, text, numeric, date, uuid, text, uuid, text, text, text, text, numeric, numeric, uuid) FROM anon;
 REVOKE EXECUTE ON FUNCTION public.commit_payment(uuid, uuid, text, numeric, date, uuid, text, uuid, text, text, text, text, numeric, numeric, uuid) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.commit_purchase_invoice(uuid, uuid, uuid, jsonb, numeric, text, date, text, uuid, text, text, uuid) FROM anon;
-REVOKE EXECUTE ON FUNCTION public.commit_purchase_invoice(uuid, uuid, uuid, jsonb, numeric, text, date, text, uuid, text, text, uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.commit_purchase_invoice(uuid, uuid, uuid, jsonb, numeric, text, date, text, uuid, text, text, uuid, date) FROM anon;
+REVOKE EXECUTE ON FUNCTION public.commit_purchase_invoice(uuid, uuid, uuid, jsonb, numeric, text, date, text, uuid, text, text, uuid, date) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.commit_purchase_return(uuid, uuid, uuid, jsonb, text, text, numeric, uuid) FROM anon;
 REVOKE EXECUTE ON FUNCTION public.commit_purchase_return(uuid, uuid, uuid, jsonb, text, text, numeric, uuid) FROM PUBLIC;
 REVOKE EXECUTE ON FUNCTION public.commit_sale_return(uuid, uuid, uuid, jsonb, numeric, text, uuid, text, text, uuid) FROM anon;

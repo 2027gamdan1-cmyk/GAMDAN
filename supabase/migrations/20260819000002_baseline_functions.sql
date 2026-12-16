@@ -1,3 +1,5 @@
+SET check_function_bodies = off;
+
 -- ============================================================
 -- BASELINE: all public functions (exact definitions)
 -- Generated 2026-08-18 from project zzthamxjxnxzzpswllid (schema-only, public schema).
@@ -107,7 +109,7 @@ BEGIN
 
     RETURN v_created;
 END;
-$function$
+$function$;
 
 -- ===== admin_recalculate_all_stock =====
 
@@ -173,7 +175,7 @@ BEGIN
     'completed_at', now()
   );
 END;
-$function$
+$function$;
 
 -- ===== api_v1_fin_generate_grn_je =====
 
@@ -246,7 +248,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_fin_post_journal_entry =====
 
@@ -353,7 +355,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_inv_create_warehouse =====
 
@@ -374,7 +376,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', false, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_inv_record_movement =====
 
@@ -454,7 +456,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', false, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_accept_grn =====
 
@@ -573,7 +575,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_act_on_pr =====
 
@@ -614,7 +616,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_add_supplier_product =====
 
@@ -649,7 +651,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_approve_supplier =====
 
@@ -675,7 +677,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_approve_variance =====
 
@@ -695,7 +697,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'message', 'Variance approved. Invoice ready for payment.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_award_rfq =====
 
@@ -733,7 +735,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'rfq_id', v_rfq_id, 'message', 'RFQ awarded successfully.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_block_supplier =====
 
@@ -762,7 +764,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_calculate_ranking =====
 
@@ -791,7 +793,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'recommended_quotation_id', v_best_quotation_id, 'message', 'Ranking calculated.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_calculate_supplier_metrics =====
 
@@ -859,7 +861,7 @@ BEGIN
         'rfq_response_rate', v_rfq_response_rate, 'price_variance_avg', v_price_variance_avg);
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_cancel_po =====
 
@@ -885,7 +887,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'message', 'PO cancelled.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_cancel_pr =====
 
@@ -915,7 +917,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_close_rfq =====
 
@@ -932,7 +934,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'message', 'RFQ closed.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_create_grn =====
 
@@ -967,7 +969,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'grn_id', v_grn_id, 'grn_number', v_grn_number);
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_create_po_from_quotation =====
 
@@ -1016,7 +1018,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'po_id', v_po_id, 'po_number', v_po_number, 'message', 'PO created from awarded quotation.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_create_pr =====
 
@@ -1058,7 +1060,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_create_rfq =====
 
@@ -1095,7 +1097,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'rfq_id', v_rfq_id, 'rfq_number', v_rfq_number);
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_create_supplier =====
 
@@ -1130,7 +1132,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_instantiate_pr_workflow =====
 
@@ -1179,7 +1181,7 @@ BEGIN
         ('publish_event', '{"event_type": "purchase_request.rejected"}');
     RETURN v_workflow_id;
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_invite_supplier_to_rfq =====
 
@@ -1205,7 +1207,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'message', 'Supplier invited and notified.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_issue_po =====
 
@@ -1227,7 +1229,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'po_number', v_po.po_number, 'message', 'PO issued.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_publish_rfq =====
 
@@ -1258,7 +1260,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'rfq_id', p_rfq_id, 'suppliers_invited', array_length(p_supplier_ids, 1), 'auto_close_scheduled_at', v_rfq.submission_deadline, 'message', 'RFQ published and supplier notifications queued.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_record_supplier_document =====
 
@@ -1291,7 +1293,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_run_three_way_match =====
 
@@ -1346,7 +1348,7 @@ BEGIN
         'message', CASE WHEN v_is_successful THEN 'Three-way match successful. Invoice is ready for payment.' ELSE 'Discrepancies found. Review and approve variance or contact supplier.' END);
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_schedule_analytics_job =====
 
@@ -1369,7 +1371,7 @@ BEGIN
         'message', 'Analytics batch job scheduled for ' || v_period_start || ' to ' || v_period_end);
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_score_quotation =====
 
@@ -1390,7 +1392,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'message', 'Scores updated.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_start_evaluation =====
 
@@ -1416,7 +1418,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'evaluation_id', v_evaluation_id, 'message', 'Evaluation started.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_submit_pr =====
 
@@ -1456,7 +1458,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_submit_quotation =====
 
@@ -1513,7 +1515,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'quotation_id', v_quotation_id, 'total_amount', v_grand_total, 'message', 'Quotation submitted successfully.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_submit_supplier_approval =====
 
@@ -1538,7 +1540,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_update_supplier_scores =====
 
@@ -1569,7 +1571,7 @@ BEGIN
     RETURN jsonb_build_object('success', TRUE, 'overall_score', v_overall, 'message', 'Supplier scores updated.');
 EXCEPTION WHEN OTHERS THEN RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_update_supplier_terms =====
 
@@ -1600,7 +1602,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_prc_upsert_supplier_price =====
 
@@ -1629,7 +1631,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('success', FALSE, 'error', SQLERRM);
 END;
-$function$
+$function$;
 
 -- ===== api_v1_sys_enqueue_job =====
 
@@ -1655,7 +1657,7 @@ BEGIN
     ) RETURNING job_id INTO v_job_id;
     RETURN v_job_id;
 END;
-$function$
+$function$;
 
 -- ===== api_v1_sys_is_feature_enabled =====
 
@@ -1685,7 +1687,7 @@ BEGIN
     END IF;
     RETURN TRUE;
 END;
-$function$
+$function$;
 
 -- ===== api_v1_sys_publish_event =====
 
@@ -1708,7 +1710,7 @@ BEGIN
     PERFORM pg_notify('new_domain_event', v_event_id::text);
     RETURN v_event_id;
 END;
-$function$
+$function$;
 
 -- ===== api_v1_sys_worker_heartbeat =====
 
@@ -1726,7 +1728,7 @@ BEGIN
         RAISE EXCEPTION 'SYS-005: Worker % not registered', p_worker_id;
     END IF;
 END;
-$function$
+$function$;
 
 -- ===== assemble_kit =====
 
@@ -1797,7 +1799,7 @@ BEGIN
         'adj_in', 'kit_assembly', p_kit_product_id, p_user_id
     );
 END;
-$function$
+$function$;
 
 -- ===== assert_account_belongs_to_company =====
 
@@ -1825,7 +1827,7 @@ BEGIN
       p_param_name, p_account_id, v_account_company, p_company_id;
   END IF;
 END;
-$function$
+$function$;
 
 -- ===== assert_party_belongs_to_company =====
 
@@ -1853,7 +1855,7 @@ BEGIN
       p_param_name, p_party_id, v_party_company, p_company_id;
   END IF;
 END;
-$function$
+$function$;
 
 -- ===== assert_product_belongs_to_company =====
 
@@ -1881,7 +1883,7 @@ BEGIN
       p_param_name, p_product_id, v_product_company, p_company_id;
   END IF;
 END;
-$function$
+$function$;
 
 -- ===== audit_table_changes =====
 
@@ -1952,7 +1954,7 @@ BEGIN
 
     IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END;
-$function$
+$function$;
 
 -- ===== auto_assign_fiscal_year_to_invoice =====
 
@@ -1973,7 +1975,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== auto_fill_invoice_number =====
 
@@ -1988,7 +1990,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== auto_fill_payment_number =====
 
@@ -2003,7 +2005,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== auto_journal_from_invoice =====
 
@@ -2107,7 +2109,7 @@ BEGIN
 
   RETURN v_je_id;
 END;
-$function$
+$function$;
 
 -- ===== break_overdue_promises =====
 
@@ -2126,7 +2128,7 @@ BEGIN
       AND promise_date < CURRENT_DATE
     RETURNING id;
 END;
-$function$
+$function$;
 
 -- ===== bulk_adjust_stock =====
 
@@ -2200,7 +2202,7 @@ BEGIN
     'warehouse_id',   p_warehouse_id
   );
 END;
-$function$
+$function$;
 
 -- ===== bulk_update_product_prices =====
 
@@ -2245,7 +2247,7 @@ BEGIN
 
   RETURN jsonb_build_object('updated_count', v_updated, 'requested', jsonb_array_length(p_updates));
 END;
-$function$
+$function$;
 
 -- ===== calculate_product_cogs =====
 
@@ -2313,7 +2315,7 @@ BEGIN
   LEFT JOIN stock st     ON st.product_id = p.id
   WHERE p.id = p_product_id AND p.company_id = p_company_id;
 END;
-$function$
+$function$;
 
 -- ===== check_account_circular_reference =====
 
@@ -2358,7 +2360,7 @@ BEGIN
   
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== check_fiscal_year_overlap =====
 
@@ -2379,7 +2381,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== check_invoice_paid_status =====
 
@@ -2396,7 +2398,7 @@ BEGIN
    END IF;
    RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== check_journal_balance =====
 
@@ -2424,7 +2426,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== check_rate_limit =====
 
@@ -2451,7 +2453,7 @@ BEGIN
   UPDATE public.api_rate_limits SET request_count = request_count+1 WHERE company_id=p_company_id AND endpoint=p_endpoint;
   RETURN TRUE;
 END;
-$function$
+$function$;
 
 -- ===== check_stock_availability =====
 
@@ -2474,7 +2476,7 @@ BEGIN
     
     RETURN TRUE;
 END;
-$function$
+$function$;
 
 -- ===== cleanup_old_audit_logs =====
 
@@ -2487,7 +2489,7 @@ AS $function$
 BEGIN
   DELETE FROM audit_logs WHERE created_at < NOW() - INTERVAL '1 year';
 END;
-$function$
+$function$;
 
 -- ===== cleanup_old_records =====
 
@@ -2512,7 +2514,7 @@ BEGIN
 
   RAISE NOTICE 'cleanup_old_records: completed at %', NOW();
 END;
-$function$
+$function$;
 
 -- ===== commit_expense_v2 =====
 
@@ -2611,7 +2613,7 @@ BEGIN
 
   RETURN jsonb_build_object('id', v_expense_id, 'voucher_number', v_voucher_number);
 END;
-$function$
+$function$;
 
 -- ===== commit_payment =====
 
@@ -2657,7 +2659,7 @@ BEGIN
 
   RETURN jsonb_build_object('id', v_payment_id, 'payment_number', v_payment_number);
 END;
-$function$
+$function$;
 
 -- ===== commit_purchase_invoice =====
 
@@ -2806,7 +2808,7 @@ begin
     'status',       'posted'
   );
 end;
-$function$
+$function$;
 
 -- ===== commit_purchase_return =====
 
@@ -2939,7 +2941,7 @@ BEGIN
     'total_base', v_base_total, 'currency', p_currency, 'status', 'posted'
   );
 END;
-$function$
+$function$;
 
 -- ===== commit_sale_return =====
 
@@ -3077,7 +3079,7 @@ begin
     'total_base', round(v_total * p_exchange_rate, 4), 'currency', p_currency, 'status', 'posted'
   );
 end;
-$function$
+$function$;
 
 -- ===== commit_sales_invoice_v2 =====
 
@@ -3253,7 +3255,7 @@ EXCEPTION WHEN OTHERS THEN
   -- Automatic ROLLBACK of all changes (PostgreSQL transaction)
   RAISE;
 END;
-$function$
+$function$;
 
 -- ===== complete_promise =====
 
@@ -3274,7 +3276,7 @@ BEGIN
       AND company_id = p_company_id
       AND status = 'pending';
 END;
-$function$
+$function$;
 
 -- ===== convert_quotation_to_invoice =====
 
@@ -3385,7 +3387,7 @@ BEGIN
 
   RETURN v_invoice_id;
 END;
-$function$
+$function$;
 
 -- ===== create_cashbox =====
 
@@ -3445,7 +3447,7 @@ BEGIN
     'account_code', v_next_code
   );
 END;
-$function$
+$function$;
 
 -- ===== create_exchange_company =====
 
@@ -3507,7 +3509,7 @@ BEGIN
     'account_code', v_next_code
   );
 END;
-$function$
+$function$;
 
 -- ===== create_financial_bond =====
 
@@ -3611,7 +3613,7 @@ BEGIN
     'exchange_rate', v_effective_rate, 'status', 'success'
   );
 END;
-$function$
+$function$;
 
 -- ===== create_stock_transfer =====
 
@@ -3656,7 +3658,7 @@ BEGIN
 
     RETURN jsonb_build_object('success', true, 'transfer_id', v_transfer_id);
 END;
-$function$
+$function$;
 
 -- ===== disassemble_kit =====
 
@@ -3723,7 +3725,7 @@ BEGIN
         );
     END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== ensure_vehicle =====
 
@@ -3767,7 +3769,7 @@ BEGIN
 
     RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== finalize_audit_session =====
 
@@ -3833,7 +3835,7 @@ BEGIN
         'adjusted', v_adj_count
     );
 END;
-$function$
+$function$;
 
 -- ===== fn_accounting_health_check =====
 
@@ -3921,7 +3923,7 @@ begin
   where n.nspname='public' and p.proname like 'report_%'
   and pg_get_functiondef(p.oid) ~* 'LEFT\s+JOIN\s+journal_entry_lines\s+jel\s+ON\s+a\.id\s*=\s*jel\.account_id\s+AND\s+jel\.deleted_at\s+IS\s+NULL\s*$';
 end;
-$function$
+$function$;
 
 -- ===== fn_archive_supplier_price =====
 
@@ -3944,7 +3946,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_assert_company_access =====
 
@@ -3962,7 +3964,7 @@ BEGIN
     RAISE EXCEPTION 'access_denied: لا تملك صلاحية الوصول لبيانات هذه الشركة';
   END IF;
 END;
-$function$
+$function$;
 
 -- ===== fn_auto_post_invoice_journal =====
 
@@ -4117,7 +4119,7 @@ begin
   update journal_entries set status = 'posted' where id = v_je_id;
   return new;
 end;
-$function$
+$function$;
 
 
 -- ===== fn_auto_post_payment_journal =====
@@ -4249,7 +4251,7 @@ begin
   update journal_entries set status = 'posted' where id = v_je_id;
   return new;
 end;
-$function$
+$function$;
 
 
 -- ===== fn_check_fiscal_year_overlap =====
@@ -4270,7 +4272,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_inventory_transaction_tenant =====
 
@@ -4316,7 +4318,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_invoice_item_product_tenant =====
 
@@ -4347,7 +4349,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_invoice_party_tenant =====
 
@@ -4378,7 +4380,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_journal_line_account_postable =====
 
@@ -4405,7 +4407,7 @@ begin
 
   return new;
 end;
-$function$
+$function$;
 
 -- ===== fn_check_journal_line_account_tenant =====
 
@@ -4438,7 +4440,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_journal_line_entry_tenant =====
 
@@ -4468,7 +4470,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_journal_line_party_tenant =====
 
@@ -4504,7 +4506,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_payment_account_tenant =====
 
@@ -4535,7 +4537,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_check_payment_party_tenant =====
 
@@ -4566,7 +4568,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_get_account_id =====
 
@@ -4577,7 +4579,7 @@ CREATE OR REPLACE FUNCTION public.fn_get_account_id(p_company_id uuid, p_code te
  SET search_path TO 'public'
 AS $function$
   select id from public.accounts where company_id = p_company_id and code = p_code limit 1;
-$function$
+$function$;
 
 -- ===== fn_post_inventory_movement =====
 
@@ -4613,7 +4615,7 @@ BEGIN
 
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== fn_release_payment_allocations =====
 
@@ -4641,7 +4643,7 @@ BEGIN
     UPDATE payment_allocations SET deleted_at = now() WHERE id = v_alloc.id;
   END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== fn_require_inventory_cost =====
 
@@ -4659,7 +4661,7 @@ begin
   end if;
   return new;
 end;
-$function$
+$function$;
 
 -- ===== fn_reverse_inventory_for_reference =====
 
@@ -4701,7 +4703,7 @@ BEGIN
     );
   END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== fn_reverse_journal_entries =====
 
@@ -4742,7 +4744,7 @@ BEGIN
 
   RETURN v_result;
 END;
-$function$
+$function$;
 
 -- ===== fn_sync_invoice_paid_amount =====
 
@@ -4761,7 +4763,7 @@ BEGIN
   WHERE id = v_invoice_id;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_sync_party_stats =====
 
@@ -4792,7 +4794,7 @@ BEGIN
   WHERE id = v_party_id;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== fn_update_weighted_avg_cost =====
 
@@ -4838,7 +4840,7 @@ begin
 
   return new;
 end;
-$function$
+$function$;
 
 -- ===== fn_validate_invoice_business_rules =====
 
@@ -4876,7 +4878,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== generate_invoice_number =====
 
@@ -4908,7 +4910,7 @@ BEGIN
   RETURN v_prefix || '-' || TO_CHAR(CURRENT_DATE,'YYYYMMDD')
          || '-' || LPAD(v_count::text, 4, '0');
 END;
-$function$
+$function$;
 
 -- ===== generate_journal_entry_number =====
 
@@ -4927,7 +4929,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== generate_payment_number =====
 
@@ -4959,7 +4961,7 @@ BEGIN
   RETURN v_prefix || '-' || TO_CHAR(CURRENT_DATE, 'YYYYMMDD')
          || '-' || LPAD(v_count::text, 4, '0');
 END;
-$function$
+$function$;
 
 -- ===== get_account_ledger =====
 
@@ -5035,7 +5037,7 @@ BEGIN
 
   RETURN json_build_object(
     'openingBalance',v_opening_balance,'entries',v_entries,'accountType',v_account_type);
-END;$function$
+END;$function$;
 
 -- ===== get_all_parties =====
 
@@ -5097,7 +5099,7 @@ BEGIN
     AND (p_status = 'all' OR p.status = p_status)
   ORDER BY p.name ASC;
 END;
-$function$
+$function$;
 
 -- ===== get_all_products =====
 
@@ -5168,7 +5170,7 @@ AS $function$
     p.is_kit, p.has_core_charge, p.core_charge_amount,
     p.location, p.created_at, p.updated_at, p.deleted_at
   ORDER BY p.name_ar ASC;
-$function$
+$function$;
 
 -- ===== get_auth_companies =====
 
@@ -5181,7 +5183,7 @@ AS $function$
   SELECT company_id
   FROM user_company_roles
   WHERE user_id = auth.uid()
-$function$
+$function$;
 
 -- ===== get_auth_company_id =====
 
@@ -5196,7 +5198,7 @@ AS $function$
   WHERE user_id = auth.uid()
   ORDER BY created_at ASC
   LIMIT 1;
-$function$
+$function$;
 
 -- ===== get_bonds_stats =====
 
@@ -5246,7 +5248,7 @@ BEGIN
     'totals',json_build_object('receiptCount',v_receipt_count,'receiptAmount',v_receipt_amount,
       'paymentCount',v_payment_count,'paymentAmount',v_payment_amount,
       'netAmount',v_receipt_amount-v_payment_amount));
-END;$function$
+END;$function$;
 
 -- ===== get_cash_account =====
 
@@ -5269,7 +5271,7 @@ BEGIN
   LIMIT 1;
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== get_cash_liquidity =====
 
@@ -5294,7 +5296,7 @@ BEGIN
     AND je.deleted_at IS NULL AND jel.deleted_at IS NULL
     AND a.company_id=p_company_id AND (a.code LIKE '101%' OR a.code LIKE '102%');
   RETURN COALESCE(v_liquidity,0);
-END;$function$
+END;$function$;
 
 -- ===== get_changes_since =====
 
@@ -5384,7 +5386,7 @@ BEGIN
 
   RETURN v_result;
 END;
-$function$
+$function$;
 
 -- ===== get_company_settings =====
 
@@ -5437,7 +5439,7 @@ BEGIN
                    WHERE ucr.company_id = p_company_id)
   );
 END;
-$function$
+$function$;
 
 -- ===== get_customer_stats =====
 
@@ -5462,7 +5464,7 @@ BEGIN
   INTO result FROM parties p LEFT JOIN party_balances pb ON p.id=pb.party_id
   WHERE p.company_id=p_company_id AND p.type='customer' AND p.deleted_at IS NULL;
   RETURN result;
-END;$function$
+END;$function$;
 
 -- ===== get_dashboard_summary =====
 
@@ -5526,7 +5528,7 @@ BEGIN
           AND (p_branch_id IS NULL OR branch_id = p_branch_id))
   ));
 END;
-$function$
+$function$;
 
 -- ===== get_dashboard_summary =====
 
@@ -5550,7 +5552,7 @@ BEGIN
     'invoice_count', (SELECT COUNT(*) FROM public.invoices WHERE company_id=vc AND type='sale' AND status!='void' AND deleted_at IS NULL)
   ));
 END;
-$function$
+$function$;
 
 -- ===== get_dashboard_totals =====
 
@@ -5581,7 +5583,7 @@ BEGIN
   RETURN json_build_object(
     'total_sales',v_sales,'total_purchases',v_purchases,
     'total_expenses',v_expenses,'total_debts',v_debts,'total_supplier_debts',v_supplier_debts);
-END;$function$
+END;$function$;
 
 -- ===== get_dead_stock =====
 
@@ -5605,7 +5607,7 @@ BEGIN
   HAVING COALESCE(SUM(ps.quantity),0) > 0 AND (MAX(inv.issue_date) IS NULL OR (CURRENT_DATE-MAX(inv.issue_date)) > days_threshold)
   ORDER BY (COALESCE(SUM(ps.quantity),0)*p.cost_price) DESC LIMIT p_limit OFFSET p_offset;
 END;
-$function$
+$function$;
 
 -- ===== get_debt_analytics_summary =====
 
@@ -5682,7 +5684,7 @@ BEGIN
     ) INTO v_result;
     RETURN v_result;
 END;
-$function$
+$function$;
 
 -- ===== get_debt_followup_dashboard =====
 
@@ -5808,7 +5810,7 @@ BEGIN
     WHERE c.outstanding_balance > 0
     ORDER BY c.overdue_amount DESC NULLS LAST, days_overdue DESC NULLS LAST;
 END;
-$function$
+$function$;
 
 -- ===== get_debt_party_overview =====
 
@@ -5865,7 +5867,7 @@ BEGIN
     WHERE p.id = p_party_id AND p.company_id = p_company_id AND p.deleted_at IS NULL
     GROUP BY p.id, p.name, p.phone, pc.name, p.credit_limit;
 END;
-$function$
+$function$;
 
 -- ===== get_debt_today_tasks =====
 
@@ -5932,7 +5934,7 @@ BEGIN
         WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,
         sub.amount DESC NULLS LAST;
 END;
-$function$
+$function$;
 
 -- ===== get_expense_categories_summary =====
 
@@ -5958,7 +5960,7 @@ BEGIN
     ORDER BY total_amount DESC
     LIMIT 10;
 END;
-$function$
+$function$;
 
 -- ===== get_expense_stats =====
 
@@ -5977,7 +5979,7 @@ BEGIN
     FROM public.expenses e WHERE e.company_id=vc AND e.status!='void' AND e.deleted_at IS NULL
   ) result);
 END;
-$function$
+$function$;
 
 -- ===== get_inventory_valuation =====
 
@@ -6003,7 +6005,7 @@ BEGIN
     'profit',v_market-v_cost,
     'profitMargin',CASE WHEN v_cost>0 THEN ROUND((v_market-v_cost)/v_cost*100,2) ELSE 0 END,
     'totalProducts',v_prods,'totalStock',v_stock);
-END;$function$
+END;$function$;
 
 -- ===== get_invoice_with_items =====
 
@@ -6041,7 +6043,7 @@ BEGIN
   FROM invoices inv LEFT JOIN parties pty ON pty.id = inv.party_id WHERE inv.id = p_invoice_id;
   RETURN v_result;
 END;
-$function$
+$function$;
 
 -- ===== get_item_movements_with_balance =====
 
@@ -6104,7 +6106,7 @@ BEGIN
   )
   SELECT p.*, SUM(p.raw_quantity) OVER (ORDER BY p.date ASC ROWS UNBOUNDED PRECEDING) AS balance_after
   FROM proc p ORDER BY p.date DESC;
-END;$function$
+END;$function$;
 
 -- ===== get_low_stock_products =====
 
@@ -6133,7 +6135,7 @@ BEGIN
     ORDER BY quantity ASC
     LIMIT 50;
 END;
-$function$
+$function$;
 
 -- ===== get_matching_inventory_products =====
 
@@ -6203,7 +6205,7 @@ BEGIN
 
     RETURN COALESCE(v_result, '[]'::jsonb);
 END;
-$function$
+$function$;
 
 -- ===== get_monthly_performance =====
 
@@ -6257,7 +6259,7 @@ BEGIN
     GROUP BY ms.month_idx, ms.month_nm
     ORDER BY ms.month_idx;
 END;
-$function$
+$function$;
 
 -- ===== get_next_invoice_number =====
 
@@ -6277,7 +6279,7 @@ BEGIN
   
   RETURN v_next::text;
 END;
-$function$
+$function$;
 
 -- ===== get_next_journal_entry_number =====
 
@@ -6297,7 +6299,7 @@ BEGIN
 
   RETURN v_next;
 END;
-$function$
+$function$;
 
 -- ===== get_next_sequence =====
 
@@ -6334,7 +6336,7 @@ BEGIN
   
   RETURN v_next::text;
 END;
-$function$
+$function$;
 
 -- ===== get_overdue_invoices =====
 
@@ -6385,7 +6387,7 @@ BEGIN
     AND (i.total_amount - i.paid_amount) > 0.01
   ORDER BY days_overdue DESC, remaining DESC;
 END;
-$function$
+$function$;
 
 -- ===== get_paginated_invoices =====
 
@@ -6506,7 +6508,7 @@ BEGIN
     )
   );
 END;
-$function$
+$function$;
 
 -- ===== get_party_all_balances =====
 
@@ -6523,7 +6525,7 @@ BEGIN
     WHERE pb.company_id = p_company_id AND pb.party_id = p_party_id
     ORDER BY pb.currency_code;
 END;
-$function$
+$function$;
 
 -- ===== get_party_balance_by_currency =====
 
@@ -6539,7 +6541,7 @@ BEGIN
     FROM public.party_balances_by_currency pb
     WHERE pb.company_id = p_company_id AND pb.party_id = p_party_id AND pb.currency_code = p_currency_code;
 END;
-$function$
+$function$;
 
 -- ===== get_party_statement =====
 
@@ -6583,7 +6585,7 @@ BEGIN
   ) t;
   RETURN v_movements;
 END;
-$function$
+$function$;
 
 -- ===== get_party_summary =====
 
@@ -6661,7 +6663,7 @@ BEGIN
 
   RETURN v_result;
 END;
-$function$
+$function$;
 
 -- ===== get_popular_products =====
 
@@ -6694,7 +6696,7 @@ BEGIN
   ORDER BY sales_count DESC, p.updated_at DESC
   LIMIT p_limit;
 END;
-$function$
+$function$;
 
 -- ===== get_potential_duplicates =====
 
@@ -6714,7 +6716,7 @@ BEGIN
     AND (similarity(a.name,b.name) > 0.7 OR (a.phone IS NOT NULL AND a.phone = b.phone))
   ORDER BY similarity DESC;
 END;
-$function$
+$function$;
 
 -- ===== get_product_analytics =====
 
@@ -6737,7 +6739,7 @@ BEGIN
         WHERE ii.product_id=p_product_id AND i.company_id=p_company_id AND i.type='purchase' AND i.deleted_at IS NULL AND i.issue_date >= CURRENT_DATE - p_days) purch,
        (SELECT COALESCE(SUM(ps.quantity),0) qty FROM public.product_stock ps WHERE ps.product_id=p_product_id) stock;
 END;
-$function$
+$function$;
 
 -- ===== get_product_fitment =====
 
@@ -6760,7 +6762,7 @@ BEGIN
   JOIN public.vehicles v ON pf.vehicle_id = v.id
   WHERE pf.product_id = p_id AND pf.company_id = p_company_id;
 END;
-$function$
+$function$;
 
 -- ===== get_product_stock_history =====
 
@@ -6815,7 +6817,7 @@ BEGIN
   ORDER BY it.created_at DESC, it.id DESC
   LIMIT p_limit;
 END;
-$function$
+$function$;
 
 -- ===== get_products_page =====
 
@@ -6877,7 +6879,7 @@ AS $function$
     )
   )
   FROM paged;
-$function$
+$function$;
 
 -- ===== get_purchase_stats =====
 
@@ -6897,7 +6899,7 @@ BEGIN
     'totalDebt', COALESCE((SELECT SUM(total_amount) FROM public.invoices WHERE company_id=vc AND type='purchase' AND status IN ('pending','partially_paid') AND deleted_at IS NULL), 0)
   ));
 END;
-$function$
+$function$;
 
 -- ===== get_sales_analytics =====
 
@@ -6922,7 +6924,7 @@ BEGIN
   v_avg_invoice := CASE WHEN v_invoice_count>0 THEN v_total_sales/v_invoice_count ELSE 0 END;
   RETURN jsonb_build_object('totalSales',v_total_sales,'totalReturns',v_total_returns,'netSales',v_net_sales,'invoiceCount',v_invoice_count,'averageInvoiceValue',v_avg_invoice);
 END;
-$function$
+$function$;
 
 -- ===== get_sales_chart_data =====
 
@@ -6958,7 +6960,7 @@ BEGIN
     v_day := v_day + INTERVAL '1 day';
   END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== get_sales_stats =====
 
@@ -6977,7 +6979,7 @@ BEGIN
     FROM public.invoices i WHERE i.company_id=vc AND i.type='sale' AND i.status!='void' AND i.deleted_at IS NULL
   ) result);
 END;
-$function$
+$function$;
 
 -- ===== get_similar_products =====
 
@@ -6998,7 +7000,7 @@ BEGIN
   WHERE p.company_id=p_company_id AND p.status!='archived' AND p.deleted_at IS NULL
     AND similarity(p.name_ar, p_name)>0.3
   ORDER BY similarity(p.name_ar, p_name) DESC LIMIT 5;
-END;$function$
+END;$function$;
 
 -- ===== get_stock_valuation =====
 
@@ -7021,7 +7023,7 @@ BEGIN
   WHERE p.company_id=p_company_id AND p.deleted_at IS NULL AND w.deleted_at IS NULL AND ps.quantity > 0;
   RETURN COALESCE(v_result, '{}');
 END;
-$function$
+$function$;
 
 -- ===== get_top_customers_by_revenue =====
 
@@ -7038,7 +7040,7 @@ BEGIN
   FROM parties p WHERE p.company_id=p_company_id AND p.type='customer' AND p.deleted_at IS NULL
   ORDER BY p.total_paid_amount DESC NULLS LAST LIMIT p_limit;
 END;
-$function$
+$function$;
 
 -- ===== get_top_products_and_customers =====
 
@@ -7095,7 +7097,7 @@ BEGIN
 
   RETURN NEXT;
 END;
-$function$
+$function$;
 
 -- ===== get_top_selling_products =====
 
@@ -7114,7 +7116,7 @@ BEGIN
   WHERE i.company_id=p_company_id AND i.type='sale' AND i.status IN ('posted','paid') AND i.deleted_at IS NULL AND i.issue_date >= CURRENT_DATE - p_days
   GROUP BY p.id, p.name_ar, p.sku, p.category_id ORDER BY total_sold DESC LIMIT p_limit;
 END;
-$function$
+$function$;
 
 -- ===== get_user_company_id =====
 
@@ -7126,7 +7128,7 @@ CREATE OR REPLACE FUNCTION public.get_user_company_id()
 AS $function$
   SELECT company_id FROM public.user_company_roles
   WHERE user_id = auth.uid() ORDER BY created_at ASC LIMIT 1;
-$function$
+$function$;
 
 -- ===== get_user_permissions =====
 
@@ -7141,7 +7143,7 @@ AS $function$
     JOIN public.user_profiles up ON up.role = rp.role
     WHERE up.id = auth.uid()
     ORDER BY rp.permission;
-$function$
+$function$;
 
 -- ===== get_user_profile =====
 
@@ -7193,7 +7195,7 @@ BEGIN
 
   RETURN COALESCE(v_result, '{}'::jsonb);
 END;
-$function$
+$function$;
 
 -- ===== get_user_role =====
 
@@ -7211,7 +7213,7 @@ BEGIN
         LIMIT 1
     );
 END;
-$function$
+$function$;
 
 -- ===== get_vehicle_products =====
 
@@ -7236,7 +7238,7 @@ BEGIN
   JOIN public.products p ON pf.product_id = p.id
   WHERE pf.vehicle_id = v_id AND p.company_id = p_company_id AND p.status = 'active';
 END;
-$function$
+$function$;
 
 -- ===== get_warehouses_with_stats =====
 
@@ -7258,7 +7260,7 @@ BEGIN
     AND (p_branch_id IS NULL OR w.branch_id = p_branch_id)
   GROUP BY w.id, w.name_ar, w.location ORDER BY w.is_primary DESC, w.name_ar;
 END;
-$function$
+$function$;
 
 -- ===== handle_new_user =====
 
@@ -7277,7 +7279,7 @@ BEGIN
   );
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== has_permission =====
 
@@ -7293,7 +7295,7 @@ AS $function$
         WHERE up.id = auth.uid()
         AND rp.permission = p_permission
     );
-$function$
+$function$;
 
 -- ===== incentive_actor =====
 
@@ -7305,7 +7307,7 @@ CREATE OR REPLACE FUNCTION public.incentive_actor(p_company_id uuid)
 AS $function$
 BEGIN
   RETURN COALESCE(auth.uid(), (SELECT user_id FROM user_company_roles WHERE company_id=p_company_id AND role IN ('owner','admin') ORDER BY created_at LIMIT 1));
-END; $function$
+END; $function$;
 
 -- ===== incentive_apply_adjustment =====
 
@@ -7327,7 +7329,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'ADJUSTMENT', 'incentive_adjustment', v_id, jsonb_build_object('type', p_adjustment_type, 'amount', p_amount, 'reason', p_reason));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_approve_invoice_allocation =====
 
@@ -7362,7 +7364,7 @@ BEGIN
 
   PERFORM incentive_log_audit(p_company_id, 'APPROVE', 'invoice_allocation', p_invoice_id, jsonb_build_object('company_id', p_company_id));
 END;
-$function$
+$function$;
 
 -- ===== incentive_assert_period_allows =====
 
@@ -7401,7 +7403,7 @@ BEGIN
     RAISE EXCEPTION 'period_not_postable: current state is %', v_period.state;
   END IF;
 END;
-$function$
+$function$;
 
 -- ===== incentive_calculate_period =====
 
@@ -7630,7 +7632,7 @@ EXCEPTION
      WHERE id = p_period_id AND company_id = p_company_id AND state = 'calculating';
     RAISE;
 END;
-$function$
+$function$;
 
 -- ===== incentive_check_allocation_complete =====
 
@@ -7660,7 +7662,7 @@ BEGIN
 
   RETURN v_sum = 100.0;
 END;
-$function$
+$function$;
 
 -- ===== incentive_create_assignment =====
 
@@ -7690,7 +7692,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'CREATE', 'incentive_assignment', v_id, jsonb_build_object('user_id', p_user_id, 'plan_id', p_plan_id));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_create_engineer_link =====
 
@@ -7791,7 +7793,7 @@ BEGIN
   PERFORM incentive_check_allocation_complete(p_invoice_id);
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_create_plan =====
 
@@ -7813,7 +7815,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'CREATE', 'incentive_plan', v_id, jsonb_build_object('name', p_name, 'basis', p_calculation_basis));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_create_rule =====
 
@@ -7835,7 +7837,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'CREATE', 'incentive_rule', v_id, jsonb_build_object('plan_id', p_plan_id, 'type', p_rule_type, 'method', p_calculation_method));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_create_target =====
 
@@ -7857,7 +7859,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'CREATE', 'incentive_target', v_id, jsonb_build_object('scope', p_target_scope, 'type', p_target_type, 'value', p_target_value));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_deactivate_assignment =====
 
@@ -7876,7 +7878,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'assignment_not_found'; END IF;
   PERFORM incentive_log_audit(p_company_id, 'UPDATE', 'incentive_assignment', p_assignment_id, jsonb_build_object('status', 'inactive'));
 END;
-$function$
+$function$;
 
 -- ===== incentive_deactivate_target =====
 
@@ -7895,7 +7897,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'target_not_found'; END IF;
   PERFORM incentive_log_audit(p_company_id, 'UPDATE', 'incentive_target', p_target_id, jsonb_build_object('status', 'inactive'));
 END;
-$function$
+$function$;
 
 -- ===== incentive_detect_pending_invoices =====
 
@@ -7928,7 +7930,7 @@ BEGIN
   END IF;
   RETURN v_count;
 END;
-$function$
+$function$;
 
 -- ===== incentive_detect_pending_invoices_system =====
 
@@ -7960,7 +7962,7 @@ BEGIN
   END LOOP;
   RETURN v_total;
 END;
-$function$
+$function$;
 
 -- ===== incentive_log_audit =====
 
@@ -7974,7 +7976,7 @@ BEGIN
   INSERT INTO audit_logs (company_id, user_id, action, entity, entity_id, details)
   VALUES (p_company_id, incentive_actor(p_company_id), p_action, p_entity, p_entity_id, p_details);
 END;
-$function$
+$function$;
 
 -- ===== incentive_mark_pending_resolved =====
 
@@ -7995,7 +7997,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'pending_record_not_found'; END IF;
   PERFORM incentive_log_audit(p_company_id, 'UPDATE', 'incentive_pending_invoices', p_pending_id, jsonb_build_object('new_status', p_status, 'reason', p_reason));
 END;
-$function$
+$function$;
 
 -- ===== incentive_open_period =====
 
@@ -8017,7 +8019,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'CREATE', 'incentive_period', v_id, jsonb_build_object('label', p_period_label, 'test', p_is_test_period));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_period_transition =====
 
@@ -8072,7 +8074,7 @@ BEGIN
     jsonb_build_object('new_state', p_new_state, 'required_permission', v_required_permission)
   );
 END;
-$function$
+$function$;
 
 -- ===== incentive_record_payment =====
 
@@ -8096,7 +8098,7 @@ BEGIN
   PERFORM incentive_log_audit(p_company_id, 'PAYMENT', 'incentive_payment', v_id, jsonb_build_object('amount', p_amount, 'calculation_id', p_calculation_id));
   RETURN v_id;
 END;
-$function$
+$function$;
 
 -- ===== incentive_revoke_engineer_link =====
 
@@ -8115,7 +8117,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'link_not_found'; END IF;
   PERFORM incentive_log_audit(p_company_id, 'UPDATE', 'incentive_engineer_link', p_link_id, jsonb_build_object('status', 'revoked'));
 END;
-$function$
+$function$;
 
 -- ===== incentive_update_plan =====
 
@@ -8143,7 +8145,7 @@ BEGIN
   WHERE id = p_plan_id AND company_id = p_company_id;
   PERFORM incentive_log_audit(p_company_id, 'UPDATE', 'incentive_plan', p_plan_id, v_old);
 END;
-$function$
+$function$;
 
 -- ===== incentive_void_calculation =====
 
@@ -8165,7 +8167,7 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'calculation_not_found'; END IF;
   PERFORM incentive_log_audit(p_company_id, 'VOID', 'incentive_calculation', p_calculation_id, jsonb_build_object('reason', p_reason));
 END;
-$function$
+$function$;
 
 -- ===== is_super_admin =====
 
@@ -8178,7 +8180,7 @@ AS $function$
   SELECT EXISTS (
     SELECT 1 FROM public.super_admins WHERE user_id = auth.uid()
   );
-$function$
+$function$;
 
 -- ===== is_valid_branch =====
 
@@ -8196,7 +8198,7 @@ AS $function$
         AND company_id = p_company_id
     )
   );
-$function$
+$function$;
 
 -- ===== log_audit_event =====
 
@@ -8205,7 +8207,7 @@ CREATE OR REPLACE FUNCTION public.log_audit_event()
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
-AS $function$ DECLARE v_company_id uuid; v_entity_id uuid; BEGIN v_company_id := COALESCE(NEW.company_id, OLD.company_id); v_entity_id := COALESCE(NEW.id, OLD.id); INSERT INTO public.audit_logs (company_id, user_id, action, entity, entity_id, details, created_at, updated_at) VALUES (v_company_id, auth.uid(), TG_OP, TG_TABLE_NAME, v_entity_id, jsonb_build_object('old_data', CASE WHEN TG_OP IN ('UPDATE','DELETE') THEN to_jsonb(OLD) ELSE NULL END, 'new_data', CASE WHEN TG_OP IN ('INSERT','UPDATE') THEN to_jsonb(NEW) ELSE NULL END), now(), now()); RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END; END; $function$
+AS $function$ DECLARE v_company_id uuid; v_entity_id uuid; BEGIN v_company_id := COALESCE(NEW.company_id, OLD.company_id); v_entity_id := COALESCE(NEW.id, OLD.id); INSERT INTO public.audit_logs (company_id, user_id, action, entity, entity_id, details, created_at, updated_at) VALUES (v_company_id, auth.uid(), TG_OP, TG_TABLE_NAME, v_entity_id, jsonb_build_object('old_data', CASE WHEN TG_OP IN ('UPDATE','DELETE') THEN to_jsonb(OLD) ELSE NULL END, 'new_data', CASE WHEN TG_OP IN ('INSERT','UPDATE') THEN to_jsonb(NEW) ELSE NULL END), now(), now()); RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END; END; $function$;
 
 -- ===== log_cron_backup_event =====
 
@@ -8233,7 +8235,7 @@ BEGIN
     );
   END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== log_table_changes =====
 
@@ -8283,7 +8285,7 @@ BEGIN
 
   RETURN NULL;
 END;
-$function$
+$function$;
 
 -- ===== normalize_arabic =====
 
@@ -8308,7 +8310,7 @@ BEGIN
         'g'
     );
 END;
-$function$
+$function$;
 
 -- ===== normalize_oem_v1 =====
 
@@ -8324,7 +8326,7 @@ BEGIN
   -- Remove spaces, hyphens, slashes, and periods, then uppercase
   RETURN UPPER(regexp_replace(input_text, '[\s\-\/\.]', '', 'g'));
 END;
-$function$
+$function$;
 
 -- ===== post_manual_journal =====
 
@@ -8422,7 +8424,7 @@ BEGIN
 
   RETURN v_journal_id;
 END;
-$function$
+$function$;
 
 
 -- ===== prc_publish_evaluation_status_changed_event =====
@@ -8441,7 +8443,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_grn_status_changed_event =====
 
@@ -8459,7 +8461,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_invoice_status_changed_event =====
 
@@ -8477,7 +8479,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_po_created_event =====
 
@@ -8493,7 +8495,7 @@ BEGIN
     );
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_po_status_changed_event =====
 
@@ -8511,7 +8513,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_pr_created_event =====
 
@@ -8527,7 +8529,7 @@ BEGIN
     );
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_pr_status_changed_event =====
 
@@ -8545,7 +8547,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_quotation_status_changed_event =====
 
@@ -8563,7 +8565,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_rfq_status_changed_event =====
 
@@ -8581,7 +8583,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_sla_violation_event =====
 
@@ -8597,7 +8599,7 @@ BEGIN
     );
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prc_publish_supplier_created_event =====
 
@@ -8612,7 +8614,7 @@ BEGIN
     );
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prevent_company_id_change =====
 
@@ -8627,7 +8629,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prevent_inventory_hard_delete =====
 
@@ -8643,7 +8645,7 @@ BEGIN
   WHERE id = OLD.id;
   RETURN NULL; -- يمنع الحذف الفعلي
 END;
-$function$
+$function$;
 
 -- ===== prevent_invoice_in_closed_fiscal_year =====
 
@@ -8665,7 +8667,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prevent_journal_entry_in_closed_fiscal_year =====
 
@@ -8691,7 +8693,7 @@ begin
 
   return new;
 end;
-$function$
+$function$;
 
 -- ===== prevent_negative_stock_on_sale =====
 
@@ -8707,7 +8709,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prevent_posted_journal_edit =====
 
@@ -8730,7 +8732,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prevent_posted_journal_line_modification =====
 
@@ -8756,7 +8758,7 @@ BEGIN
   END IF;
   RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
 END;
-$function$
+$function$;
 
 -- ===== prevent_posted_journal_modification =====
 
@@ -8775,7 +8777,7 @@ BEGIN
   END IF;
   RETURN CASE TG_OP WHEN 'DELETE' THEN OLD ELSE NEW END;
 END;
-$function$
+$function$;
 
 -- ===== prevent_sys_activity_log_modification =====
 
@@ -8789,7 +8791,7 @@ BEGIN
     RAISE EXCEPTION 'SYS-001: sys_activity_log is immutable. UPDATE and DELETE operations are strictly forbidden.';
     RETURN NULL;
 END;
-$function$
+$function$;
 
 -- ===== prevent_sys_domain_events_deletion =====
 
@@ -8803,7 +8805,7 @@ BEGIN
     RAISE EXCEPTION 'SYS-002: sys_domain_events records cannot be deleted. Archiving is the only allowed removal method.';
     RETURN NULL;
 END;
-$function$
+$function$;
 
 -- ===== prevent_sys_domain_events_payload_update =====
 
@@ -8825,7 +8827,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== prevent_system_account_modification =====
 
@@ -8853,7 +8855,7 @@ BEGIN
    END IF;
    RETURN COALESCE(NEW, OLD);
 END;
-$function$
+$function$;
 
 -- ===== process_sales_return =====
 
@@ -9060,7 +9062,7 @@ BEGIN
 EXCEPTION WHEN OTHERS THEN
   RAISE EXCEPTION '%', SQLERRM;
 END;
-$function$
+$function$;
 
 -- ===== process_stock_transfer =====
 
@@ -9101,7 +9103,7 @@ BEGIN
   UPDATE public.stock_transfers SET status='completed', updated_at=now() WHERE id = p_transfer_id;
   RETURN p_transfer_id;
 END;
-$function$
+$function$;
 
 -- ===== recalculate_all_party_balances =====
 
@@ -9147,7 +9149,7 @@ BEGIN
     RAISE NOTICE 'Party %: balance = %', r.id, new_balance;
   END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== recalculate_invoice_totals =====
 
@@ -9192,7 +9194,7 @@ BEGIN
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== recalculate_party_balance =====
 
@@ -9205,7 +9207,7 @@ AS $function$
 BEGIN
   RETURN public.recalculate_party_balance_from_ledger(p_party_id);
 END;
-$function$
+$function$;
 
 -- ===== recalculate_party_balance_from_ledger =====
 
@@ -9251,7 +9253,7 @@ BEGIN
 
   RETURN COALESCE(v_balance, 0);
 END;
-$function$
+$function$;
 
 -- ===== recalculate_product_stock =====
 
@@ -9298,7 +9300,7 @@ BEGIN
       updated_at = now();
   END LOOP;
 END;
-$function$
+$function$;
 
 -- ===== recalculate_product_stock_for_warehouse =====
 
@@ -9345,7 +9347,7 @@ BEGIN
     quantity   = EXCLUDED.quantity,
     updated_at = now();
 END;
-$function$
+$function$;
 
 -- ===== record_debt_reminder =====
 
@@ -9386,7 +9388,7 @@ BEGIN
 
     RETURN QUERY SELECT v_msg_id, v_act_id;
 END;
-$function$
+$function$;
 
 -- ===== report_balance_sheet =====
 
@@ -9444,7 +9446,7 @@ BEGIN
   category := 'الالتزامات'; amount := v_liabilities; type := 'liability'; RETURN NEXT;
   category := 'حقوق الملكية'; amount := v_equity; type := 'equity'; RETURN NEXT;
 END;
-$function$
+$function$;
 
 -- ===== report_cash_flow =====
 
@@ -9503,7 +9505,7 @@ BEGIN
   category := 'الاستثمار'; inflow := 0; outflow := 0; RETURN NEXT;
   category := 'التمويل'; inflow := v_financing_in; outflow := v_financing_out; RETURN NEXT;
 END;
-$function$
+$function$;
 
 -- ===== report_debt_aging =====
 
@@ -9532,7 +9534,7 @@ BEGIN
   GROUP BY pr.id, pr.name
   ORDER BY total DESC;
 END;
-$function$
+$function$;
 
 -- ===== report_debts =====
 
@@ -9594,7 +9596,7 @@ BEGIN
     'debts', v_debts
   );
 END;
-$function$
+$function$;
 
 -- ===== report_profit_loss =====
 
@@ -9640,7 +9642,7 @@ BEGIN
   category := 'المصروفات'; amount := v_expense; type := 'expense'; RETURN NEXT;
   category := 'صافي الربح/الخسارة'; amount := v_net_profit; type := 'net_profit'; RETURN NEXT;
 END;
-$function$
+$function$;
 
 -- ===== report_trial_balance =====
 
@@ -9679,7 +9681,7 @@ BEGIN
     AND a.deleted_at IS NULL
   ORDER BY a.code;
 END;
-$function$
+$function$;
 
 -- ===== resolve_vehicle_from_vin =====
 
@@ -9717,7 +9719,7 @@ BEGIN
         'vehicle', v_vehicle
     );
 END;
-$function$
+$function$;
 
 -- ===== restrict_journal_entry_update =====
 
@@ -9741,7 +9743,7 @@ begin
   end if;
   return new;
 end;
-$function$
+$function$;
 
 -- ===== reverse_audit_session =====
 
@@ -9789,7 +9791,7 @@ BEGIN
 
   RETURN jsonb_build_object('success', true, 'session_id', p_session_id, 'movements_reversed', v_count);
 END;
-$function$
+$function$;
 
 -- ===== reverse_stock_transfer =====
 
@@ -9838,7 +9840,7 @@ BEGIN
 
   RETURN jsonb_build_object('success', true, 'transfer_id', p_transfer_id, 'note', 'reversed_via_offsetting_movements');
 END;
-$function$
+$function$;
 
 -- ===== save_product_uoms =====
 
@@ -9866,7 +9868,7 @@ BEGIN
         END LOOP;
     END IF;
 END;
-$function$
+$function$;
 
 -- ===== search_by_oem =====
 
@@ -9980,7 +9982,7 @@ BEGIN
     ORDER BY match_quality ASC, stock_quantity DESC
     LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 20), 100));
 END;
-$function$
+$function$;
 
 -- ===== search_cached_parts =====
 
@@ -9995,7 +9997,7 @@ AS $function$
     FROM public.part_catalog_cache c
     WHERE c.provider = p_provider AND c.normalized_number = p_normalized_number
       AND (c.expires_at IS NULL OR c.expires_at > now());
-$function$
+$function$;
 
 -- ===== search_cached_xrefs =====
 
@@ -10009,7 +10011,7 @@ AS $function$
     FROM public.external_cross_references x
     WHERE x.provider = p_provider AND x.source_number = p_source_number
     ORDER BY x.confidence DESC NULLS LAST LIMIT 50;
-$function$
+$function$;
 
 -- ===== search_inventory =====
 
@@ -10083,7 +10085,7 @@ BEGIN
     ORDER BY search_score DESC
     LIMIT 200;
 END;
-$function$
+$function$;
 
 -- ===== search_inventory_paginated =====
 
@@ -10147,7 +10149,7 @@ BEGIN
     CASE WHEN p_sort_key='updated_at' AND p_sort_dir='desc' THEN p.updated_at END DESC
   LIMIT p_limit OFFSET p_offset;
 END;
-$function$
+$function$;
 
 -- ===== search_parties =====
 
@@ -10190,7 +10192,7 @@ BEGIN
     p.name
   LIMIT p_limit;
 END;
-$function$
+$function$;
 
 -- ===== send_webhook_event =====
 
@@ -10243,7 +10245,7 @@ EXCEPTION WHEN OTHERS THEN
   -- لا تُفشل العملية الأصلية بسبب خطأ في الـ webhook
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== set_current_timestamp_updated_at =====
 
@@ -10256,7 +10258,7 @@ BEGIN
   NEW.updated_at = timezone('utc', now());
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== set_updated_by =====
 
@@ -10269,7 +10271,7 @@ BEGIN
   NEW.updated_by := auth.uid();
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== set_vin_analyses_updated_at =====
 
@@ -10281,7 +10283,7 @@ BEGIN
     NEW.updated_at := now();
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== setup_new_company =====
 
@@ -10445,7 +10447,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== sync_allow_posting_on_parent_change =====
 
@@ -10460,7 +10462,7 @@ begin
   end if;
   return new;
 end;
-$function$
+$function$;
 
 -- ===== sync_journal_entry_lines_soft_delete =====
 
@@ -10489,7 +10491,7 @@ BEGIN
   
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== sync_party_stats_on_invoice_change =====
 
@@ -10542,7 +10544,7 @@ BEGIN
 
   RETURN COALESCE(NEW, OLD);
 END;
-$function$
+$function$;
 
 -- ===== sync_product_search_numbers =====
 
@@ -10607,7 +10609,7 @@ BEGIN
     ON CONFLICT DO NOTHING;
 
 END;
-$function$
+$function$;
 
 -- ===== test_active_accounts =====
 
@@ -10627,7 +10629,7 @@ BEGIN
   SELECT json_agg(row_to_json(a)) INTO res FROM active_accounts a WHERE company_id = p_company_id;
   RETURN res;
 END;
-$function$
+$function$;
 
 -- ===== trg_incentive_calc_guard =====
 
@@ -10680,7 +10682,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_incentive_lines_period_guard =====
 
@@ -10706,7 +10708,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_incentive_links_period_guard =====
 
@@ -10734,7 +10736,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_incentive_set_updated_at =====
 
@@ -10750,7 +10752,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_invoice_soft_delete_propagation =====
 
@@ -10775,7 +10777,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_set_journal_entry_number =====
 
@@ -10790,7 +10792,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_sync_inventory_stock_on_delete =====
 
@@ -10825,7 +10827,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_sync_product_search_numbers =====
 
@@ -10890,7 +10892,7 @@ BEGIN
 
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trg_update_product_stock =====
 
@@ -10944,7 +10946,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== trigger_set_updated_at =====
 
@@ -10957,7 +10959,7 @@ BEGIN
   NEW.updated_at = now();
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_invoice_status_on_payment =====
 
@@ -10983,7 +10985,7 @@ BEGIN
   
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_invoice_totals_from_items =====
 
@@ -11004,7 +11006,7 @@ BEGIN
   WHERE id = v_invoice_id;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_party_search_vector =====
 
@@ -11020,7 +11022,7 @@ BEGIN
     setweight(to_tsvector('simple', COALESCE(NEW.email, '')), 'B');
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_prc_timestamp =====
 
@@ -11033,7 +11035,7 @@ BEGIN
     NEW.updated_at = now();
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_product_search_vector =====
 
@@ -11054,7 +11056,7 @@ BEGIN
   );
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_quotation_updated_at =====
 
@@ -11067,7 +11069,7 @@ BEGIN
   NEW.updated_at := timezone('utc', now());
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_sys_job_queue_timestamp =====
 
@@ -11080,7 +11082,7 @@ BEGIN
     NEW.updated_at = now();
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_sys_job_types_timestamp =====
 
@@ -11093,7 +11095,7 @@ BEGIN
     NEW.updated_at = now();
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== update_updated_at_column =====
 
@@ -11105,7 +11107,7 @@ BEGIN
     NEW.updated_at = NOW();
     RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== user_can_manage_debts =====
 
@@ -11116,7 +11118,7 @@ CREATE OR REPLACE FUNCTION public.user_can_manage_debts()
  SET search_path TO ''
 AS $function$
     SELECT public.get_user_role() IN ('admin', 'manager', 'accountant');
-$function$
+$function$;
 
 -- ===== user_has_company_access =====
 
@@ -11133,7 +11135,7 @@ BEGIN
     AND company_id = p_company_id
   );
 END;
-$function$
+$function$;
 
 -- ===== user_is_admin_or_manager =====
 
@@ -11146,7 +11148,7 @@ AS $function$
 BEGIN
     RETURN public.get_user_role() IN ('admin', 'manager', 'owner');
 END;
-$function$
+$function$;
 
 -- ===== validate_data_integrity =====
 
@@ -11178,7 +11180,7 @@ BEGIN
     COUNT(*)||' تخصيص دفع بين شركات مختلفة'
   FROM payment_allocations pa JOIN payments py ON py.id=pa.payment_id JOIN invoices inv ON inv.id=pa.invoice_id
   WHERE py.company_id!=inv.company_id AND pa.deleted_at IS NULL;
-END;$function$
+END;$function$;
 
 -- ===== validate_journal_entry_balance =====
 
@@ -11203,7 +11205,7 @@ BEGIN
     
     RETURN TRUE;
 END;
-$function$
+$function$;
 
 -- ===== validate_payment_allocation_company =====
 
@@ -11227,7 +11229,7 @@ BEGIN
   NEW.company_id := v_payment_company;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== verify_company_access =====
 
@@ -11254,7 +11256,7 @@ BEGIN
   END IF;
   RETURN v_user_company_id;
 END;
-$function$
+$function$;
 
 -- ===== verify_invoice_item_total =====
 
@@ -11269,7 +11271,7 @@ BEGIN
   );
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== verify_invoice_paid_amount =====
 
@@ -11291,7 +11293,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 -- ===== void_bond =====
 
@@ -11318,7 +11320,7 @@ BEGIN
   UPDATE public.journal_entries SET status = 'void', updated_at = now()
   WHERE reference_type = 'payment' AND reference_id = p_payment_id;
 END;
-$function$
+$function$;
 
 -- ===== void_expense =====
 
@@ -11356,7 +11358,7 @@ BEGIN
 
   RETURN jsonb_build_object('success', true, 'expense_id', p_expense_id, 'reversal_journal_ids', v_new_jes);
 END;
-$function$
+$function$;
 
 -- ===== void_invoice =====
 
@@ -11425,5 +11427,5 @@ BEGIN
     'reversal_journal_ids', v_new_jes
   );
 END;
-$function$
+$function$;
 

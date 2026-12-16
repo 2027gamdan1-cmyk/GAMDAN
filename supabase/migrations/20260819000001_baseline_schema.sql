@@ -785,7 +785,7 @@ CREATE TABLE public.inv_stock_audit_items (
     product_id uuid NOT NULL,
     system_quantity numeric(15,4) NOT NULL DEFAULT 0,
     counted_quantity numeric(15,4),
-    variance numeric(15,4) DEFAULT (counted_quantity - system_quantity),
+    variance numeric(15,4) GENERATED ALWAYS AS (counted_quantity - system_quantity) STORED,
     notes text,
 CONSTRAINT inv_stock_audit_items_pkey PRIMARY KEY (id)
 );
@@ -825,7 +825,7 @@ CREATE TABLE public.inv_stock_movement_items (
     product_id uuid NOT NULL,
     quantity numeric(15,4) NOT NULL,
     unit_cost numeric(15,4) DEFAULT 0,
-    total_cost numeric(15,4) DEFAULT (quantity * unit_cost),
+    total_cost numeric(15,4) GENERATED ALWAYS AS (quantity * unit_cost) STORED,
     notes text,
 CONSTRAINT inv_stock_movement_items_pkey PRIMARY KEY (id)
 );
@@ -1885,7 +1885,7 @@ CREATE TABLE public.products (
     search_vector tsvector,
     updated_by uuid,
     location text,
-    global_search_text text DEFAULT ((((((((((((((((((COALESCE(name_ar, ''::text) || ' '::text) || COALESCE(sku, ''::text)) || ' '::text) || COALESCE(part_number, ''::text)) || ' '::text) || COALESCE(alternative_numbers, ''::text)) || ' '::text) || COALESCE(size, ''::text)) || ' '::text) || COALESCE(brand, ''::text)) || ' '::text) || COALESCE(description, ''::text)) || ' '::text) || COALESCE(specifications, ''::text)) || ' '::text) || COALESCE(location, ''::text)) || ' '::text) || COALESCE(barcode, ''::text)),
+    global_search_text text GENERATED ALWAYS AS (((((((((((((((((((COALESCE(name_ar, ''::text) || ' '::text) || COALESCE(sku, ''::text)) || ' '::text) || COALESCE(part_number, ''::text)) || ' '::text) || COALESCE(alternative_numbers, ''::text)) || ' '::text) || COALESCE(size, ''::text)) || ' '::text) || COALESCE(brand, ''::text)) || ' '::text) || COALESCE(description, ''::text)) || ' '::text) || COALESCE(specifications, ''::text)) || ' '::text) || COALESCE(location, ''::text)) || ' '::text) || COALESCE(barcode, ''::text))) STORED,
 CONSTRAINT products_pkey PRIMARY KEY (id)
 );
 
@@ -2680,6 +2680,8 @@ ALTER TABLE public.vehicle_products ADD CONSTRAINT vehicle_products_source_check
 ALTER TABLE public.vehicles ADD CONSTRAINT chk_vehicle_years CHECK ((year_end >= year_start));
 ALTER TABLE public.vin_analyses ADD CONSTRAINT vin_analyses_source_check CHECK ((source = ANY (ARRAY['manual'::text, 'ai'::text, 'hybrid'::text, 'vpic'::text, 'db'::text])));
 ALTER TABLE public.warehouses ADD CONSTRAINT warehouses_status_check CHECK ((status = ANY (ARRAY['active'::text, 'inactive'::text])));
+CREATE UNIQUE INDEX incentive_periods_company_id_uq ON public.incentive_periods USING btree (company_id, id);
+CREATE UNIQUE INDEX invoices_company_id_uq ON public.invoices USING btree (company_id, id);
 ALTER TABLE public.accounts ADD CONSTRAINT accounts_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
 ALTER TABLE public.accounts ADD CONSTRAINT accounts_currency_code_fkey FOREIGN KEY (currency_code) REFERENCES supported_currencies(code);
 ALTER TABLE public.accounts ADD CONSTRAINT accounts_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES accounts(id) ON DELETE SET NULL;
@@ -2751,6 +2753,7 @@ ALTER TABLE public.fin_accounts ADD CONSTRAINT fin_accounts_parent_id_fkey FOREI
 ALTER TABLE public.fin_journal_lines ADD CONSTRAINT fin_journal_lines_account_id_fkey FOREIGN KEY (account_id) REFERENCES fin_accounts(id) ON DELETE RESTRICT;
 ALTER TABLE public.fin_journal_lines ADD CONSTRAINT fin_journal_lines_journal_id_fkey FOREIGN KEY (journal_id) REFERENCES fin_journal_entries(id) ON DELETE CASCADE;
 ALTER TABLE public.fiscal_years ADD CONSTRAINT fiscal_years_company_id_fkey FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX incentive_calculations_company_id_uq ON public.incentive_calculations USING btree (company_id, id);
 ALTER TABLE public.incentive_adjustments ADD CONSTRAINT adjustments_calc_company_fk FOREIGN KEY (company_id, calculation_id) REFERENCES incentive_calculations(company_id, id) ON UPDATE CASCADE ON DELETE RESTRICT;
 ALTER TABLE public.incentive_adjustments ADD CONSTRAINT incentive_adjustments_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES profiles(id);
 ALTER TABLE public.incentive_adjustments ADD CONSTRAINT incentive_adjustments_calculation_id_fkey FOREIGN KEY (calculation_id) REFERENCES incentive_calculations(id) ON DELETE RESTRICT;
@@ -3084,52 +3087,10 @@ ALTER TABLE public.vehicle_products ADD CONSTRAINT uq_vehicle_product UNIQUE (ve
 ALTER TABLE public.vin_analyses ADD CONSTRAINT uq_vin_analyses_company_vin UNIQUE (company_id, vin);
 
 -- Indexes
-CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id);
-CREATE UNIQUE INDEX ai_part_lookup_cache_pkey ON public.ai_part_lookup_cache USING btree (id);
-CREATE UNIQUE INDEX ai_request_log_pkey ON public.ai_request_log USING btree (id);
-CREATE UNIQUE INDEX ai_usage_logs_pkey ON public.ai_usage_logs USING btree (id);
-CREATE UNIQUE INDEX api_rate_limits_company_id_endpoint_key ON public.api_rate_limits USING btree (company_id, endpoint);
-CREATE UNIQUE INDEX api_rate_limits_pkey ON public.api_rate_limits USING btree (id);
-CREATE UNIQUE INDEX audit_items_pkey ON public.audit_items USING btree (id);
 CREATE INDEX audit_logs_archive_company_id_created_at_entity_idx ON public.audit_logs_archive USING btree (company_id, created_at, entity);
 CREATE INDEX audit_logs_archive_entity_action_idx ON public.audit_logs_archive USING btree (entity, action);
-CREATE UNIQUE INDEX audit_logs_archive_pkey ON public.audit_logs_archive USING btree (id);
 CREATE INDEX audit_logs_archive_user_id_idx ON public.audit_logs_archive USING btree (user_id);
-CREATE UNIQUE INDEX audit_logs_pkey ON public.audit_logs USING btree (id);
-CREATE UNIQUE INDEX audit_sessions_pkey ON public.audit_sessions USING btree (id);
-CREATE UNIQUE INDEX backup_configs_pkey ON public.backup_configs USING btree (company_id);
-CREATE UNIQUE INDEX backup_logs_pkey ON public.backup_logs USING btree (id);
-CREATE UNIQUE INDEX branches_pkey ON public.branches USING btree (id);
-CREATE UNIQUE INDEX branches_unique_name_per_company ON public.branches USING btree (company_id, name);
 CREATE UNIQUE INDEX calc_active_uq ON public.incentive_calculations USING btree (company_id, period_id, user_id) WHERE (status <> ALL (ARRAY['cancelled'::text, 'reversed'::text]));
-CREATE UNIQUE INDEX cashboxes_pkey ON public.cashboxes USING btree (id);
-CREATE UNIQUE INDEX companies_pkey ON public.companies USING btree (id);
-CREATE UNIQUE INDEX customer_activities_pkey ON public.customer_activities USING btree (id);
-CREATE UNIQUE INDEX customer_notes_pkey ON public.customer_notes USING btree (id);
-CREATE UNIQUE INDEX customer_tag_assignments_pkey ON public.customer_tag_assignments USING btree (customer_id, tag_id);
-CREATE UNIQUE INDEX customer_tags_company_id_name_key ON public.customer_tags USING btree (company_id, name);
-CREATE UNIQUE INDEX customer_tags_pkey ON public.customer_tags USING btree (id);
-CREATE UNIQUE INDEX debt_followup_config_company_id_key ON public.debt_followup_config USING btree (company_id);
-CREATE UNIQUE INDEX debt_followup_config_pkey ON public.debt_followup_config USING btree (id);
-CREATE UNIQUE INDEX debt_message_log_pkey ON public.debt_message_log USING btree (id);
-CREATE UNIQUE INDEX debt_message_templates_pkey ON public.debt_message_templates USING btree (id);
-CREATE UNIQUE INDEX debt_payment_promises_pkey ON public.debt_payment_promises USING btree (id);
-CREATE UNIQUE INDEX exchange_companies_pkey ON public.exchange_companies USING btree (id);
-CREATE UNIQUE INDEX exchange_rates_pkey ON public.exchange_rates USING btree (id);
-CREATE UNIQUE INDEX expense_categories_pkey ON public.expense_categories USING btree (id);
-CREATE UNIQUE INDEX expenses_pkey ON public.expenses USING btree (id);
-CREATE UNIQUE INDEX external_cross_references_pkey ON public.external_cross_references USING btree (id);
-CREATE UNIQUE INDEX external_fitment_evidence_pkey ON public.external_fitment_evidence USING btree (id);
-CREATE UNIQUE INDEX feature_flags_key_key ON public.feature_flags USING btree (key);
-CREATE UNIQUE INDEX feature_flags_pkey ON public.feature_flags USING btree (id);
-CREATE UNIQUE INDEX fin_account_balances_company_id_account_id_fiscal_year_peri_key ON public.fin_account_balances USING btree (company_id, account_id, fiscal_year, period);
-CREATE UNIQUE INDEX fin_account_balances_pkey ON public.fin_account_balances USING btree (id);
-CREATE UNIQUE INDEX fin_accounts_company_id_code_key ON public.fin_accounts USING btree (company_id, code);
-CREATE UNIQUE INDEX fin_accounts_pkey ON public.fin_accounts USING btree (id);
-CREATE UNIQUE INDEX fin_journal_entries_company_id_journal_number_key ON public.fin_journal_entries USING btree (company_id, journal_number);
-CREATE UNIQUE INDEX fin_journal_entries_pkey ON public.fin_journal_entries USING btree (id);
-CREATE UNIQUE INDEX fin_journal_lines_pkey ON public.fin_journal_lines USING btree (id);
-CREATE UNIQUE INDEX fiscal_years_pkey ON public.fiscal_years USING btree (id);
 CREATE INDEX idx_accounts_company_id ON public.accounts USING btree (company_id);
 CREATE INDEX idx_accounts_currency_code ON public.accounts USING btree (currency_code);
 CREATE INDEX idx_accounts_parent_id ON public.accounts USING btree (parent_id);
@@ -3360,37 +3321,7 @@ CREATE INDEX idx_vin_analyses_vin ON public.vin_analyses USING btree (vin);
 CREATE INDEX idx_warehouses_branch_fk ON public.warehouses USING btree (branch_id) WHERE (branch_id IS NOT NULL);
 CREATE INDEX idx_warehouses_company_id ON public.warehouses USING btree (company_id);
 CREATE INDEX idx_warehouses_updated_by_fk ON public.warehouses USING btree (updated_by) WHERE (updated_by IS NOT NULL);
-CREATE UNIQUE INDEX incentive_adjustments_pkey ON public.incentive_adjustments USING btree (id);
-CREATE UNIQUE INDEX incentive_assignments_pkey ON public.incentive_assignments USING btree (id);
-CREATE UNIQUE INDEX incentive_calculation_lines_pkey ON public.incentive_calculation_lines USING btree (id);
-CREATE UNIQUE INDEX incentive_calculations_company_id_uq ON public.incentive_calculations USING btree (company_id, id);
-CREATE UNIQUE INDEX incentive_calculations_pkey ON public.incentive_calculations USING btree (id);
-CREATE UNIQUE INDEX incentive_engineer_links_pkey ON public.incentive_engineer_links USING btree (id);
-CREATE UNIQUE INDEX incentive_payments_pkey ON public.incentive_payments USING btree (id);
-CREATE UNIQUE INDEX incentive_pending_invoices_pkey ON public.incentive_pending_invoices USING btree (id);
-CREATE UNIQUE INDEX incentive_periods_company_id_uq ON public.incentive_periods USING btree (company_id, id);
-CREATE UNIQUE INDEX incentive_periods_pkey ON public.incentive_periods USING btree (id);
-CREATE UNIQUE INDEX incentive_plans_pkey ON public.incentive_plans USING btree (id);
-CREATE UNIQUE INDEX incentive_rules_pkey ON public.incentive_rules USING btree (id);
-CREATE UNIQUE INDEX incentive_targets_pkey ON public.incentive_targets USING btree (id);
-CREATE UNIQUE INDEX incentive_tiers_pkey ON public.incentive_tiers USING btree (id);
-CREATE UNIQUE INDEX inv_stock_audit_items_pkey ON public.inv_stock_audit_items USING btree (id);
-CREATE UNIQUE INDEX inv_stock_audits_company_id_audit_number_key ON public.inv_stock_audits USING btree (company_id, audit_number);
-CREATE UNIQUE INDEX inv_stock_audits_pkey ON public.inv_stock_audits USING btree (id);
-CREATE UNIQUE INDEX inv_stock_ledger_company_id_warehouse_id_product_id_key ON public.inv_stock_ledger USING btree (company_id, warehouse_id, product_id);
-CREATE UNIQUE INDEX inv_stock_ledger_pkey ON public.inv_stock_ledger USING btree (id);
-CREATE UNIQUE INDEX inv_stock_movement_items_pkey ON public.inv_stock_movement_items USING btree (id);
-CREATE UNIQUE INDEX inv_stock_movements_company_id_movement_number_key ON public.inv_stock_movements USING btree (company_id, movement_number);
-CREATE UNIQUE INDEX inv_stock_movements_pkey ON public.inv_stock_movements USING btree (id);
-CREATE UNIQUE INDEX inv_warehouses_company_id_code_key ON public.inv_warehouses USING btree (company_id, code);
-CREATE UNIQUE INDEX inv_warehouses_pkey ON public.inv_warehouses USING btree (id);
-CREATE UNIQUE INDEX inventory_session_drafts_pkey ON public.inventory_session_drafts USING btree (id);
 CREATE UNIQUE INDEX inventory_session_drafts_session_id_idx ON public.inventory_session_drafts USING btree (session_id);
-CREATE UNIQUE INDEX inventory_transactions_pkey ON public.inventory_transactions USING btree (id);
-CREATE UNIQUE INDEX invitations_pkey ON public.invitations USING btree (id);
-CREATE UNIQUE INDEX invoice_items_pkey ON public.invoice_items USING btree (id);
-CREATE UNIQUE INDEX invoices_company_id_uq ON public.invoices USING btree (company_id, id);
-CREATE UNIQUE INDEX invoices_pkey ON public.invoices USING btree (id);
 CREATE UNIQUE INDEX invoices_unique_number_per_company_type ON public.invoices USING btree (company_id, type, invoice_number);
 CREATE INDEX ix_assignments_company_plan ON public.incentive_assignments USING btree (company_id, plan_id);
 CREATE INDEX ix_assignments_company_user ON public.incentive_assignments USING btree (company_id, user_id, status);
@@ -3408,158 +3339,63 @@ CREATE INDEX ix_rules_company_plan ON public.incentive_rules USING btree (compan
 CREATE INDEX ix_rules_plan_active ON public.incentive_rules USING btree (plan_id, is_active, priority, deleted_at);
 CREATE INDEX ix_tiers_plan_order ON public.incentive_tiers USING btree (plan_id, tier_order);
 CREATE INDEX ix_tiers_rule ON public.incentive_tiers USING btree (rule_id);
-CREATE UNIQUE INDEX journal_entries_pkey ON public.journal_entries USING btree (id);
-CREATE UNIQUE INDEX journal_entries_unique_number_per_company ON public.journal_entries USING btree (company_id, entry_number);
-CREATE UNIQUE INDEX journal_entry_lines_pkey ON public.journal_entry_lines USING btree (id);
-CREATE UNIQUE INDEX links_invoice_user_uq ON public.incentive_engineer_links USING btree (invoice_id, user_id);
-CREATE UNIQUE INDEX messaging_config_company_id_key ON public.messaging_config USING btree (company_id);
-CREATE UNIQUE INDEX messaging_config_pkey ON public.messaging_config USING btree (id);
-CREATE UNIQUE INDEX monthly_targets_pkey ON public.monthly_targets USING btree (id);
-CREATE UNIQUE INDEX monthly_targets_unique ON public.monthly_targets USING btree (company_id, branch_id, year, month);
-CREATE UNIQUE INDEX notification_log_pkey ON public.notification_log USING btree (id);
-CREATE UNIQUE INDEX part_catalog_cache_pkey ON public.part_catalog_cache USING btree (id);
-CREATE UNIQUE INDEX part_compatibility_pkey ON public.part_compatibility USING btree (id);
-CREATE UNIQUE INDEX parties_pkey ON public.parties USING btree (id);
-CREATE UNIQUE INDEX party_categories_pkey ON public.party_categories USING btree (id);
-CREATE UNIQUE INDEX party_categories_unique_name_per_company ON public.party_categories USING btree (company_id, name);
-CREATE UNIQUE INDEX party_opening_balances_pkey ON public.party_opening_balances USING btree (id);
-CREATE UNIQUE INDEX payment_allocations_pkey ON public.payment_allocations USING btree (id);
-CREATE UNIQUE INDEX payments_company_payment_number_unique ON public.payments USING btree (company_id, payment_number);
-CREATE UNIQUE INDEX payments_pkey ON public.payments USING btree (id);
 CREATE UNIQUE INDEX payments_unique_number_per_company ON public.payments USING btree (company_id, type, payment_number);
-CREATE UNIQUE INDEX pending_invoice_uq ON public.incentive_pending_invoices USING btree (company_id, invoice_id);
-CREATE UNIQUE INDEX prc_contract_items_pkey ON public.prc_contract_items USING btree (contract_item_id);
-CREATE UNIQUE INDEX prc_goods_receipt_documents_pkey ON public.prc_goods_receipt_documents USING btree (document_id);
-CREATE UNIQUE INDEX prc_goods_receipt_items_pkey ON public.prc_goods_receipt_items USING btree (grn_item_id);
-CREATE UNIQUE INDEX prc_goods_receipts_company_id_grn_number_key ON public.prc_goods_receipts USING btree (company_id, grn_number);
-CREATE UNIQUE INDEX prc_goods_receipts_pkey ON public.prc_goods_receipts USING btree (grn_id);
-CREATE UNIQUE INDEX prc_purchase_invoice_items_pkey ON public.prc_purchase_invoice_items USING btree (invoice_item_id);
-CREATE UNIQUE INDEX prc_purchase_invoices_company_id_supplier_id_invoice_number_key ON public.prc_purchase_invoices USING btree (company_id, supplier_id, invoice_number);
-CREATE UNIQUE INDEX prc_purchase_invoices_pkey ON public.prc_purchase_invoices USING btree (invoice_id);
-CREATE UNIQUE INDEX prc_purchase_order_documents_pkey ON public.prc_purchase_order_documents USING btree (document_id);
-CREATE UNIQUE INDEX prc_purchase_order_items_pkey ON public.prc_purchase_order_items USING btree (po_item_id);
-CREATE UNIQUE INDEX prc_purchase_orders_company_id_po_number_key ON public.prc_purchase_orders USING btree (company_id, po_number);
-CREATE UNIQUE INDEX prc_purchase_orders_pkey ON public.prc_purchase_orders USING btree (po_id);
-CREATE UNIQUE INDEX prc_purchase_request_documents_pkey ON public.prc_purchase_request_documents USING btree (document_id);
-CREATE UNIQUE INDEX prc_purchase_request_items_pkey ON public.prc_purchase_request_items USING btree (pr_item_id);
-CREATE UNIQUE INDEX prc_purchase_requests_company_id_pr_number_key ON public.prc_purchase_requests USING btree (company_id, pr_number);
-CREATE UNIQUE INDEX prc_purchase_requests_pkey ON public.prc_purchase_requests USING btree (pr_id);
-CREATE UNIQUE INDEX prc_quotation_documents_pkey ON public.prc_quotation_documents USING btree (document_id);
-CREATE UNIQUE INDEX prc_quotation_items_pkey ON public.prc_quotation_items USING btree (quotation_item_id);
-CREATE UNIQUE INDEX prc_quotations_pkey ON public.prc_quotations USING btree (quotation_id);
-CREATE UNIQUE INDEX prc_quotations_rfq_id_supplier_id_key ON public.prc_quotations USING btree (rfq_id, supplier_id);
-CREATE UNIQUE INDEX prc_rfq_evaluation_items_pkey ON public.prc_rfq_evaluation_items USING btree (evaluation_item_id);
-CREATE UNIQUE INDEX prc_rfq_evaluation_scores_evaluation_id_quotation_id_key ON public.prc_rfq_evaluation_scores USING btree (evaluation_id, quotation_id);
-CREATE UNIQUE INDEX prc_rfq_evaluation_scores_pkey ON public.prc_rfq_evaluation_scores USING btree (score_id);
-CREATE UNIQUE INDEX prc_rfq_evaluations_company_id_rfq_id_key ON public.prc_rfq_evaluations USING btree (company_id, rfq_id);
-CREATE UNIQUE INDEX prc_rfq_evaluations_pkey ON public.prc_rfq_evaluations USING btree (evaluation_id);
-CREATE UNIQUE INDEX prc_rfq_items_pkey ON public.prc_rfq_items USING btree (rfq_item_id);
-CREATE UNIQUE INDEX prc_rfq_suppliers_pkey ON public.prc_rfq_suppliers USING btree (rfq_supplier_id);
-CREATE UNIQUE INDEX prc_rfq_suppliers_rfq_id_supplier_id_key ON public.prc_rfq_suppliers USING btree (rfq_id, supplier_id);
-CREATE UNIQUE INDEX prc_rfqs_company_id_rfq_number_key ON public.prc_rfqs USING btree (company_id, rfq_number);
-CREATE UNIQUE INDEX prc_rfqs_pkey ON public.prc_rfqs USING btree (rfq_id);
-CREATE UNIQUE INDEX prc_supplier_addresses_pkey ON public.prc_supplier_addresses USING btree (address_id);
-CREATE UNIQUE INDEX prc_supplier_bank_accounts_pkey ON public.prc_supplier_bank_accounts USING btree (bank_account_id);
-CREATE UNIQUE INDEX prc_supplier_capabilities_pkey ON public.prc_supplier_capabilities USING btree (capability_id);
-CREATE UNIQUE INDEX prc_supplier_capabilities_supplier_id_capability_name_key ON public.prc_supplier_capabilities USING btree (supplier_id, capability_name);
-CREATE UNIQUE INDEX prc_supplier_categories_company_id_name_key ON public.prc_supplier_categories USING btree (company_id, name);
-CREATE UNIQUE INDEX prc_supplier_categories_pkey ON public.prc_supplier_categories USING btree (category_id);
-CREATE UNIQUE INDEX prc_supplier_contacts_pkey ON public.prc_supplier_contacts USING btree (contact_id);
-CREATE UNIQUE INDEX prc_supplier_contracts_contract_number_key ON public.prc_supplier_contracts USING btree (contract_number);
-CREATE UNIQUE INDEX prc_supplier_contracts_pkey ON public.prc_supplier_contracts USING btree (contract_id);
-CREATE UNIQUE INDEX prc_supplier_documents_pkey ON public.prc_supplier_documents USING btree (document_id);
-CREATE UNIQUE INDEX prc_supplier_metrics_company_id_supplier_id_period_start_pe_key ON public.prc_supplier_metrics USING btree (company_id, supplier_id, period_start, period_end);
-CREATE UNIQUE INDEX prc_supplier_metrics_pkey ON public.prc_supplier_metrics USING btree (metric_id);
-CREATE UNIQUE INDEX prc_supplier_prices_pkey ON public.prc_supplier_prices USING btree (price_id);
-CREATE UNIQUE INDEX prc_supplier_products_pkey ON public.prc_supplier_products USING btree (supplier_product_id);
-CREATE UNIQUE INDEX prc_supplier_products_supplier_id_product_id_key ON public.prc_supplier_products USING btree (supplier_id, product_id);
-CREATE UNIQUE INDEX prc_supplier_scores_pkey ON public.prc_supplier_scores USING btree (score_id);
-CREATE UNIQUE INDEX prc_supplier_scores_supplier_id_key ON public.prc_supplier_scores USING btree (supplier_id);
-CREATE UNIQUE INDEX prc_supplier_sla_violations_pkey ON public.prc_supplier_sla_violations USING btree (violation_id);
-CREATE UNIQUE INDEX prc_supplier_slas_company_id_supplier_id_sla_name_key ON public.prc_supplier_slas USING btree (company_id, supplier_id, sla_name);
-CREATE UNIQUE INDEX prc_supplier_slas_pkey ON public.prc_supplier_slas USING btree (sla_id);
-CREATE UNIQUE INDEX prc_supplier_terms_pkey ON public.prc_supplier_terms USING btree (terms_id);
-CREATE UNIQUE INDEX prc_supplier_terms_supplier_id_key ON public.prc_supplier_terms USING btree (supplier_id);
-CREATE UNIQUE INDEX prc_suppliers_pkey ON public.prc_suppliers USING btree (supplier_id);
-CREATE UNIQUE INDEX prc_suppliers_supplier_code_key ON public.prc_suppliers USING btree (supplier_code);
-CREATE UNIQUE INDEX prc_three_way_matches_pkey ON public.prc_three_way_matches USING btree (match_id);
-CREATE UNIQUE INDEX product_categories_pkey ON public.product_categories USING btree (id);
-CREATE UNIQUE INDEX product_categories_unique_name_per_company ON public.product_categories USING btree (company_id, name);
-CREATE UNIQUE INDEX product_cross_references_pkey ON public.product_cross_references USING btree (id);
-CREATE UNIQUE INDEX product_fitment_pkey ON public.product_fitment USING btree (id);
-CREATE UNIQUE INDEX product_kit_items_kit_product_id_component_product_id_key ON public.product_kit_items USING btree (kit_product_id, component_product_id);
-CREATE UNIQUE INDEX product_kit_items_pkey ON public.product_kit_items USING btree (id);
-CREATE UNIQUE INDEX product_search_numbers_pkey ON public.product_search_numbers USING btree (id);
-CREATE UNIQUE INDEX product_search_numbers_product_id_normalized_number_number__key ON public.product_search_numbers USING btree (product_id, normalized_number, number_type);
-CREATE UNIQUE INDEX product_stock_pkey ON public.product_stock USING btree (id);
-CREATE UNIQUE INDEX product_supplier_prices_pkey ON public.product_supplier_prices USING btree (id);
-CREATE UNIQUE INDEX product_supplier_prices_product_id_supplier_id_key ON public.product_supplier_prices USING btree (product_id, supplier_id);
-CREATE UNIQUE INDEX product_uoms_pkey ON public.product_uoms USING btree (id);
-CREATE UNIQUE INDEX products_pkey ON public.products USING btree (id);
-CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id);
-CREATE UNIQUE INDEX quotation_items_pkey ON public.quotation_items USING btree (id);
-CREATE UNIQUE INDEX quotations_pkey ON public.quotations USING btree (id);
-CREATE UNIQUE INDEX role_permissions_pkey ON public.role_permissions USING btree (id);
-CREATE UNIQUE INDEX role_permissions_role_permission_key ON public.role_permissions USING btree (role, permission);
-CREATE UNIQUE INDEX staging_jaafari_import_pkey ON public.staging_jaafari_import USING btree (id);
-CREATE UNIQUE INDEX stock_transfer_items_pkey ON public.stock_transfer_items USING btree (id);
-CREATE UNIQUE INDEX stock_transfers_pkey ON public.stock_transfers USING btree (id);
-CREATE UNIQUE INDEX subscription_plans_pkey ON public.subscription_plans USING btree (id);
-CREATE UNIQUE INDEX super_admins_pkey ON public.super_admins USING btree (user_id);
-CREATE UNIQUE INDEX supplier_price_history_pkey ON public.supplier_price_history USING btree (id);
-CREATE UNIQUE INDEX supplier_ratings_pkey ON public.supplier_ratings USING btree (id);
-CREATE UNIQUE INDEX supported_currencies_pkey ON public.supported_currencies USING btree (code);
-CREATE UNIQUE INDEX suspended_orders_pkey ON public.suspended_orders USING btree (id);
-CREATE UNIQUE INDEX sys_activity_log_pkey ON public.sys_activity_log USING btree (id);
-CREATE UNIQUE INDEX sys_background_workers_pkey ON public.sys_background_workers USING btree (worker_id);
-CREATE UNIQUE INDEX sys_business_calendars_pkey ON public.sys_business_calendars USING btree (calendar_id);
-CREATE UNIQUE INDEX sys_config_registry_pkey ON public.sys_config_registry USING btree (key, company_id);
-CREATE UNIQUE INDEX sys_dead_letter_queue_pkey ON public.sys_dead_letter_queue USING btree (dlq_id);
-CREATE UNIQUE INDEX sys_domain_events_pkey ON public.sys_domain_events USING btree (event_id);
-CREATE UNIQUE INDEX sys_error_codes_pkey ON public.sys_error_codes USING btree (code);
-CREATE UNIQUE INDEX sys_feature_flags_pkey ON public.sys_feature_flags USING btree (flag_name, company_id);
-CREATE UNIQUE INDEX sys_job_archive_pkey ON public.sys_job_archive USING btree (archive_id);
-CREATE UNIQUE INDEX sys_job_queue_pkey ON public.sys_job_queue USING btree (job_id);
-CREATE UNIQUE INDEX sys_job_types_pkey ON public.sys_job_types USING btree (job_type);
-CREATE UNIQUE INDEX sys_notification_queue_pkey ON public.sys_notification_queue USING btree (notification_id);
-CREATE UNIQUE INDEX sys_notification_templates_name_version_language_channel_key ON public.sys_notification_templates USING btree (name, version, language, channel);
-CREATE UNIQUE INDEX sys_notification_templates_pkey ON public.sys_notification_templates USING btree (template_id);
-CREATE UNIQUE INDEX sys_workflow_actions_pkey ON public.sys_workflow_actions USING btree (action_id);
-CREATE UNIQUE INDEX sys_workflow_conditions_pkey ON public.sys_workflow_conditions USING btree (condition_id);
-CREATE UNIQUE INDEX sys_workflow_definitions_pkey ON public.sys_workflow_definitions USING btree (workflow_id);
-CREATE UNIQUE INDEX sys_workflow_history_pkey ON public.sys_workflow_history USING btree (history_id);
-CREATE UNIQUE INDEX sys_workflow_instances_pkey ON public.sys_workflow_instances USING btree (instance_id);
-CREATE UNIQUE INDEX sys_workflow_states_pkey ON public.sys_workflow_states USING btree (state_id);
-CREATE UNIQUE INDEX sys_workflow_templates_pkey ON public.sys_workflow_templates USING btree (template_id);
-CREATE UNIQUE INDEX sys_workflow_transitions_pkey ON public.sys_workflow_transitions USING btree (transition_id);
-CREATE UNIQUE INDEX system_broadcasts_pkey ON public.system_broadcasts USING btree (id);
-CREATE UNIQUE INDEX tax_rates_pkey ON public.tax_rates USING btree (id);
 CREATE UNIQUE INDEX uq_accounts_company_code ON public.accounts USING btree (company_id, code) WHERE (deleted_at IS NULL);
-CREATE UNIQUE INDEX uq_allocation_per_payment_invoice ON public.payment_allocations USING btree (payment_id, invoice_id);
 CREATE UNIQUE INDEX uq_cross_ref_symmetric ON public.product_cross_references USING btree (company_id, LEAST(base_product_id, alternative_product_id), GREATEST(base_product_id, alternative_product_id));
-CREATE UNIQUE INDEX uq_exchange_rate_company_currency_date ON public.exchange_rates USING btree (company_id, currency_code, effective_date);
-CREATE UNIQUE INDEX uq_ext_fitment_provider_part_vin ON public.external_fitment_evidence USING btree (provider, normalized_number, vin);
-CREATE UNIQUE INDEX uq_ext_xref_provider_pair ON public.external_cross_references USING btree (provider, source_number, target_number);
-CREATE UNIQUE INDEX uq_invoice_number_company ON public.invoices USING btree (company_id, invoice_number);
 CREATE UNIQUE INDEX uq_invoices_company_number ON public.invoices USING btree (company_id, invoice_number) WHERE (deleted_at IS NULL);
 CREATE UNIQUE INDEX uq_journal_entry_per_document_reference ON public.journal_entries USING btree (reference_id, reference_type) WHERE ((reference_type = ANY (ARRAY['sales_invoice'::text, 'purchase_invoice'::text, 'sales_return'::text, 'receipt_bond'::text, 'payment_bond'::text])) AND (deleted_at IS NULL));
 CREATE UNIQUE INDEX uq_one_base_currency ON public.supported_currencies USING btree (is_base) WHERE (is_base = true);
 CREATE UNIQUE INDEX uq_one_default_tax_rate_per_company ON public.tax_rates USING btree (company_id) WHERE ((is_default = true) AND (deleted_at IS NULL));
 CREATE UNIQUE INDEX uq_one_primary_warehouse_per_company ON public.warehouses USING btree (company_id) WHERE ((is_primary = true) AND (deleted_at IS NULL));
-CREATE UNIQUE INDEX uq_part_cache_provider_number ON public.part_catalog_cache USING btree (provider, normalized_number);
-CREATE UNIQUE INDEX uq_part_compat ON public.part_compatibility USING btree (company_id, part_number, vehicle_make, vehicle_model, vehicle_year_from, vehicle_year_to) NULLS NOT DISTINCT;
-CREATE UNIQUE INDEX uq_party_opening_balance ON public.party_opening_balances USING btree (company_id, party_id, currency_code);
 CREATE UNIQUE INDEX uq_payments_company_number ON public.payments USING btree (company_id, payment_number) WHERE (deleted_at IS NULL);
-CREATE UNIQUE INDEX uq_product_fitment ON public.product_fitment USING btree (product_id, vehicle_id);
-CREATE UNIQUE INDEX uq_product_stock_per_warehouse ON public.product_stock USING btree (product_id, warehouse_id);
-CREATE UNIQUE INDEX uq_products_company_sku ON public.products USING btree (company_id, sku);
-CREATE UNIQUE INDEX uq_user_role_per_company ON public.user_company_roles USING btree (user_id, company_id);
-CREATE UNIQUE INDEX uq_vehicle_product ON public.vehicle_products USING btree (vehicle_id, product_id);
-CREATE UNIQUE INDEX uq_vin_analyses_company_vin ON public.vin_analyses USING btree (company_id, vin);
-CREATE UNIQUE INDEX uq_workflow_name_version ON public.sys_workflow_definitions USING btree (company_id, name, workflow_version);
-CREATE UNIQUE INDEX user_company_roles_pkey ON public.user_company_roles USING btree (id);
-CREATE UNIQUE INDEX vehicle_products_pkey ON public.vehicle_products USING btree (id);
-CREATE UNIQUE INDEX vehicles_pkey ON public.vehicles USING btree (id);
-CREATE UNIQUE INDEX vin_analyses_pkey ON public.vin_analyses USING btree (id);
-CREATE UNIQUE INDEX warehouses_pkey ON public.warehouses USING btree (id);
 
+-- missing-table repair: never created by any migration; DDL from certified production dump 2026-12-16
+CREATE TABLE public.sync_log (
+    id bigint NOT NULL,
+    outbox_id uuid,
+    entity text,
+    entity_id uuid,
+    state text,
+    target_ref text,
+    message text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.sync_log
+    ADD CONSTRAINT sync_log_pkey PRIMARY KEY (id);
+
+-- missing-table repair: never created by any migration; DDL from certified production dump 2026-12-16
+CREATE TABLE public.sync_party_map (
+    party_id uuid NOT NULL,
+    efa_code text NOT NULL,
+    efa_name text,
+    kind text DEFAULT 'customer'::text NOT NULL,
+    source text DEFAULT 'derived'::text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+ALTER TABLE ONLY public.sync_party_map
+    ADD CONSTRAINT sync_party_map_pkey PRIMARY KEY (party_id);
+
+-- missing-table repair: never created by any migration; DDL from certified production dump 2026-12-16
+CREATE TABLE public.product_efa_map (
+    product_id uuid NOT NULL,
+    efa_code text NOT NULL,
+    efa_name text,
+    source text DEFAULT 'manual'::text,
+    notes text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.product_efa_map
+    ADD CONSTRAINT product_efa_map_pkey PRIMARY KEY (product_id);
+
+-- missing-table repair: never created by any migration; DDL from certified production dump 2026-12-16
+CREATE TABLE public.product_efa_alt (
+    efa_code text NOT NULL,
+    product_id uuid NOT NULL,
+    matched_by text,
+    variant text,
+    created_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE ONLY public.product_efa_alt
+    ADD CONSTRAINT product_efa_alt_pkey PRIMARY KEY (efa_code);
