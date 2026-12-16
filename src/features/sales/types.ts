@@ -100,6 +100,8 @@ export interface InvoiceResponse {
   invoice_number: string;
   total_amount: number;
   status: string;
+  /** يُعلَّم عندما تبيّن أن الخادم أعاد فاتورة سابقة بنفس مفتاح منع التكرار (انظر core/utils/idempotentReplay). */
+  idempotent_replay?: boolean;
 }
 
 import type { MatchedInvoiceItem } from '@/core/types/invoiceSearch';

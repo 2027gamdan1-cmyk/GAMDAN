@@ -3,7 +3,9 @@ import { expensesService } from './service';
 import { useAuthStore } from '../auth/store';
 import { useFeedbackStore } from '../feedback/store';
 import type { ExpenseFormData } from './types';
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { createIdempotencyKey } from '../../core/utils/idempotency';
+import { REPLAY_NOTICE_MESSAGE } from '../../core/utils/idempotentReplay';
 import { assertPermission } from '../../core/hooks/usePermission';
 import { invalidateByPreset } from '../../lib/invalidation';
 import { useNetworkStatus } from '../../lib/hooks/useNetworkStatus';
@@ -139,6 +141,10 @@ export const useExpenseActions = () => {
   const { showToast } = useFeedbackStore();
   const { isOnline } = useNetworkStatus();
   const { branchId } = useBranchFilter();
+  // مفتاح منع تكرار ثابت لكل نية إرسال: يُولَّد مرة ويُجدَّد بعد كل نجاح،
+  // فتشترك النقرة المزدوجة وإعادة المحاولة وطابور الأوفلاين في المفتاح نفسه
+  // (قاعدة core/utils/idempotency).
+  const expenseIdemKeyRef = useRef<string>(createIdempotencyKey('expense'));
 
   const create = useMutation({
     mutationFn: async (data: ExpenseFormData) => {
@@ -146,12 +152,23 @@ export const useExpenseActions = () => {
         throw new Error('جلسة العمل منتهية');
       }
       await assertPermission('expenses:create', 'تسجيل مصروفات');
-      const finalData = { ...data, branch_id: data.branch_id ?? branchId };
+      const finalData = {
+        ...data,
+        branch_id: data.branch_id ?? branchId,
+        idempotency_key:
+          (data as ExpenseFormData & { idempotency_key?: string }).idempotency_key ??
+          expenseIdemKeyRef.current,
+      };
       return expensesService.processNewExpense(finalData, user.company_id, user.id);
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       invalidateByPreset(queryClient, 'expense');
-      showToast('تم تسجيل المصروف وترحيله بنجاح', 'success');
+      if (result?.replay) {
+        showToast(REPLAY_NOTICE_MESSAGE, 'warning');
+      } else {
+        showToast('تم تسجيل المصروف وترحيله بنجاح', 'success');
+      }
+      expenseIdemKeyRef.current = createIdempotencyKey('expense');
     },
     onError: (error: Error, variables) => {
       if (!isOnline || error.message.includes('Failed to fetch')) {
@@ -160,6 +177,9 @@ export const useExpenseActions = () => {
           variables: {
             ...variables,
             branch_id: variables.branch_id ?? branchId,
+            idempotency_key:
+              (variables as ExpenseFormData & { idempotency_key?: string }).idempotency_key ??
+              expenseIdemKeyRef.current,
             company_id: user?.company_id,
             user_id: user?.id,
           },

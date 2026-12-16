@@ -5,6 +5,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import { isIdempotentReplay, REPLAY_NOTICE_MESSAGE } from '@/core/utils/idempotentReplay';
 import { purchasesService, type PurchaseStatsFilters } from './service';
 import { useAuthStore } from '../auth/store';
 import { useFeedbackStore } from '../feedback/store';
@@ -206,9 +207,13 @@ export const useCreatePurchase = (): UseMutationResult<
         userId
       );
     },
-    onSuccess: (): void => {
-      showToast(`تم توريد الفاتورة بنجاح وتحديث الأرصدة المخزنية والمالية`, 'success');
+    onSuccess: (result: unknown): void => {
       invalidateByPreset(queryClient, 'purchase');
+      if (isIdempotentReplay(result)) {
+        showToast(REPLAY_NOTICE_MESSAGE, 'warning');
+        return;
+      }
+      showToast(`تم توريد الفاتورة بنجاح وتحديث الأرصدة المخزنية والمالية`, 'success');
     },
     onError: (err: Error, variables): void => {
       if (!isOnline || getErrorMessage(err, '').includes('Failed to fetch')) {

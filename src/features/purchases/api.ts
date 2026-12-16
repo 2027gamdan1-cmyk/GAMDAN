@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabaseClient';
 import { parseError } from '../../core/utils/errorUtils';
 import { createIdempotencyKey } from '../../core/utils/idempotency';
+import { isIdempotentReplay } from '../../core/utils/idempotentReplay';
 import type { CreatePurchaseDTO, SupplierPaymentData } from './types';
 import type { Json } from '../../core/database.types';
 import { treasuryApi } from '../accounting/api/treasuryApi';
@@ -378,6 +379,11 @@ export const purchasesApi = {
       p_idempotency_key: data.idempotencyKey || `pur_${Date.now()}_${crypto.randomUUID()}`,
     });
     if (error) throw asError(parseError(error));
+
+    // إعادة إرسال ناجحة: الخادم أعاد الفاتورة الأصلية — لا بث «فاتورة جديدة» مكرر
+    if (isIdempotentReplay(result)) {
+      return result;
+    }
 
     const invId =
       typeof result === 'string'

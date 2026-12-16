@@ -13,6 +13,7 @@ import { partiesService } from '../../parties/service';
 import type { InvoiceStatus } from '../types';
 import { logger } from '../../../core/utils/logger';
 import { createIdempotencyKey } from '../../../core/utils/idempotency';
+import { REPLAY_NOTICE_MESSAGE } from '../../../core/utils/idempotentReplay';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import { parseError } from '../../../core/utils/errorUtils';
 import { usePaymentAccounts } from '../../accounting/hooks/index';
@@ -469,6 +470,9 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
         onSuccess: savedRes => {
           setShowConfirmModal(false);
           playInvoiceFx(statusToSave, invoiceType);
+          if (savedRes?.idempotent_replay) {
+            showToast(REPLAY_NOTICE_MESSAGE, 'warning');
+          }
           if (savedRes?.invoice_number) {
             setLastSavedInvoiceNumber(savedRes.invoice_number);
           }

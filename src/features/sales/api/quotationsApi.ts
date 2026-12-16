@@ -147,7 +147,9 @@ export const salesQuotationsApi = {
       ...(dto.paymentTerms ? { p_payment_terms: dto.paymentTerms } : {}),
       ...(dto.branchId ? { p_branch_id: dto.branchId } : {}),
       p_items: rpcItems,
-      p_idempotency_key: crypto.randomUUID(),
+      // يفضَّل مفتاح المتصل الثابت لكل نية (قاعدة core/utils/idempotency)؛
+      // الاحتياطي للمتصلين القدامى فقط.
+      p_idempotency_key: dto.idempotencyKey ?? crypto.randomUUID(),
     });
 
     if (error) throw error;

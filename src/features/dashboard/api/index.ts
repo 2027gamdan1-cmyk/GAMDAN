@@ -212,7 +212,7 @@ export const dashboardApi = {
           activeSignal
         );
         if (tbRes.error == null && Array.isArray(tbRes.data)) {
-          trialBalanceRows = tbRes.data as unknown[];
+          trialBalanceRows = tbRes.data;
         }
       } catch {
         trialBalanceRows = [];
@@ -221,16 +221,16 @@ export const dashboardApi = {
 
     try {
       return normalizeRawDashboardPayload({
-        summaryRes: summaryRes as DashResult,
-        plRes: plRes as DashResult,
-        debtFollowupRes: debtFollowupRes as DashResult,
-        lowStockRes: lowStockRes as DashResult,
-        recentInvoicesRes: recentInvoicesRes as DashResult,
-        recentExpensesRes: recentExpensesRes as DashResult,
-        chartRes: chartRes as DashResult,
-        topRes: topRes as DashResult,
-        topSellingRes: topSellingRes as DashResult,
-        productCategoriesRes: productCategoriesRes as DashResult,
+        summaryRes,
+        plRes,
+        debtFollowupRes,
+        lowStockRes,
+        recentInvoicesRes,
+        recentExpensesRes,
+        chartRes,
+        topRes,
+        topSellingRes,
+        productCategoriesRes,
         trialBalanceRows,
       });
     } catch (error) {

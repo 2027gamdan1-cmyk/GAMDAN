@@ -5,6 +5,7 @@ import { notificationService } from '../notifications/service';
 import { toBaseCurrency } from '../../core/utils/currencyUtils';
 import { formatLocalDate } from '../../core/utils/dateUtils';
 import { logger } from '../../core/utils/logger';
+import { isIdempotentReplay } from '../../core/utils/idempotentReplay';
 import { broadcastCrossBranchActivity } from '@/features/branches/api';
 
 // Raw shape returned by the Supabase join query in bondsApi.getBonds
@@ -100,6 +101,11 @@ export const bondsService = {
 
   createBond: async (companyId: string, userId: string, data: BondFormData) => {
     const result = await bondsApi.createPaymentRPC(companyId, userId, data);
+
+    // إعادة إرسال ناجحة: الخادم أعاد السند الأصلي — لا إشعارات ولا بث مكرر
+    if (isIdempotentReplay(result)) {
+      return result;
+    }
 
     // 🔔 Fire-and-forget notification
     if (result) {

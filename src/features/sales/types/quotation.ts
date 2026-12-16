@@ -62,6 +62,8 @@ export interface CreateQuotationDTO {
   currencyCode?: string | undefined;
   exchangeRate?: number | undefined;
   discountAmount?: number | undefined;
+  /** مفتاح منع التكرار — يُولَّد مرة واحدة لكل نية مستخدم (انظر core/utils/idempotency). */
+  idempotencyKey?: string | undefined;
 }
 
 export interface QuotationListItem {

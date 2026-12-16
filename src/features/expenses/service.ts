@@ -1,5 +1,6 @@
 import { expensesApi } from './api';
 import type { Expense, ExpenseFormData, ExpenseCategorySummary, ExpenseStats } from './types';
+import { isIdempotentReplay } from '@/core/utils/idempotentReplay';
 import { messagingService } from '../notifications/messagingService';
 import { toBaseCurrency } from '../../core/utils/currencyUtils';
 import { parseError } from '../../core/utils/errorUtils';
@@ -135,7 +136,12 @@ export const expensesService = {
         console.warn('[ExpenseService] commit_expense_v2 returned empty result');
       }
       // لا نُرسل إشعار نجاح إذا لم يُؤكِّد الخادم الإنشاء
-      return true;
+      return { replay: false };
+    }
+
+    // إعادة إرسال ناجحة: الخادم أعاد المصروف الأصلي — لا إشعار مكرر
+    if (isIdempotentReplay(rpcData)) {
+      return { replay: true };
     }
 
     // 🔔 Fire-and-forget notification — فقط عند التأكد من نجاح الخادم
@@ -149,7 +155,7 @@ export const expensesService = {
       date: formatLocalDate(),
     });
 
-    return true;
+    return { replay: false };
   },
 
   deleteExpense: async (id: string): Promise<void> => {

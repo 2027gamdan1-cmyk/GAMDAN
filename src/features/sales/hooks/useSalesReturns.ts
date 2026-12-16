@@ -13,6 +13,12 @@ import type { InvoiceStatus } from '../types';
 import { toReturnPayloadItems } from '../../returns/utils/returnHelpers';
 import type { Json } from '../../../core/database.types';
 import { normalizeSearch } from '../../../core/utils';
+import { useRef } from 'react';
+import { createIdempotencyKey } from '../../../core/utils/idempotency';
+import {
+  isIdempotentReplay,
+  REPLAY_NOTICE_MESSAGE,
+} from '../../../core/utils/idempotentReplay';
 import { fetchAllQueryPages, runOrderedRangeQuery } from '../../../core/utils/dataFetching';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import { parseError } from '../../../core/utils/errorUtils';
@@ -290,6 +296,9 @@ export const useCreateSalesReturn = () => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const { showToast } = useFeedbackStore();
+  // مفتاح منع تكرار ثابت لكل نية مرتجع: يُجدَّد بعد كل نجاح فقط، فتشترك
+  // إعادة المحاولة بعد انقطاع في المفتاح نفسه بدل إنشاء مرتجع ثانٍ.
+  const returnIdemKeyRef = useRef<string>(createIdempotencyKey('sale_return'));
 
   return useMutation({
     mutationFn: async (data: {
@@ -331,15 +340,20 @@ export const useCreateSalesReturn = () => {
         p_exchange_rate: exchangeRate,
         p_company_id: user.company_id,
         p_user_id: user.id,
-        p_idempotency_key: data.idempotencyKey || `sale_ret_${Date.now()}_${crypto.randomUUID()}`,
+        p_idempotency_key: data.idempotencyKey || returnIdemKeyRef.current,
       });
 
       if (error) throw parseError(error);
-      return result as { invoice_number: string };
+      return result as { invoice_number?: string };
     },
     onSuccess: invoice => {
-      showToast(`تم إنشاء مرتجع المبيعات #${invoice.invoice_number} بنجاح`, 'success');
       invalidateByPreset(queryClient, 'saleReturn');
+      if (isIdempotentReplay(invoice)) {
+        showToast(REPLAY_NOTICE_MESSAGE, 'warning');
+      } else {
+        showToast(`تم إنشاء مرتجع المبيعات #${invoice.invoice_number} بنجاح`, 'success');
+      }
+      returnIdemKeyRef.current = createIdempotencyKey('sale_return');
     },
     onError: (error: unknown) => {
       showToast(parseError(error).message, 'error');

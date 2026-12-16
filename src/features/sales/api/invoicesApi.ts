@@ -28,6 +28,52 @@ const isMissingFunctionError = (err: unknown): boolean => {
   );
 };
 
+/**
+ * أخطاء قد تعني أن الاعتماد نُفِّذ على الخادم ثم فُقد الردّ (مهلة شبكة/خادم،
+ * مهلة جملة 57014، انقطاع اتصال 08xxx). أخطاء التحقق (P0001/23514/42501/23505)
+ * لا تدخل هنا: فشلها يعني قطعاً أن لا شيء كُتب.
+ */
+const AMBIGUOUS_COMMIT_CODES = new Set(['57014', '08000', '08003', '08006', '57P01', 'XX000']);
+
+const isAmbiguousCommitError = (err: unknown): boolean => {
+  if (typeof err !== 'object' || err === null) return false;
+  const record = err as { code?: unknown; message?: unknown; status?: unknown };
+  if (typeof record.code === 'string' && AMBIGUOUS_COMMIT_CODES.has(record.code)) return true;
+  const msg = typeof record.message === 'string' ? record.message : '';
+  return /failed to fetch|networkerror|timeout|timed out|\b50[234]\b/i.test(msg);
+};
+
+/**
+ * استرجاع فاتورة ربما اعتُمدت على الخادم وفُقد ردّها: بحث قراءة فقط بنفس مفتاح
+ * منع التكرار. عند العثور عليها تُعاد مُعلَّمة idempotent_replay ليتصرف
+ * المتحكم وكأن الخادم أخبرنا أنها «مسجلة سابقاً» (فتح الأصل بدل خطأ يدفع
+ * لإعادة إرسال كانت ستُنشئ نفس الفاتورة مجدداً وتُربك المستخدم).
+ */
+const recoverCommittedSale = async (
+  companyId: string,
+  idempotencyKey: string | undefined
+): Promise<InvoiceResponse | null> => {
+  if (!idempotencyKey) return null;
+  try {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('id, invoice_number, total_amount, status')
+      .eq('company_id', companyId)
+      .eq('idempotency_key', idempotencyKey)
+      .maybeSingle();
+    if (error || !data) return null;
+    return {
+      id: data.id,
+      invoice_number: data.invoice_number ?? '',
+      total_amount: Number(data.total_amount) || 0,
+      status: data.status ?? 'posted',
+      idempotent_replay: true,
+    };
+  } catch {
+    return null;
+  }
+};
+
 export const invoicesApi = {
   getInvoices: async (companyId: string, page = 0, limit = 50, branchId?: string | null) => {
     const from = page * limit;
@@ -240,12 +286,20 @@ export const invoicesApi = {
       if (shouldUseLocalFailover(netErr)) {
         return await enqueueOfflineSale();
       }
+      // ربما نُفِّذ الاعتماد على الخادم وفُقد الردّ (مهلة/انقطاع): استرجع الأصل
+      // بنفس مفتاح منع التكرار بدل رمي خطأ يدفع المستخدم لإعادة الإرسال.
+      const recoveredNet = await recoverCommittedSale(companyId, rpcParams.p_idempotency_key);
+      if (recoveredNet) return recoveredNet;
       throw netErr;
     }
 
     if (error !== null && error !== undefined) {
       if (shouldUseLocalFailover(error)) {
         return await enqueueOfflineSale();
+      }
+      if (isAmbiguousCommitError(error)) {
+        const recovered = await recoverCommittedSale(companyId, rpcParams.p_idempotency_key);
+        if (recovered) return recovered;
       }
       throw parseError(error);
     }

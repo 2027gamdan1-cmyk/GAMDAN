@@ -1,5 +1,6 @@
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { playBondFx } from '@/ui/base/outcomeFx';
+import { isIdempotentReplay, REPLAY_NOTICE_MESSAGE } from '@/core/utils/idempotentReplay';
 import { bondsService } from './service';
 import { useAuthStore } from '../auth/store';
 import { useFeedbackStore } from '../feedback/store';
@@ -88,9 +89,13 @@ export const useBondMutation = () => {
         ...(typeof branchId === 'string' && branchId.length > 0 ? { branchId } : {}),
       });
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (result, variables) => {
       void invalidateFinancialQueries(queryClient, user?.company_id, { bonds: true });
       invalidateByPreset(queryClient, 'bond');
+      if (isIdempotentReplay(result)) {
+        showToast(REPLAY_NOTICE_MESSAGE, 'warning');
+        return;
+      }
       const typeName =
         variables.type === 'receipt' ? 'قبض' : variables.type === 'transfer' ? 'تحويل' : 'صرف';
       showToast(`تم إصدار سند ال${typeName} وترحيله آلياً`, 'success');

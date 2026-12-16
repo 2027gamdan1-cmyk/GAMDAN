@@ -5,6 +5,7 @@ import { useBranchFilter } from '@/features/branches/hooks/useBranchFilter';
 import { logger } from '../../../core/utils/logger';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import { draftStorage } from '../../../core/utils/draftStorage';
+import { createIdempotencyKey } from '../../../core/utils/idempotency';
 
 export interface ItemRow {
   productId: string;
@@ -74,6 +75,9 @@ export const useQuotationForm = (
 
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
+  // مفتاح منع تكرار ثابت لكل نية عرض سعر: يُجدَّد بعد كل حفظ ناجح فقط،
+  // فلا تُنشئ إعادة المحاولة بعد انقطاع عرضاً مكرراً.
+  const quotationIdemKeyRef = useRef<string>(createIdempotencyKey('quotation'));
   const [selectedParty, setSelectedParty] = useState<{
     id: string;
     name: string;
@@ -308,7 +312,9 @@ export const useQuotationForm = (
         notes: notes || undefined,
         termsAndConditions: terms || undefined,
         paymentTerms: paymentTerms || undefined,
+        idempotencyKey: quotationIdemKeyRef.current,
       });
+      quotationIdemKeyRef.current = createIdempotencyKey('quotation');
       if (saveTimeout.current) clearTimeout(saveTimeout.current);
       if (draftKey) draftStorage.clear(draftKey);
       setHasDraft(false);
