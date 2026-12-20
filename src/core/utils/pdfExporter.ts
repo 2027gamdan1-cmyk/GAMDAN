@@ -19,6 +19,10 @@ export interface PDFExportOptions {
   breakpointsMm?: number[];
   /** Selector used to collect natural page-break boundaries from the DOM. */
   breakSelector?: string;
+  /** Render crisp vector page numbers ("1 / N") in the bottom margin. */
+  showPageNumbers?: boolean;
+  /** Optional ASCII/Latin footer label (e.g. invoice number) stamped on every page. */
+  footerLabel?: string;
 }
 
 /** Minimum height a slice must gain before snapping to a breakpoint, to guarantee progress. */
@@ -239,6 +243,21 @@ const buildPdfDocument = async (
     } else {
       fallbackImgData ??= canvas.toDataURL('image/png');
       pdf.addImage(fallbackImgData, 'PNG', marginMm, marginMm - slice.sourceY, contentWidth, scaledHeight);
+    }
+    if (options.showPageNumbers === true || (options.footerLabel !== undefined && options.footerLabel !== '')) {
+      pdf.setFontSize(8);
+      pdf.setTextColor(120, 128, 140);
+      const footerY = pdfHeight - Math.max(marginMm * 0.45, 3);
+      if (options.showPageNumbers === true) {
+        pdf.text(`${String(index + 1)} / ${String(slices.length)}`, pdfWidth / 2, footerY, {
+          align: 'center',
+        });
+      }
+      if (options.footerLabel !== undefined && options.footerLabel !== '') {
+        pdf.text(options.footerLabel, pdfWidth - Math.max(marginMm, 6), footerY, {
+          align: 'right',
+        });
+      }
     }
   });
 

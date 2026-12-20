@@ -26,15 +26,57 @@ export interface ExcelMergeRange {
 
 export interface XlsxCell {
   v?: unknown;
+  t?: 'n' | 's' | 'b' | 'd';
+  f?: string;
   z?: string;
   s?: Record<string, unknown>;
 }
+
+export interface LiveSumFormulaParams {
+  sheet: XlsxSheet;
+  targetRef: string;
+  startRef: string;
+  endRef: string;
+  numFmt?: string;
+}
+
+/**
+ * Attaches a live Excel SUM formula to `targetRef` (e.g. `E12 = SUM(E4:E11)`)
+ * instead of writing a static hardcoded total.
+ */
+export const attachLiveSumFormula = ({
+  sheet,
+  targetRef,
+  startRef,
+  endRef,
+  numFmt = '#,##0.00',
+}: LiveSumFormulaParams): void => {
+  // Dynamic Excel A1 coordinates require property assignment by spec.
+  // eslint-disable-next-line security/detect-object-injection
+  const existing = (sheet[targetRef] as XlsxCell | undefined) ?? {};
+  // eslint-disable-next-line security/detect-object-injection
+  sheet[targetRef] = {
+    ...existing,
+    t: 'n',
+    f: `SUM(${startRef}:${endRef})`,
+    z: numFmt,
+  };
+};
+
+/**
+ * Freezes header rows in Excel views so titles stay pinned while scrolling long reports.
+ */
+export const applyFreezeRows = (sheet: XlsxSheet, frozenRowCount: number): void => {
+  if (frozenRowCount <= 0) return;
+  sheet['!freeze'] = { xSplit: 0, ySplit: frozenRowCount };
+};
 
 export interface XlsxSheet {
   '!ref'?: string;
   '!cols'?: Array<{ wch?: number }>;
   '!merges'?: ExcelMergeRange[];
   '!props'?: Record<string, unknown>;
+  '!freeze'?: Record<string, unknown>;
   '!view'?: Array<{ RTL?: boolean }>;
   [key: string]: XlsxCell | string | unknown[] | Array<Record<string, unknown>> | undefined;
 }
