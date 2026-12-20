@@ -237,22 +237,26 @@ export const invoicesApi = {
 
       const crossBranchParams = {
         p_company_id: companyId,
-        p_seller_branch_id: payload.branchId,
+        p_seller_branch_id: (payload.branchId || null) as unknown as string,
         p_source_warehouse_id: sourceWarehouseId,
         p_customer_id: (payload.partyId || null) as unknown as string,
         p_items: payload.items.map(i => ({
           product_id: i.productId,
           quantity: i.quantity,
           sale_price: i.unitPrice,
+          ...(i.warehouseId ? { warehouse_id: i.warehouseId } : {}),
         })),
         p_payment_type: payload.paymentMethod || 'cash',
         p_user_id: userId,
+        p_currency_code: payload.currency || 'SAR',
+        p_exchange_rate: (payload.currency || 'SAR') === 'SAR' ? 1 : Number(payload.exchangeRate) || 1,
+        p_idempotency_key: idempotencyKey,
       };
 
-      const { data: result, error } = await supabase.rpc('fn_process_cross_branch_sale', {
-        ...crossBranchParams,
-        p_seller_branch_id: (payload.branchId || null) as unknown as string,
-      });
+      const { data: result, error } = await supabase.rpc(
+        'fn_process_cross_branch_sale',
+        crossBranchParams
+      );
       if (error !== null && error !== undefined) throw parseError(error);
       return {
         id: typeof result === 'string' ? result : '',

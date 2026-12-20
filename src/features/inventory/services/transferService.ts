@@ -14,6 +14,9 @@ export const transferService = {
       p_company_id: data.company_id,
       p_user_id: data.user_id,
       ...(data.notes !== undefined && { p_notes: data.notes }),
+      ...(data.idempotency_key !== undefined && data.idempotency_key !== ''
+        ? { p_idempotency_key: data.idempotency_key }
+        : {}),
     });
     if (error) throw error;
     return transfer;

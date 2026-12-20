@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createIdempotencyKey } from '../../../core/utils/idempotency';
 import { useInventoryMutations } from './useInventoryManagement';
 import { useFeedbackStore } from '../../feedback/store';
 import { logger } from '../../../core/utils/logger';
@@ -12,6 +13,7 @@ export const useNewTransfer = (onSuccess: () => void) => {
   const [notes, setNotes] = useState('');
   const [selectedItems, setSelectedItems] = useState<Array<{ product: any; qty: number }>>([]);
   const [productQuery, setProductQuery] = useState('');
+  const idempotencyKeyRef = useRef<string>(createIdempotencyKey('trf'));
 
   const handleAddItem = async (p: any) => {
     if (selectedItems.find(i => i.product.id === p.id)) return;
@@ -88,9 +90,11 @@ export const useNewTransfer = (onSuccess: () => void) => {
         to_warehouse_id: toWh,
         notes: notes,
         items: selectedItems.map(i => ({ product_id: i.product.id, quantity: i.qty })),
+        idempotency_key: idempotencyKeyRef.current,
       },
       {
         onSuccess: () => {
+          idempotencyKeyRef.current = createIdempotencyKey('trf');
           reset();
           onSuccess();
         },

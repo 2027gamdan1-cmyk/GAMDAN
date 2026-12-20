@@ -16347,10 +16347,13 @@ export type Database = {
           p_currency: string
           p_exchange_rate: number
           p_idempotency_key?: string
+          p_issue_date?: string
           p_items: Json
           p_notes: string
+          p_payment_method?: string
           p_reference_invoice_id?: string
           p_return_reason?: string
+          p_status?: string
           p_supplier_id: string
           p_user_id: string
         }
@@ -16530,6 +16533,7 @@ export type Database = {
         Args: {
           p_company_id: string
           p_from_warehouse: string
+          p_idempotency_key?: string
           p_items: Json
           p_notes?: string
           p_to_warehouse: string
@@ -17002,7 +17006,10 @@ export type Database = {
       fn_process_cross_branch_sale: {
         Args: {
           p_company_id: string
+          p_currency_code?: string
           p_customer_id: string
+          p_exchange_rate?: number
+          p_idempotency_key?: string
           p_items: Json
           p_payment_type: string
           p_seller_branch_id: string

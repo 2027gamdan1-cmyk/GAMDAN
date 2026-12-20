@@ -50,6 +50,9 @@ interface PurchaseReturnRpcParams {
   p_branch_id?: string;
   p_reference_invoice_id?: string;
   p_idempotency_key?: string;
+  p_issue_date?: string;
+  p_status?: string;
+  p_payment_method?: string;
 }
 
 const hasText = (value: string | null | undefined): value is string =>
@@ -217,6 +220,9 @@ const buildReturnParams = (
   ...(hasText(data.returnReason) ? { p_return_reason: data.returnReason } : {}),
   ...(hasText(data.branchId) ? { p_branch_id: data.branchId } : {}),
   ...(hasText(data.referenceInvoiceId) ? { p_reference_invoice_id: data.referenceInvoiceId } : {}),
+  ...(hasText(data.issueDate) ? { p_issue_date: data.issueDate } : {}),
+  ...(hasText(data.status) ? { p_status: data.status } : {}),
+  ...(hasText(data.paymentMethod) ? { p_payment_method: data.paymentMethod } : {}),
 });
 
 export const purchasesApi = {
