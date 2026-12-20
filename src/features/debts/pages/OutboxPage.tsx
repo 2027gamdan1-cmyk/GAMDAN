@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import type React from 'react';
+import { useMemo, useState } from 'react';
 import { MessageSquareWarning, Copy, Send, FileSpreadsheet } from 'lucide-react';
 import { useDebtMessageLog, useDebtFailedMessagesCount } from '../hooks/useDebtQueries';
 import { useDebtStatementExport } from '../hooks/useDebtStatementExport';
@@ -12,8 +13,10 @@ import { OutboxToolbar } from '../components/outbox/OutboxToolbar';
 import MobileCardList, { MobileCardRow } from '../../../ui/base/MobileCardList';
 
 /** إعادة إرسال رسالة عبر واتساب — يفتح محادثة المستلم مباشرة على الهاتف والكمبيوتر. */
-const openWhatsAppResend = (recipient: string, text: string): void => {
-  shareTextViaWhatsApp(text, resolveWhatsAppPhone(recipient));
+const openWhatsAppResend = (recipient: string | null | undefined, partyPhone: string | null | undefined, text: string): void => {
+  const target = resolveWhatsAppPhone(recipient ?? '') || resolveWhatsAppPhone(partyPhone ?? '');
+  if (!target) return;
+  shareTextViaWhatsApp(text, target);
 };
 
 const isTodayIso = (isoDate: string): boolean => {
@@ -48,14 +51,14 @@ const OutboxPage: React.FC = () => {
   const filtered = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     return allLoaded.filter(m => {
-      if (channelFilter !== '' && m.channel.toLowerCase() !== channelFilter.toLowerCase()) {
+      if (channelFilter !== '' && (m.channel ?? '').toLowerCase() !== channelFilter.toLowerCase()) {
         return false;
       }
       if (term === '') return true;
       return (
         (m.parties?.name ?? '').toLowerCase().includes(term) ||
         (m.recipient ?? '').toLowerCase().includes(term) ||
-        m.message_text.toLowerCase().includes(term)
+        (m.message_text ?? '').toLowerCase().includes(term)
       );
     });
   }, [allLoaded, channelFilter, searchTerm]);
@@ -157,7 +160,9 @@ const OutboxPage: React.FC = () => {
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleCopy(m.message_text)}
+                          onClick={() => {
+                            handleCopy(m.message_text);
+                          }}
                           title="نسخ نص الرسالة"
                           className="rounded-lg bg-gray-100 p-1.5 text-gray-600 transition-colors hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300"
                         >
@@ -182,10 +187,12 @@ const OutboxPage: React.FC = () => {
                             <FileSpreadsheet size={13} />
                           </button>
                         )}
-                        {m.recipient !== null && m.recipient !== '' && (
+                        {(resolveWhatsAppPhone(m.recipient ?? '') || resolveWhatsAppPhone(m.parties?.phone ?? '')) !== '' && (
                           <button
                             type="button"
-                            onClick={() => openWhatsAppResend(m.recipient ?? '', m.message_text)}
+                            onClick={() => {
+                              openWhatsAppResend(m.recipient, m.parties?.phone, m.message_text ?? '');
+                            }}
                             title="إعادة إرسال عبر واتساب"
                             className="rounded-lg bg-green-50 p-1.5 text-green-600 transition-colors hover:bg-green-600 hover:text-white dark:bg-green-950/30"
                           >
@@ -202,8 +209,9 @@ const OutboxPage: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Cards — بديل الجدول على الهاتف (مكوّن موحّد) */}
-      <MobileCardList>
+      {/* Mobile Cards — بديل الجدول على الهاتف (يظهر فقط بعد اكتمال التحميل بلا أخطاء) */}
+      {!isLoading && !isError && filtered.length > 0 && (
+        <MobileCardList>
         {filtered.map(m => {
           const meta = MESSAGE_STATUS_META[m.status] ?? MESSAGE_STATUS_META.sent;
           const isExporting = exportingPartyId === m.party_id;
@@ -239,7 +247,9 @@ const OutboxPage: React.FC = () => {
                   <span className="flex-1" />
                   <button
                     type="button"
-                    onClick={() => handleCopy(m.message_text)}
+                    onClick={() => {
+                      handleCopy(m.message_text);
+                    }}
                     title="نسخ نص الرسالة"
                     className="rounded-lg bg-gray-100 p-2 text-gray-600 transition-colors hover:bg-gray-200 active:scale-90 dark:bg-slate-800 dark:text-slate-300"
                   >
@@ -264,10 +274,12 @@ const OutboxPage: React.FC = () => {
                       <FileSpreadsheet size={14} />
                     </button>
                   )}
-                  {m.recipient !== null && m.recipient !== '' && (
+                  {(resolveWhatsAppPhone(m.recipient ?? '') || resolveWhatsAppPhone(m.parties?.phone ?? '')) !== '' && (
                     <button
                       type="button"
-                      onClick={() => openWhatsAppResend(m.recipient ?? '', m.message_text)}
+                      onClick={() => {
+                        openWhatsAppResend(m.recipient, m.parties?.phone, m.message_text ?? '');
+                      }}
                       title="إعادة إرسال عبر واتساب"
                       className="rounded-lg bg-green-50 p-2 text-green-600 transition-colors hover:bg-green-600 hover:text-white active:scale-90 dark:bg-green-950/30"
                     >
@@ -280,6 +292,7 @@ const OutboxPage: React.FC = () => {
           );
         })}
       </MobileCardList>
+      )}
     </div>
   );
 };

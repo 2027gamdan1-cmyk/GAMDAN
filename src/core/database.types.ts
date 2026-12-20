@@ -17649,6 +17649,16 @@ export type Database = {
         }
         Returns: Json
       }
+      get_inventory_margin_alerts: {
+        Args: {
+          p_branch_id?: string
+          p_company_id: string
+          p_limit?: number
+          p_min_margin_pct?: number
+          p_offset?: number
+        }
+        Returns: Json
+      }
       get_inventory_movements_feed: {
         Args: {
           p_branch_id?: string

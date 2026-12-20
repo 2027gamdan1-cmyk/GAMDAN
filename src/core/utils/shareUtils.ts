@@ -483,7 +483,9 @@ export const shareTextViaWhatsApp = (
 export const openWhatsAppDraftWindow = (): Window | null => {
   if (typeof window === 'undefined' || isMobileShareDevice()) return null;
   try {
-    return window.open('about:blank', '_blank', 'noopener,noreferrer');
+    // Do NOT pass 'noopener,noreferrer' here — browsers return null and leak an orphaned about:blank tab.
+    // `navigateToWhatsApp` explicitly clears `preOpenedWindow.opener = null` before navigating.
+    return window.open('about:blank', '_blank');
   } catch {
     return null;
   }

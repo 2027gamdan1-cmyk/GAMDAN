@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X,
   RefreshCcw,
@@ -31,6 +31,7 @@ import { cn } from '../../core/utils';
 interface SyncStatusModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialTab?: 'pending' | 'dead_letter';
 }
 
 type ActiveTab = 'pending' | 'dead_letter';
@@ -77,19 +78,28 @@ const downloadJsonFile = (payload: unknown, filename: string): void => {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 4000);
 };
 
 // eslint-disable-next-line max-lines-per-function
-const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) => {
+const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose, initialTab }) => {
   const { isOnline } = useNetworkStatus();
   const [pending, setPending] = useState<PendingMutation[]>([]);
   const [deadLetter, setDeadLetter] = useState<DeadLetterMutation[]>([]);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('pending');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab ?? 'pending');
   const [isSyncing, setIsSyncing] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [hasAutoSwitchedTab, setHasAutoSwitchedTab] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   const loadAll = useCallback(async (allowAutoSwitch = false): Promise<void> => {
     try {
@@ -97,9 +107,10 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
         syncStore.getPending(),
         syncStore.getDeadLetter(),
       ]);
-      setPending(pendingItems);
+      const sortedPending = [...pendingItems].sort((a, b) => a.timestamp - b.timestamp);
+      setPending(sortedPending);
       setDeadLetter(deadItems);
-      if (allowAutoSwitch && pendingItems.length === 0 && deadItems.length > 0) {
+      if (allowAutoSwitch && sortedPending.length === 0 && deadItems.length > 0) {
         setActiveTab('dead_letter');
       }
     } catch (error) {
@@ -109,21 +120,23 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
 
   useEffect(() => {
     if (!isOpen) {
-      setHasAutoSwitchedTab(false);
       setExpandedId(null);
       return undefined;
     }
 
-    const shouldAutoSwitch = !hasAutoSwitchedTab;
-    if (shouldAutoSwitch) setHasAutoSwitchedTab(true);
-    void loadAll(shouldAutoSwitch);
+    if (initialTab) {
+      setActiveTab(initialTab);
+    } else {
+      setActiveTab('pending');
+    }
+    void loadAll(!initialTab);
 
     const unsubscribeSync = subscribeSyncQueueProcessing(setIsSyncing);
     const handleSyncChanged = (): void => {
       void loadAll(false);
     };
     const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener(SYNC_STORE_CHANGED_EVENT, handleSyncChanged);
     window.addEventListener('keydown', handleKeyDown);
@@ -132,7 +145,7 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
       window.removeEventListener(SYNC_STORE_CHANGED_EVENT, handleSyncChanged);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose, loadAll, hasAutoSwitchedTab]);
+  }, [isOpen, initialTab, loadAll]);
 
   const handleManualSync = (): void => {
     if (!isOnline || isSyncing || pending.length === 0) return;
@@ -149,48 +162,68 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
     }
   };
 
+  const runBusyAction = async (key: string, action: () => Promise<void>): Promise<void> => {
+    if (busyId !== null) return;
+    setBusyId(key);
+    try {
+      await action();
+    } catch (error) {
+      logger.error('SyncStatusModal', `Sync queue action failed (${key}):`, error);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleRemovePending = async (id: string): Promise<void> => {
-    await syncStore.dequeue(id);
-    await loadAll(false);
+    await runBusyAction(`pending-del:${id}`, async () => {
+      await syncStore.dequeue(id);
+      await loadAll(false);
+    });
   };
 
   const handleClearAllPending = async (): Promise<void> => {
     if (
       window.confirm(
-        'هل أنت متأكد من حذف جميع العمليات المعلقة والمتعذرة؟ سيؤدي هذا إلى فقدان البيانات غير المتزامنة!'
+        'هل أنت متأكد من حذف جميع العمليات المعلقة؟ ستبقى العمليات المتعذرة محفوظة للمراجعة.'
       )
     ) {
-      await syncStore.clear();
-      await loadAll(false);
+      await runBusyAction('pending-clear', async () => {
+        await syncStore.clearPending();
+        await loadAll(false);
+      });
     }
   };
 
   const handleRetryDeadLetter = async (id: string): Promise<void> => {
-    const ok = await syncStore.retryDeadLetter(id);
-    await loadAll(false);
-    if (ok && isOnline) {
-      requestManualSync();
-    }
+    await runBusyAction(`dead-retry:${id}`, async () => {
+      await syncStore.retryDeadLetter(id);
+      await loadAll(false);
+    });
   };
 
   const handleRetryAllDeadLetter = async (): Promise<void> => {
-    const count = await syncStore.retryAllDeadLetter();
-    await loadAll(false);
-    if (count > 0) {
-      setActiveTab('pending');
-      if (isOnline) requestManualSync();
-    }
+    await runBusyAction('dead-retry-all', async () => {
+      const count = await syncStore.retryAllDeadLetter();
+      await loadAll(false);
+      if (count > 0) {
+        setActiveTab('pending');
+      }
+    });
   };
 
   const handleRemoveDeadLetter = async (id: string): Promise<void> => {
-    await syncStore.removeDeadLetter(id);
-    await loadAll(false);
+    await runBusyAction(`dead-del:${id}`, async () => {
+      await syncStore.removeDeadLetter(id);
+      await loadAll(false);
+    });
   };
 
   const handleClearDeadLetter = async (): Promise<void> => {
     if (window.confirm('هل أنت متأكد من مسح جميع العمليات المتعذرة نهائياً؟')) {
-      await syncStore.clearDeadLetter();
-      await loadAll(false);
+      await runBusyAction('dead-clear', async () => {
+        await syncStore.clearDeadLetter();
+        await loadAll(false);
+      });
     }
   };
 
@@ -365,10 +398,11 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
                   </span>
                   <button
                     type="button"
+                    disabled={busyId !== null}
                     onClick={() => {
                       void handleClearAllPending();
                     }}
-                    className="text-[11px] font-bold text-rose-600 hover:underline"
+                    className="text-[11px] font-bold text-rose-600 hover:underline disabled:opacity-50"
                   >
                     حذف الكل
                   </button>
@@ -431,10 +465,11 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
                           </button>
                           <button
                             type="button"
+                            disabled={busyId !== null}
                             onClick={() => {
                               void handleRemovePending(item.id);
                             }}
-                            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-950/40"
                             title="حذف العملية"
                             aria-label="حذف العملية"
                           >
@@ -475,76 +510,101 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose }) =>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
+                    disabled={busyId !== null}
                     onClick={() => {
                       void handleRetryAllDeadLetter();
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-blue-600 hover:underline dark:text-blue-400"
+                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-blue-600 hover:underline disabled:opacity-50 dark:text-blue-400"
                   >
                     <RotateCcw size={12} />
                     <span>إعادة محاولة الكل</span>
                   </button>
                   <button
                     type="button"
+                    disabled={busyId !== null}
                     onClick={() => {
                       void handleClearDeadLetter();
                     }}
-                    className="text-[11px] font-bold text-rose-600 hover:underline"
+                    className="text-[11px] font-bold text-rose-600 hover:underline disabled:opacity-50"
                   >
                     مسح المتعذرة
                   </button>
                 </div>
               </div>
 
-              {deadLetter.map(item => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-start gap-2.5">
-                      <div className="mt-0.5 rounded-lg bg-rose-100 p-1.5 text-rose-600 dark:bg-rose-900/50 dark:text-rose-300">
-                        <AlertTriangle size={15} />
-                      </div>
-                      <div className="min-w-0 space-y-1">
-                        <h4 className="text-xs font-black text-[var(--app-text)]">
-                          {getLabel(item.mutationKey)}
-                        </h4>
-                        <p className="break-words text-[11px] font-bold text-rose-700 dark:text-rose-300">
-                          {item.reason}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--app-text-secondary)]">
-                          <span>#{item.id.slice(0, 8)}</span>
-                          <span>أُرشف في: {formatTimestamp(item.archivedAt)}</span>
+              {deadLetter.map(item => {
+                const isExpanded = expandedId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-rose-200 bg-rose-50/40 p-3 dark:border-rose-900/60 dark:bg-rose-950/20"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <div className="mt-0.5 rounded-lg bg-rose-100 p-1.5 text-rose-600 dark:bg-rose-900/50 dark:text-rose-300">
+                          <AlertTriangle size={15} />
                         </div>
+                        <div className="min-w-0 space-y-1">
+                          <h4 className="text-xs font-black text-[var(--app-text)]">
+                            {getLabel(item.mutationKey)}
+                          </h4>
+                          <p className="break-words text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                            {item.reason}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--app-text-secondary)]">
+                            <span>#{item.id.slice(0, 8)}</span>
+                            <span>أُرشف في: {formatTimestamp(item.archivedAt)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                          className="rounded-lg p-1.5 text-[var(--app-text-secondary)] hover:bg-rose-100/60 dark:hover:bg-rose-950/40"
+                          title={isExpanded ? 'إخفاء البيانات' : 'معاينة JSON'}
+                          aria-label={isExpanded ? 'إخفاء البيانات' : 'معاينة JSON'}
+                        >
+                          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => {
+                            void handleRetryDeadLetter(item.id);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-extrabold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
+                        >
+                          <RotateCcw size={12} />
+                          <span>إعادة المحاولة</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => {
+                            void handleRemoveDeadLetter(item.id);
+                          }}
+                          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-100 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-950/50"
+                          title="حذف نهائي"
+                          aria-label="حذف نهائي"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void handleRetryDeadLetter(item.id);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2 py-1 text-[11px] font-extrabold text-blue-700 transition-colors hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
+                    {isExpanded && (
+                      <pre
+                        dir="ltr"
+                        className="mt-2 max-h-40 overflow-auto rounded-lg border border-rose-200 bg-slate-950 p-2 text-[10px] text-amber-200 dark:border-rose-900"
                       >
-                        <RotateCcw size={12} />
-                        <span>إعادة المحاولة</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void handleRemoveDeadLetter(item.id);
-                        }}
-                        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-950/50"
-                        title="حذف نهائي"
-                        aria-label="حذف نهائي"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
+                        {JSON.stringify(item.variables, null, 2)}
+                      </pre>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

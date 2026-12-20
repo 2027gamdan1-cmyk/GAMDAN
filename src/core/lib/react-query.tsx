@@ -160,8 +160,26 @@ export function subscribeSyncQueueProcessing(
 
 const FATAL_SYNC_STATUSES = new Set([400, 403, 422]);
 
+function extractSyncErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message.trim() !== '') return err.message;
+  if (err !== null && typeof err === 'object') {
+    const rec = err as Record<string, unknown>;
+    const msg = typeof rec.message === 'string' && rec.message.trim() !== '' ? rec.message.trim() : '';
+    const details = typeof rec.details === 'string' && rec.details.trim() !== '' ? rec.details.trim() : '';
+    if (msg && details) return `${msg} — ${details}`;
+    if (msg) return msg;
+    if (details) return details;
+  }
+  return 'Fatal validation error';
+}
+
 function isFatalSyncError(err: unknown): boolean {
   if (err === null || typeof err !== 'object') return false;
+  if (err instanceof Error) {
+    if (err.message.startsWith('CONFLICT:') || err.message.startsWith('No sync handler found')) {
+      return true;
+    }
+  }
   const record = err as Record<string, unknown>;
   const status = Number(record.status ?? record.statusCode ?? 0);
   if (FATAL_SYNC_STATUSES.has(status)) return true;
@@ -231,7 +249,7 @@ async function processSingleQueuedMutation(
   } catch (error) {
     logger.error('SyncModule', `Sync failed for mutation ${mutation.id}`, error);
     if (isFatalSyncError(error)) {
-      const errMsg = error instanceof Error ? error.message : 'Fatal validation error';
+      const errMsg = extractSyncErrorMessage(error);
       await syncStore.moveToDeadLetter(mutation, errMsg);
     } else {
       await syncStore.incrementRetry(mutation.id);
@@ -322,7 +340,12 @@ const useSyncQueue = (queryClient: QueryClient): void => {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const handleStoreChanged = (): void => {
+    const handleStoreChanged = (event: Event): void => {
+      const detail = (event as CustomEvent<{ source?: string }>).detail;
+      const source = detail?.source ?? 'enqueue';
+      // Ignore internal processor mutations (incrementRetry/dequeue/moveToDeadLetter)
+      // so exponential backoff in scheduleRetryIfPending() actually runs!
+      if (source !== 'enqueue' && source !== 'retry') return;
       if (isOnlineRef.current && !isProcessingRef.current) {
         void processQueue();
       } else if (isOnlineRef.current) {

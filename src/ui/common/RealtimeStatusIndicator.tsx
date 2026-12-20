@@ -1,12 +1,11 @@
-import { Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { AlertTriangle, RefreshCw, Server, CloudOff } from 'lucide-react';
 import { useConnectionStore } from '../../core/store/connectionStore';
 import { subscribeSyncQueueProcessing } from '../../core/lib/react-query';
 import { syncStore, SYNC_STORE_CHANGED_EVENT } from '../../core/lib/sync-store';
 import { OfflineOutboxDrawer } from './OfflineOutboxDrawer';
+import SyncStatusModal from '../components/SyncStatusModal';
 import { cn } from '../../core/utils';
-
-const SyncStatusModal = lazy(() => import('../components/SyncStatusModal'));
 
 type SyncDisplayStatus = 'connected' | 'connecting' | 'disconnected' | 'local_failover' | 'syncing';
 
@@ -179,10 +178,11 @@ const RealtimeStatusIndicator = (): ReactElement => {
     return subscribeSyncQueueProcessing(setIsSyncing);
   }, []);
 
-  const pendingCount = Math.max(syncStorePending, edgePendingOutbox);
+  const pendingCount = syncStorePending + edgePendingOutbox;
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncModalTab, setSyncModalTab] = useState<'pending' | 'dead_letter'>('pending');
 
   const displayStatus = resolveDisplayStatus(connectionMode, realtimeStatus);
   const code = edgeBranchCode ?? 'B1';
@@ -229,6 +229,11 @@ const RealtimeStatusIndicator = (): ReactElement => {
           count={pendingCount}
           isSyncing={isSyncing || connectionMode === 'syncing'}
           onClick={() => {
+            if (!edgeAvailable && syncStorePending > 0) {
+              setSyncModalTab('pending');
+              setSyncModalOpen(true);
+              return;
+            }
             setDrawerOpen(true);
           }}
         />
@@ -237,6 +242,7 @@ const RealtimeStatusIndicator = (): ReactElement => {
           <button
             type="button"
             onClick={() => {
+              setSyncModalTab('dead_letter');
               setSyncModalOpen(true);
             }}
             className="animate-in fade-in flex select-none items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-400"
@@ -256,14 +262,13 @@ const RealtimeStatusIndicator = (): ReactElement => {
       />
 
       {syncModalOpen && (
-        <Suspense fallback={null}>
-          <SyncStatusModal
-            isOpen={syncModalOpen}
-            onClose={() => {
-              setSyncModalOpen(false);
-            }}
-          />
-        </Suspense>
+        <SyncStatusModal
+          isOpen={syncModalOpen}
+          initialTab={syncModalTab}
+          onClose={() => {
+            setSyncModalOpen(false);
+          }}
+        />
       )}
     </>
   );

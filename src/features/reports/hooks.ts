@@ -56,7 +56,7 @@ export const useProfitAndLoss = (
   });
 };
 
-export const useDebtReport = (options: { enabled?: boolean } = {}) => {
+export const useDebtReport = (options: { enabled?: boolean } = {}): ReturnType<typeof useQuery<Awaited<ReturnType<typeof reportsService.getDebtReport>>>> => {
   const { user } = useAuthStore();
   const { branchId } = useBranchFilter();
   return useQuery({
@@ -70,7 +70,7 @@ export const useDebtReport = (options: { enabled?: boolean } = {}) => {
   });
 };
 
-export const useBalanceSheet = (options: { enabled?: boolean } = {}) => {
+export const useBalanceSheet = (options: { enabled?: boolean } = {}): ReturnType<typeof useQuery<Awaited<ReturnType<typeof reportsService.getBalanceSheet>> | null>> => {
   const { user } = useAuthStore();
   const { branchId } = useBranchFilter();
   return useQuery({
@@ -110,7 +110,7 @@ export const useRevalueForeignCurrency = () => {
       operator: 'multiply' | 'divide';
       periodDate: string;
     }) => {
-      if (!user?.company_id) {
+      if (user?.company_id === undefined || user.company_id === '') {
         throw new Error('جلسة العمل غير صالحة');
       }
       return reportsService.revalueForeignCurrency({
@@ -128,10 +128,15 @@ export const useRevalueForeignCurrency = () => {
       void queryClient.invalidateQueries({ queryKey: ['profit_loss'] });
       void queryClient.invalidateQueries({ queryKey: ['balance_sheet'] });
       void queryClient.invalidateQueries({ queryKey: ['cash_flow'] });
-      if (res.journal_entry_id) {
+      void queryClient.invalidateQueries({ queryKey: ['journals'] });
+      void queryClient.invalidateQueries({ queryKey: ['accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['cashboxes'] });
+      void queryClient.invalidateQueries({ queryKey: ['financials'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard_summary'] });
+      if (res.journal_entry_id !== undefined && res.journal_entry_id !== '') {
         showToast('تم ترحيل قيد إعادة تقييم فروق العملة (4400 / 5800) بنجاح', 'success');
       } else {
-        showToast(res.message || 'لا توجد فروق تقييم تتطلب قيداً محاسبياً', 'info');
+        showToast(res.message ?? 'لا توجد فروق تقييم تتطلب قيداً محاسبياً', 'info');
       }
     },
     onError: error => {

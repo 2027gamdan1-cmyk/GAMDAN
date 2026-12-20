@@ -43,7 +43,7 @@
     "quality:report": "tsx scripts/quality-report.ts",
     "validate:barrels": "tsx scripts/validate-barrels.ts",
     "scan:orphans": "node scripts/orphan-scan.mjs",
-    "pre-push": "npm run check:encoding && tsx scripts/check-ts-baseline.ts && node scripts/check-i18n-keys.mjs && npm run check:classes && npm run check:fonts && npm run check:layers && npm run type-check:tests && node scripts/check-lint-ratchet.mjs && npm run build"
+    "pre-push": "npm run check:encoding && tsx scripts/check-ts-baseline.ts && node scripts/check-i18n-keys.mjs && npm run check:classes && npm run check:fonts && npm run check:layers && npm run type-check:tests && node scripts/check-lint-ratchet.mjs && npm run build && npm run check:bundle"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

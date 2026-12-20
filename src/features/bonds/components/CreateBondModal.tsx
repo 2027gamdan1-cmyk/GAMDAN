@@ -125,6 +125,7 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
   );
 
   const handleSaveAndWhatsApp = () => {
+    if (isSubmitting) return;
     const popup = openWhatsAppDraftWindow();
     const meta: BondPostSaveMeta = {
       partyName: selectedParty?.name,

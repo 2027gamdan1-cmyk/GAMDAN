@@ -119,7 +119,8 @@ export const reportsService = {
       total_debit: number;
       total_credit: number;
       net_balance: number;
-    }): TrialBalanceItem => ({
+      is_cogs?: boolean;
+    }): TrialBalanceItem & { isCogs?: boolean } => ({
       id: row.account_id,
       code: row.code,
       name: row.name,
@@ -127,6 +128,7 @@ export const reportsService = {
       totalDebit: Number(row.total_debit) || 0,
       totalCredit: Number(row.total_credit) || 0,
       netBalance: Number(row.net_balance) || 0,
+      ...(typeof row.is_cogs === 'boolean' ? { isCogs: row.is_cogs } : {}),
     });
 
     return {

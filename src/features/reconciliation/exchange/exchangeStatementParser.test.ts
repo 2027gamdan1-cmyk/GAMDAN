@@ -35,4 +35,18 @@ describe('exchangeStatementParser', () => {
   it('throws a clear Arabic error when required columns are missing', () => {
     expect(() => parseExchangeStatementRows([['اسم', 'ملاحظات']])).toThrow(/أعمدة الكشف/);
   });
+
+  it('ignores سعر الصرف and المحول له when detecting debit/credit and negates accounting parentheses', () => {
+    expect(parseNumericCell('(1,500.25)')).toBe(-1500.25);
+
+    const raw: unknown[][] = [
+      ['التاريخ', 'سعر الصرف', 'المحول له', 'مدين', 'دائن', 'الرصيد'],
+      ['2026-12-01', 430, 'النظاري', 0, 2000, 2000],
+      ['2026-12-02', 430, 'مورد 1', 500, 0, '(1,500)'],
+    ];
+    const parsed = parseExchangeStatementRows(raw);
+    expect(parsed.totalCredit).toBe(2000);
+    expect(parsed.totalDebit).toBe(500);
+    expect(parsed.endingBalance).toBe(-1500);
+  });
 });

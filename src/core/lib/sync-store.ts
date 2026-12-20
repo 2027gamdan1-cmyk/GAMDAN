@@ -35,9 +35,11 @@ export interface SyncDiagnosticsSnapshot {
   deadLetter: DeadLetterMutation[];
 }
 
-function notifySyncStoreChanged(): void {
+export type SyncChangeSource = 'enqueue' | 'processor' | 'retry' | 'user';
+
+function notifySyncStoreChanged(source: SyncChangeSource = 'user'): void {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(SYNC_STORE_CHANGED_EVENT));
+    window.dispatchEvent(new CustomEvent(SYNC_STORE_CHANGED_EVENT, { detail: { source } }));
   }
 }
 
@@ -108,7 +110,7 @@ export const syncStore = {
       return resolvedId;
     }
 
-    notifySyncStoreChanged();
+    notifySyncStoreChanged('enqueue');
     logger.info('SyncStore', `Enqueued mutation: ${resolvedId}`, { key: mutation.mutationKey });
     return resolvedId;
   },
@@ -128,7 +130,7 @@ export const syncStore = {
       if (!val) return [];
       return val.filter(m => m.id !== id);
     });
-    notifySyncStoreChanged();
+    notifySyncStoreChanged('processor');
     logger.info('SyncStore', `Dequeued mutation: ${id}`);
   },
 
@@ -140,7 +142,7 @@ export const syncStore = {
       if (!val) return [];
       return val.map(m => (m.id === id ? { ...m, retryCount: m.retryCount + 1 } : m));
     });
-    notifySyncStoreChanged();
+    notifySyncStoreChanged('processor');
   },
 
   /**
@@ -165,7 +167,7 @@ export const syncStore = {
       return val.filter(m => m.id !== mutation.id);
     });
 
-    notifySyncStoreChanged();
+    notifySyncStoreChanged('processor');
     logger.warn('SyncStore', `Moved mutation ${mutation.id} to dead-letter: ${reason}`);
   },
 
@@ -174,13 +176,8 @@ export const syncStore = {
   },
 
   async retryDeadLetter(id: string): Promise<boolean> {
-    let target: DeadLetterMutation | undefined;
-    await update(DEAD_LETTER_STORAGE_KEY, (val: DeadLetterMutation[] | undefined) => {
-      const list = val ?? [];
-      target = list.find(item => item.id === id);
-      return list.filter(item => item.id !== id);
-    });
-
+    const deadList = (await get<DeadLetterMutation[]>(DEAD_LETTER_STORAGE_KEY)) ?? [];
+    const target = deadList.find(item => item.id === id);
     if (!target) return false;
 
     const { archivedAt: _archivedAt, reason: _reason, ...rest } = target;
@@ -190,13 +187,19 @@ export const syncStore = {
       timestamp: Date.now(),
     };
 
+    // Write to pending queue FIRST so a crash between calls never loses the mutation.
     await update(STORAGE_KEY, (val: PendingMutation[] | undefined) => {
       const list = val ?? [];
       if (list.some(m => m.id === restored.id)) return list;
       return [...list, restored];
     });
 
-    notifySyncStoreChanged();
+    await update(DEAD_LETTER_STORAGE_KEY, (val: DeadLetterMutation[] | undefined) => {
+      const list = val ?? [];
+      return list.filter(item => item.id !== id);
+    });
+
+    notifySyncStoreChanged('retry');
     return true;
   },
 
@@ -220,15 +223,12 @@ export const syncStore = {
   },
 
   async retryAllDeadLetter(): Promise<number> {
-    let itemsToRestore: DeadLetterMutation[] = [];
-    await update(DEAD_LETTER_STORAGE_KEY, (val: DeadLetterMutation[] | undefined) => {
-      itemsToRestore = val ?? [];
-      return [];
-    });
-
+    const itemsToRestore = (await get<DeadLetterMutation[]>(DEAD_LETTER_STORAGE_KEY)) ?? [];
     if (itemsToRestore.length === 0) return 0;
 
     const now = Date.now();
+    let restoredCount = 0;
+    // Write to pending queue FIRST so a crash between calls never loses mutations.
     await update(STORAGE_KEY, (val: PendingMutation[] | undefined) => {
       const existing = val ?? [];
       const existingIds = new Set(existing.map(m => m.id));
@@ -239,11 +239,18 @@ export const syncStore = {
           retryCount: 0,
           timestamp: now + idx,
         }));
+      restoredCount = restored.length;
       return [...existing, ...restored];
     });
 
-    notifySyncStoreChanged();
-    return itemsToRestore.length;
+    await del(DEAD_LETTER_STORAGE_KEY);
+    notifySyncStoreChanged('retry');
+    return restoredCount;
+  },
+
+  async clearPending(): Promise<void> {
+    await del(STORAGE_KEY);
+    notifySyncStoreChanged('user');
   },
 
   async clearDeadLetter(): Promise<void> {

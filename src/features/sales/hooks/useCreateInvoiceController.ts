@@ -16,6 +16,7 @@ import { createIdempotencyKey } from '../../../core/utils/idempotency';
 import { REPLAY_NOTICE_MESSAGE } from '../../../core/utils/idempotentReplay';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import { parseError } from '../../../core/utils/errorUtils';
+import { resolveWhatsAppPhone } from '../../../core/utils/whatsapp';
 import { buildQuickInvoiceWhatsAppMessage } from '../../../core/utils/postSaveWhatsApp';
 import { openWhatsAppDraftWindow, shareTextViaWhatsApp } from '../../../core/utils/shareUtils';
 import { usePaymentAccounts } from '../../accounting/hooks/index';
@@ -426,8 +427,11 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
     }
   };
 
+  const isSubmittingInvoiceRef = useRef(false);
+
   const executeSave = (statusToSave: InvoiceStatus, options?: { sendWhatsApp?: boolean }) => {
-    if (isPending) return;
+    if (isPending || isSubmittingInvoiceRef.current) return;
+    isSubmittingInvoiceRef.current = true;
     const sendWhatsApp = Boolean(options?.sendWhatsApp);
     const waPopup = sendWhatsApp ? openWhatsAppDraftWindow() : null;
     const invoiceSnapshot = sendWhatsApp
@@ -490,15 +494,18 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
       },
       {
         onSuccess: savedRes => {
+          isSubmittingInvoiceRef.current = false;
           setShowConfirmModal(false);
           playInvoiceFx(statusToSave, invoiceType);
-          if (savedRes?.idempotent_replay) {
+          const isReplay = Boolean(savedRes?.idempotent_replay);
+          const isOfflineQueued = savedRes?.status === 'offline_queued';
+          if (isReplay) {
             showToast(REPLAY_NOTICE_MESSAGE, 'warning');
           }
           if (savedRes?.invoice_number) {
             setLastSavedInvoiceNumber(savedRes.invoice_number);
           }
-          if (invoiceSnapshot) {
+          if (invoiceSnapshot && !isOfflineQueued && !isReplay) {
             const waText = buildQuickInvoiceWhatsAppMessage({
               companyHeader: invoiceSnapshot.companyHeader,
               partyName: invoiceSnapshot.partyName,
@@ -510,11 +517,16 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
               paidAmount: invoiceSnapshot.paidAmount,
               notes: invoiceSnapshot.notes,
             });
+            const resolvedPhone = resolveWhatsAppPhone(
+              invoiceSnapshot.partyPhone || invoiceSnapshot.partyName
+            );
             shareTextViaWhatsApp(
               waText,
-              invoiceSnapshot.partyPhone || undefined,
+              resolvedPhone !== '' ? resolvedPhone : undefined,
               waPopup
             );
+          } else if (waPopup && !waPopup.closed) {
+            waPopup.close();
           }
           const openStore = useOpenInvoicesStore.getState();
           const savedDraftId = openStore.activeDraftId;
@@ -551,6 +563,7 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
           onSuccess();
         },
         onError: () => {
+          isSubmittingInvoiceRef.current = false;
           if (waPopup && !waPopup.closed) {
             waPopup.close();
           }

@@ -77,6 +77,20 @@ export const useExchangeReconciliation = (): ExchangeReconciliationController =>
   const [ledgerData, setLedgerData] = useState<ExchangeLedgerResult | null>(null);
   const [isRunning, setIsRunning] = useState(false);
 
+  // Clear stale ledger results whenever scope changes so Account A data never shows under Account B.
+  const wrappedSetSelectedAccountId = useCallback((id: string) => {
+    setSelectedAccountId(id);
+    setLedgerData(null);
+  }, []);
+  const wrappedSetFromDate = useCallback((val: string) => {
+    setFromDate(val);
+    setLedgerData(null);
+  }, []);
+  const wrappedSetToDate = useCallback((val: string) => {
+    setToDate(val);
+    setLedgerData(null);
+  }, []);
+
   const selectedAccount = useMemo(
     () => accounts.find(a => a.id === selectedAccountId) ?? null,
     [accounts, selectedAccountId]
@@ -93,6 +107,11 @@ export const useExchangeReconciliation = (): ExchangeReconciliationController =>
   const filteredRows = useMemo(() => {
     if (!reconciliation) return [];
     if (statusFilter === 'all') return reconciliation.rows;
+    if (statusFilter === 'matched_exact') {
+      return reconciliation.rows.filter(
+        r => r.status === 'matched_exact' || r.status === 'matched_fuzzy'
+      );
+    }
     return reconciliation.rows.filter(r => r.status === statusFilter);
   }, [reconciliation, statusFilter]);
 
@@ -201,12 +220,12 @@ export const useExchangeReconciliation = (): ExchangeReconciliationController =>
     accounts,
     accountsLoading,
     selectedAccountId,
-    setSelectedAccountId,
+    setSelectedAccountId: wrappedSetSelectedAccountId,
     selectedAccount,
     fromDate,
-    setFromDate,
+    setFromDate: wrappedSetFromDate,
     toDate,
-    setToDate,
+    setToDate: wrappedSetToDate,
     dateToleranceDays,
     setDateToleranceDays,
     statusFilter,

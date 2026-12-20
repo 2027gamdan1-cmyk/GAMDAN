@@ -42,11 +42,17 @@ export function buildQuickBondWhatsAppMessage(params: QuickBondWhatsAppParams): 
     settlementExchangeRate,
   } = params;
 
+  const currencyCode = (formData.currency_code || 'SAR').toUpperCase().trim();
+  const exchangeRate = Number(formData.exchange_rate) || 1;
+  const foreignAmt = Number(formData.foreign_amount ?? 0);
+  const displayAmount =
+    currencyCode !== 'SAR' && foreignAmt > 0 ? foreignAmt : Number(formData.amount) || 0;
+
   const bondLike: Bond = {
     id: 'post-save-preview',
     payment_number: paymentNumber,
     type: formData.type,
-    amount: formData.amount,
+    amount: displayAmount,
     date: formData.date,
     status: 'posted',
     payment_method: formData.payment_method,
@@ -58,8 +64,8 @@ export function buildQuickBondWhatsAppMessage(params: QuickBondWhatsAppParams): 
     party_id: formData.counterparty_type === 'party' ? formData.counterparty_id : null,
     ...(partyName !== undefined ? { party_name: partyName } : {}),
     description: createdDescription?.trim() || formData.description || '',
-    currency_code: formData.currency_code || 'SAR',
-    exchange_rate: formData.exchange_rate || 1,
+    currency_code: currencyCode,
+    exchange_rate: exchangeRate,
     settlement_currency_code: settlementCurrencyCode ?? formData.settlement_currency_code ?? null,
     settlement_amount: settlementAmount ?? formData.settlement_amount ?? null,
     settlement_exchange_rate:

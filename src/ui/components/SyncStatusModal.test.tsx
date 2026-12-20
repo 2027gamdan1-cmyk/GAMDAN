@@ -1,38 +1,43 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DeadLetterMutation, PendingMutation } from '../../core/lib/sync-store';
 
-const getPendingMock = vi.fn();
-const getDeadLetterMock = vi.fn();
-const retryDeadLetterMock = vi.fn();
-const retryAllDeadLetterMock = vi.fn();
-const removeDeadLetterMock = vi.fn();
-const clearDeadLetterMock = vi.fn();
-const dequeueMock = vi.fn();
-const clearMock = vi.fn();
-const exportDiagnosticsMock = vi.fn();
-const requestManualSyncMock = vi.fn();
+const getPendingMock = vi.fn<() => Promise<PendingMutation[]>>();
+const getDeadLetterMock = vi.fn<() => Promise<DeadLetterMutation[]>>();
+const retryDeadLetterMock = vi.fn<(id: string) => Promise<boolean>>();
+const retryAllDeadLetterMock = vi.fn<() => Promise<number>>();
+const removeDeadLetterMock = vi.fn<(id: string) => Promise<void>>();
+const clearDeadLetterMock = vi.fn<() => Promise<void>>();
+const dequeueMock = vi.fn<(id: string) => Promise<void>>();
+const clearMock = vi.fn<() => Promise<void>>();
+const clearPendingMock = vi.fn<() => Promise<void>>();
+const exportDiagnosticsMock = vi.fn<() => Promise<Record<string, unknown>>>();
+const requestManualSyncMock = vi.fn<() => void>();
 
 vi.mock('../../core/lib/sync-store', () => ({
   SYNC_STORE_CHANGED_EVENT: 'alzhra-sync-store-changed',
   SYNC_MANUAL_TRIGGER_EVENT: 'alzhra-sync-manual-trigger',
-  requestManualSync: () => requestManualSyncMock(),
+  requestManualSync: (): void => {
+    requestManualSyncMock();
+  },
   syncStore: {
-    getPending: () => getPendingMock(),
-    getDeadLetter: () => getDeadLetterMock(),
-    retryDeadLetter: (id: string) => retryDeadLetterMock(id),
-    retryAllDeadLetter: () => retryAllDeadLetterMock(),
-    removeDeadLetter: (id: string) => removeDeadLetterMock(id),
-    clearDeadLetter: () => clearDeadLetterMock(),
-    dequeue: (id: string) => dequeueMock(id),
-    clear: () => clearMock(),
-    exportDiagnostics: () => exportDiagnosticsMock(),
+    getPending: (): Promise<PendingMutation[]> => getPendingMock(),
+    getDeadLetter: (): Promise<DeadLetterMutation[]> => getDeadLetterMock(),
+    retryDeadLetter: (id: string): Promise<boolean> => retryDeadLetterMock(id),
+    retryAllDeadLetter: (): Promise<number> => retryAllDeadLetterMock(),
+    removeDeadLetter: (id: string): Promise<void> => removeDeadLetterMock(id),
+    clearDeadLetter: (): Promise<void> => clearDeadLetterMock(),
+    dequeue: (id: string): Promise<void> => dequeueMock(id),
+    clear: (): Promise<void> => clearMock(),
+    clearPending: (): Promise<void> => clearPendingMock(),
+    exportDiagnostics: (): Promise<Record<string, unknown>> => exportDiagnosticsMock(),
   },
 }));
 
 vi.mock('../../core/lib/react-query', () => ({
   subscribeSyncQueueProcessing: (listener: (syncing: boolean) => void) => {
     listener(false);
-    return () => undefined;
+    return (): void => undefined;
   },
 }));
 
@@ -109,6 +114,7 @@ describe('SyncStatusModal', () => {
     await waitFor(() => {
       expect(retryDeadLetterMock).toHaveBeenCalledWith('dead-87654321');
     });
-    expect(requestManualSyncMock).toHaveBeenCalledTimes(1);
+    // Queue retry is now triggered automatically via syncStore's `source: 'retry'` event
+    expect(requestManualSyncMock).not.toHaveBeenCalled();
   });
 });

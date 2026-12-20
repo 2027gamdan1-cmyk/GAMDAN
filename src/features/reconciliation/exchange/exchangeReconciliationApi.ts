@@ -59,7 +59,12 @@ export const exchangeReconciliationApi = {
     const useForeign = accountCurrency !== baseCurrency;
 
     const rawEntries = Array.isArray(payload.entries) ? payload.entries : [];
-    const movements: SystemLedgerMovement[] = rawEntries.map((row, idx) => {
+    // Exclude base-currency FX revaluation entries when reconciling a foreign-currency account
+    // so SAR book adjustments never masquerade as phantom YER/USD movements.
+    const eligibleEntries = useForeign
+      ? rawEntries.filter(row => (row.reference_type ?? '') !== 'fx_revaluation')
+      : rawEntries;
+    const movements: SystemLedgerMovement[] = eligibleEntries.map((row, idx) => {
       const baseDr = Number(row.debit_amount) || 0;
       const baseCr = Number(row.credit_amount) || 0;
       const foreignAmt = Math.abs(Number(row.foreign_amount) || 0);

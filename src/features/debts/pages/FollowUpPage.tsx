@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import type React from 'react';
+import { useState, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Search, X, RotateCcw, FileDown, Printer } from 'lucide-react';
@@ -109,15 +110,15 @@ const FollowUpPage: React.FC = () => {
     result.sort((a, b) => {
       let cmp = 0;
       if (sortBy === 'overdue') {
-        const daysA = Number(a.days_overdue ?? 0);
-        const daysB = Number(b.days_overdue ?? 0);
+        const daysA = a.days_overdue;
+        const daysB = b.days_overdue;
         cmp = daysA - daysB;
       } else if (sortBy === 'name') {
         cmp = (a.party_name || '').localeCompare(b.party_name || '', 'ar');
       } else {
         // default: amount (outstanding_balance)
-        const dueA = Number(a.outstanding_balance ?? 0);
-        const dueB = Number(b.outstanding_balance ?? 0);
+        const dueA = a.outstanding_balance;
+        const dueB = b.outstanding_balance;
         cmp = dueA - dueB;
       }
       return sortOrder === 'desc' ? -cmp : cmp;
@@ -207,14 +208,18 @@ const FollowUpPage: React.FC = () => {
           <input
             type="text"
             value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
+            onChange={e => {
+              setSearchTerm(e.target.value);
+            }}
             placeholder="ابحث باسم العميل أو رقم الهاتف..."
             className="focus:outline-hidden h-9 w-full rounded-lg border border-[var(--app-border)] bg-[var(--app-bg)] pe-9 ps-9 text-xs font-semibold text-[var(--app-text)] placeholder:text-[var(--app-text-secondary)] focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
           />
           {searchTerm && (
             <button
               type="button"
-              onClick={() => setSearchTerm('')}
+              onClick={() => {
+                setSearchTerm('');
+              }}
               className="absolute inset-y-0 end-0 flex items-center pe-2.5 text-[var(--app-text-secondary)] hover:text-rose-500"
               title="مسح البحث"
             >
@@ -226,7 +231,9 @@ const FollowUpPage: React.FC = () => {
         {/* Currency Filter */}
         <select
           value={currencyFilter}
-          onChange={e => setCurrencyFilter(e.target.value)}
+          onChange={e => {
+            setCurrencyFilter(e.target.value);
+          }}
           aria-label="تصفية حسب العملة"
           className="focus:outline-hidden h-9 rounded-lg border border-[var(--app-border)] bg-[var(--app-bg)] px-2.5 text-xs font-bold text-[var(--app-text)] focus:border-blue-500"
         >
@@ -365,8 +372,12 @@ const FollowUpPage: React.FC = () => {
             });
           }}
           onSubmitAndWhatsApp={(data, meta, preOpenedWindow) => {
-            const targetPartyId = collectRow.party_id;
-            const targetPhone = meta.partyPhone ?? collectRow.party_phone ?? undefined;
+            const isSameParty =
+              data.counterparty_type === 'party' && data.counterparty_id === collectRow.party_id;
+            const targetPartyId =
+              data.counterparty_type === 'party' ? data.counterparty_id : undefined;
+            const targetPhone =
+              meta.partyPhone ?? (isSameParty ? collectRow.party_phone : undefined) ?? undefined;
             createBond(data, {
               onSuccess: result => {
                 setCollectRow(null);

@@ -39,7 +39,9 @@ export const parseNumericCell = (value: unknown): number => {
     return Number.isFinite(value) ? value : 0;
   }
   if (typeof value !== 'string') return 0;
-  const cleaned = normalizeDigits(value)
+  const trimmed = normalizeDigits(value).trim();
+  const isParenNegative = /^\(.*\)$/.test(trimmed);
+  const cleaned = trimmed
     .replace(/٬/g, ',')
     .replace(/٫/g, '.')
     .replace(/,/g, '')
@@ -47,7 +49,8 @@ export const parseNumericCell = (value: unknown): number => {
     .trim();
   if (cleaned === '' || cleaned === '-' || cleaned === '.') return 0;
   const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : 0;
+  if (!Number.isFinite(parsed)) return 0;
+  return isParenNegative ? -Math.abs(parsed) : parsed;
 };
 
 const excelSerialToIso = (serial: number): string | null => {
@@ -107,8 +110,10 @@ const headerMatches = (cell: string, patterns: RegExp[]): boolean =>
 const DATE_PATTERNS = [/تاريخ/, /\bdate\b/i];
 const DESC_PATTERNS = [/بيان/, /شرح/, /تفاصيل/, /وصف/, /desc/i, /narrat/i, /particular/i];
 const REF_PATTERNS = [/مرجع/, /رقم\s*السند/, /رقم\s*العملية/, /سند/, /حوالة/, /\bref\b/i, /voucher/i, /\bno\b/i];
-const DEBIT_PATTERNS = [/مدين/, /عليه/, /سحب/, /صرف/, /\bdebit\b/i, /\bdr\b/i, /withdraw/i, /out/i];
-const CREDIT_PATTERNS = [/دائن/, /له/, /إيداع/, /ايداع/, /قبض/, /\bcredit\b/i, /\bcr\b/i, /deposit/i, /\bin\b/i];
+const DEBIT_EXCLUDE_PATTERNS = [/سعر\s*الصرف/, /المصرف/, /اسم\s*الصراف/, /شركة\s*الصراف/];
+const CREDIT_EXCLUDE_PATTERNS = [/المحول\s*له/, /المرسل\s*له/, /المستلم/, /المستفيد/];
+const DEBIT_PATTERNS = [/مدين/, /عليه/, /سحب/, /(^|\s)صرف(\s|$)/, /منصرف/, /\bdebit\b/i, /\bdr\b/i, /withdraw/i, /\bout\b/i];
+const CREDIT_PATTERNS = [/دائن/, /(^|\s)له(\s|$)/, /إيداع/, /ايداع/, /قبض/, /\bcredit\b/i, /\bcr\b/i, /deposit/i, /\bin\b/i];
 const AMOUNT_PATTERNS = [/مبلغ/, /قيمة/, /\bamount\b/i];
 const BALANCE_PATTERNS = [/رصيد/, /\bbalance\b/i];
 
@@ -130,8 +135,8 @@ const findHeaderRow = (rows: unknown[][]): { rowIndex: number; map: ColumnIndexM
       const label = normalizeDigits(String(row[c] ?? '')).trim();
       if (label === '') continue;
       if (map.date === -1 && headerMatches(label, DATE_PATTERNS)) map.date = c;
-      else if (map.debit === -1 && headerMatches(label, DEBIT_PATTERNS)) map.debit = c;
-      else if (map.credit === -1 && headerMatches(label, CREDIT_PATTERNS)) map.credit = c;
+      else if (map.debit === -1 && !headerMatches(label, DEBIT_EXCLUDE_PATTERNS) && headerMatches(label, DEBIT_PATTERNS)) map.debit = c;
+      else if (map.credit === -1 && !headerMatches(label, CREDIT_EXCLUDE_PATTERNS) && headerMatches(label, CREDIT_PATTERNS)) map.credit = c;
       else if (map.balance === -1 && headerMatches(label, BALANCE_PATTERNS)) map.balance = c;
       else if (map.reference === -1 && headerMatches(label, REF_PATTERNS)) map.reference = c;
       else if (map.description === -1 && headerMatches(label, DESC_PATTERNS)) map.description = c;
@@ -187,8 +192,9 @@ export function parseExchangeStatementRows(rawRows: unknown[][]): ParsedExchange
 
     if (map.debit === -1 && map.credit === -1 && map.amount !== -1) {
       const signed = parseNumericCell(row[map.amount]);
-      if (signed >= 0) debit = signed;
-      else credit = Math.abs(signed);
+      // Exchange statement convention: positive amount = inflow (credit), negative = outflow (debit)
+      if (signed >= 0) credit = signed;
+      else debit = Math.abs(signed);
     }
 
     if (debit === 0 && credit === 0) {

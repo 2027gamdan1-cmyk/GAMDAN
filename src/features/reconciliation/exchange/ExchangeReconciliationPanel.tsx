@@ -326,6 +326,17 @@ export const ExchangeReconciliationPanel: React.FC = () => {
                 ) : (
                   ctrl.filteredRows.map(row => {
                     const meta = STATUS_META[row.status];
+                    const isSystemOnly = row.status === 'system_only';
+                    const isInflow = isSystemOnly
+                      ? row.direction === 'debit'
+                      : row.direction === 'credit';
+                    const directionLabel = isSystemOnly
+                      ? row.direction === 'debit'
+                        ? 'وارد / مدين'
+                        : 'صادر / دائن'
+                      : row.direction === 'credit'
+                        ? 'وارد (إيداع)'
+                        : 'صادر (سحب)';
                     return (
                       <tr key={row.id} className="hover:bg-[var(--app-surface-hover)]">
                         <td className="px-3 py-2">
@@ -346,12 +357,12 @@ export const ExchangeReconciliationPanel: React.FC = () => {
                         <td className="px-3 py-2 text-[11px] font-bold">
                           <span
                             className={
-                              row.direction === 'debit'
+                              isInflow
                                 ? 'text-emerald-600 dark:text-emerald-400'
                                 : 'text-rose-600 dark:text-rose-400'
                             }
                           >
-                            {row.direction === 'debit' ? 'وارد / مدين' : 'صادر / دائن'}
+                            {directionLabel}
                           </span>
                         </td>
                         <td

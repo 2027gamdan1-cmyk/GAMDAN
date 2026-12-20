@@ -54,4 +54,23 @@ describe('buildQuickBondWhatsAppMessage', () => {
     expect(msg).toContain('500');
     expect(msg).toContain('215,000');
   });
+
+  it('uses foreign_amount (not base SAR amount) when creating a YER bond', () => {
+    const msg = buildQuickBondWhatsAppMessage({
+      formData: {
+        ...baseForm,
+        amount: 100, // SAR equivalent stored in formData.amount
+        foreign_amount: 43000, // Actual YER amount entered by user
+        currency_code: 'YER',
+        exchange_rate: 430,
+      },
+      paymentNumber: 'RCV-0101',
+      partyName: 'محمد يحيى',
+      accountName: 'صرافة البسيري - يمني',
+      waHeader: 'النظاري',
+    });
+
+    expect(msg).toContain('43,000');
+    expect(msg).not.toContain('100.00 ر.ي');
+  });
 });

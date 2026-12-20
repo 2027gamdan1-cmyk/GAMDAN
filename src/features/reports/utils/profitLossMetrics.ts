@@ -5,6 +5,7 @@ export interface ProfitLossLineItem {
   code: string;
   name: string;
   netBalance: number;
+  isCogs?: boolean | undefined;
 }
 
 export interface ProfitLossWaterfall {
@@ -47,7 +48,8 @@ export function computeProfitLossWaterfall(params: {
   const operatingItems: ProfitLossLineItem[] = [];
 
   for (const exp of params.expenses) {
-    if (isCogsAccountCode(exp.code)) cogsItems.push(exp);
+    const isCogs = exp.isCogs ?? isCogsAccountCode(exp.code);
+    if (isCogs) cogsItems.push(exp);
     else operatingItems.push(exp);
   }
 

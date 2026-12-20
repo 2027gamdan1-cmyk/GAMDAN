@@ -23,16 +23,17 @@ import { useChatStore } from '../../../features/chat/stores/chatStore';
 import { useNetworkStatus } from '../../../lib/hooks/useNetworkStatus';
 import { cn } from '../../../core/utils';
 import { syncStore, SYNC_STORE_CHANGED_EVENT } from '../../../core/lib/sync-store';
+import { subscribeSyncQueueProcessing } from '../../../core/lib/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useLogout, useIsSuperAdmin } from '../../../features/auth/hooks';
 import { ROUTES } from '../../../core/routes/paths';
 import { AccompanyingInfoToggle } from '../../../features/accompanying-info/components/AccompanyingInfoToggle';
 import { useAccompanyingInfoStore } from '../../../features/accompanying-info/store/accompanyingInfoStore';
+import SyncStatusModal from '../../components/SyncStatusModal';
 
 const NotificationDropdown = lazy(
   () => import('../../../features/notifications/components/NotificationDropdown')
 );
-const SyncStatusModal = lazy(() => import('../../components/SyncStatusModal'));
 const LogoutConfirmModal = lazy(
   () => import('../../../features/auth/components/LogoutConfirmModal')
 );
@@ -49,6 +50,7 @@ const HeaderActions: React.FC = () => {
   const status = useNetworkStatus();
   const [pendingCount, setPendingCount] = useState(0);
   const [deadLetterCount, setDeadLetterCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const { logout: performLogout, isLoggingOut } = useLogout();
@@ -66,11 +68,15 @@ const HeaderActions: React.FC = () => {
   // Event-driven sync & dead-letter counters (zero polling)
   useEffect(() => {
     let active = true;
+    const unsubscribeSync = subscribeSyncQueueProcessing(setIsSyncing);
     const refreshSyncCounts = async (): Promise<void> => {
       try {
-        const pending = await syncStore.getPending();
-        const dead =
-          typeof syncStore.getDeadLetter === 'function' ? await syncStore.getDeadLetter() : [];
+        const [pending, dead] = await Promise.all([
+          syncStore.getPending(),
+          typeof syncStore.getDeadLetter === 'function'
+            ? syncStore.getDeadLetter()
+            : Promise.resolve([]),
+        ]);
         if (active) {
           setPendingCount(pending.length);
           setDeadLetterCount(dead.length);
@@ -85,13 +91,14 @@ const HeaderActions: React.FC = () => {
     const handleVisibility = (): void => {
       if (document.visibilityState === 'visible') handleRefresh();
     };
-    const eventName = SYNC_STORE_CHANGED_EVENT ?? 'alzhra-sync-store-changed';
+    const eventName = SYNC_STORE_CHANGED_EVENT;
     handleRefresh();
     window.addEventListener(eventName, handleRefresh);
     window.addEventListener('online', handleRefresh);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
       active = false;
+      unsubscribeSync();
       window.removeEventListener(eventName, handleRefresh);
       window.removeEventListener('online', handleRefresh);
       document.removeEventListener('visibilitychange', handleVisibility);
@@ -211,16 +218,16 @@ const HeaderActions: React.FC = () => {
           )}
           title={
             deadLetterCount > 0
-              ? `${deadLetterCount} عمليات متعذرة تحتاج مراجعة${pendingCount > 0 ? ` و${pendingCount} بانتظار المزامنة` : ''}`
-              : `${pendingCount} عمليات بانتظار المزامنة`
+              ? `${String(deadLetterCount)} عمليات متعذرة تحتاج مراجعة${pendingCount > 0 ? ` و${String(pendingCount)} بانتظار المزامنة` : ''}`
+              : `${String(pendingCount)} عمليات بانتظار المزامنة`
           }
           aria-label={
             deadLetterCount > 0
-              ? `مركز المزامنة: ${deadLetterCount} عمليات متعذرة`
-              : `مركز المزامنة: ${pendingCount} عمليات معلقة`
+              ? `مركز المزامنة: ${String(deadLetterCount)} عمليات متعذرة`
+              : `مركز المزامنة: ${String(pendingCount)} عمليات معلقة`
           }
         >
-          <RefreshCw size={14} className={cn(pendingCount > 0 && 'animate-spin-slow')} />
+          <RefreshCw size={14} className={cn(isSyncing && 'animate-spin-slow')} />
           <span
             className={cn(
               'absolute -top-1.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full border-2 border-[var(--app-surface)] px-0.5 text-[10px] font-black text-white shadow-sm',
@@ -233,16 +240,15 @@ const HeaderActions: React.FC = () => {
         </button>
       )}
 
-      {/* Sync Modal (lazy-mounted on demand) */}
+      {/* Sync Modal (synchronously imported so it always opens offline) */}
       {isSyncModalOpen && (
-        <Suspense fallback={null}>
-          <SyncStatusModal
-            isOpen={isSyncModalOpen}
-            onClose={() => {
-              setIsSyncModalOpen(false);
-            }}
-          />
-        </Suspense>
+        <SyncStatusModal
+          isOpen={isSyncModalOpen}
+          initialTab={deadLetterCount > 0 ? 'dead_letter' : 'pending'}
+          onClose={() => {
+            setIsSyncModalOpen(false);
+          }}
+        />
       )}
 
       {/* Accompanying Information / Live Companion Info Button (Desktop & Tablet; toggleable via Profile menu on Mobile) */}
@@ -290,7 +296,7 @@ const HeaderActions: React.FC = () => {
           }}
           className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--app-border)] bg-[var(--app-surface-hover)] text-[var(--app-text-secondary)] transition-all duration-200 hover:bg-[var(--app-surface)] hover:text-[var(--accent)] focus:outline-none active:scale-95 md:h-8 md:w-8"
           title={t('notifications')}
-          aria-label={`${t('notifications')} ${unreadCount > 0 ? `(${unreadCount} غير مقروء)` : ''}`}
+          aria-label={`${t('notifications')} ${unreadCount > 0 ? `(${String(unreadCount)} غير مقروء)` : ''}`}
           aria-expanded={isNotifOpen}
           aria-haspopup="true"
         >

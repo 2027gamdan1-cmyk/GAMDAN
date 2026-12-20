@@ -3,6 +3,16 @@ import { act } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const themeState = { theme: 'dark' as const, toggleTheme: vi.fn() };
+const authState = { user: { id: 'user-1', company_id: 'comp-1', full_name: 'أحمد' } };
+const i18nState = { lang: 'ar', dir: 'rtl', setLang: vi.fn() };
+const notifState = { getCompanyUnreadCount: (): number => 0, notifications: [] as unknown[] };
+const soundState = { isSoundEnabled: true, toggleSound: vi.fn() };
+
+function selectFrom<S, R = S>(state: S, sel?: (s: S) => R): R {
+  return typeof sel === 'function' ? sel(state) : (state as unknown as R);
+}
+
 /**
  * Regression guard for the frozen unread badge.
  *
@@ -11,39 +21,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * خارج صفحة المحادثة (وهي الحالة الوحيدة التي تظهر فيها الشارة أصلاً).
  */
 vi.mock('../../../lib/themeStore', () => ({
-  useThemeStore: (sel?: any) =>
-    typeof sel === 'function'
-      ? sel({ theme: 'dark' as const, toggleTheme: vi.fn() })
-      : { theme: 'dark' as const, toggleTheme: vi.fn() },
+  useThemeStore: <R,>(sel?: (s: typeof themeState) => R): R => selectFrom(themeState, sel),
 }));
 
 vi.mock('../../../features/auth/store', () => ({
-  useAuthStore: (sel?: any) =>
-    typeof sel === 'function'
-      ? sel({ user: { id: 'user-1', company_id: 'comp-1', full_name: 'أحمد' } })
-      : { user: { id: 'user-1', company_id: 'comp-1', full_name: 'أحمد' } },
+  useAuthStore: <R,>(sel?: (s: typeof authState) => R): R => selectFrom(authState, sel),
 }));
 
 vi.mock('../../../lib/i18nStore', () => ({
-  useI18nStore: (sel?: any) =>
-    typeof sel === 'function'
-      ? sel({ lang: 'ar', dir: 'rtl', setLang: vi.fn() })
-      : { lang: 'ar', dir: 'rtl', setLang: vi.fn() },
+  useI18nStore: <R,>(sel?: (s: typeof i18nState) => R): R => selectFrom(i18nState, sel),
 }));
 
 vi.mock('../../../lib/hooks/useTranslation', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string): string => key }),
 }));
 
 vi.mock('../../../features/notifications/store', () => ({
-  useNotificationStore: (sel?: any) =>
-    typeof sel === 'function'
-      ? sel({ getCompanyUnreadCount: () => 0, notifications: [] })
-      : { getCompanyUnreadCount: () => 0, notifications: [] },
-  useSoundStore: (sel?: any) =>
-    typeof sel === 'function'
-      ? sel({ isSoundEnabled: true, toggleSound: vi.fn() })
-      : { isSoundEnabled: true, toggleSound: vi.fn() },
+  useNotificationStore: <R,>(sel?: (s: typeof notifState) => R): R => selectFrom(notifState, sel),
+  useSoundStore: <R,>(sel?: (s: typeof soundState) => R): R => selectFrom(soundState, sel),
 }));
 
 vi.mock('../../../lib/hooks/useNetworkStatus', () => ({
@@ -53,8 +48,15 @@ vi.mock('../../../lib/hooks/useNetworkStatus', () => ({
 vi.mock('../../../core/lib/sync-store', () => ({
   SYNC_STORE_CHANGED_EVENT: 'alzhra-sync-store-changed',
   syncStore: {
-    getPending: () => Promise.resolve([]),
-    getDeadLetter: () => Promise.resolve([]),
+    getPending: (): Promise<unknown[]> => Promise.resolve([]),
+    getDeadLetter: (): Promise<unknown[]> => Promise.resolve([]),
+  },
+}));
+
+vi.mock('../../../core/lib/react-query', () => ({
+  subscribeSyncQueueProcessing: (listener: (syncing: boolean) => void) => {
+    listener(false);
+    return (): void => undefined;
   },
 }));
 
@@ -81,9 +83,9 @@ vi.mock('../../../features/accompanying-info/components/AccompanyingInfoToggle',
 import HeaderActions from './HeaderActions';
 import { useChatStore } from '../../../features/chat/stores/chatStore';
 
-const chatBadge = () => screen.getByRole('button', { name: 'المحادثات والتواصل الداخلي' });
+const chatBadge = (): HTMLElement => screen.getByRole('button', { name: 'المحادثات والتواصل الداخلي' });
 
-const setUnread = (counts: number[]) => {
+const setUnread = (counts: number[]): void => {
   act(() => {
     useChatStore.setState({
       channels: counts.map((unread_count, index) => ({

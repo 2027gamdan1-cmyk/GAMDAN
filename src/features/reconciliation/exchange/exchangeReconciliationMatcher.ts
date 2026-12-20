@@ -77,10 +77,14 @@ const directionOf = (debit: number, credit: number): { dir: 'debit' | 'credit'; 
   debit >= credit ? { dir: 'debit', amount: round2(debit) } : { dir: 'credit', amount: round2(credit) };
 
 /**
- * Matches exchange statement entries against ERP account ledger movements.
- * Handles inverted bank-statement conventions cleanly via optional direct match
- * (debit↔debit or credit↔credit) on amount + date window.
+ * Matches bank/exchange statement entries against ERP account ledger movements
+ * using the proper mirror-image accounting convention:
+ *   - Exchange `credit` (دائن / إيداع) = Inflow  ↔ ERP asset `debit`  (مدين / وارد)
+ *   - Exchange `debit`  (مدين / سحب)   = Outflow ↔ ERP asset `credit` (دائن / صادر)
  */
+const oppositeDirection = (dir: 'debit' | 'credit'): 'debit' | 'credit' =>
+  dir === 'debit' ? 'credit' : 'debit';
+
 export function reconcileExchangeStatement(
   systemEntries: SystemLedgerMovement[],
   exchangeEntries: ExchangeStatementEntry[],
@@ -122,7 +126,8 @@ export function reconcileExchangeStatement(
       const sys = systemEntries[si];
       if (!sys) continue;
       const sysSide = directionOf(sys.debit, sys.credit);
-      if (sysSide.dir !== dir) continue;
+      // Mirror-image: exchange credit (inflow) matches ERP asset debit (inflow) and vice versa
+      if (sysSide.dir !== oppositeDirection(dir)) continue;
       if (Math.abs(sysSide.amount - amount) > amountTolerance) continue;
 
       const diff = daysBetween(sys.date, ex.date);
@@ -145,9 +150,12 @@ export function reconcileExchangeStatement(
         : bestDiff === 0
           ? 'matched_exact'
           : 'matched_fuzzy';
-      if (status === 'duplicate_suspect') duplicateSuspectCount += 1;
-      matchedCount += 1;
-      matchedAmount += amount;
+      if (status === 'duplicate_suspect') {
+        duplicateSuspectCount += 1;
+      } else {
+        matchedCount += 1;
+        matchedAmount += amount;
+      }
       rows.push({
         id: `match-${ei}-${bestIdx}`,
         status,
@@ -160,9 +168,12 @@ export function reconcileExchangeStatement(
       });
     } else {
       const status: ReconciliationMatchStatus = isDuplicate ? 'duplicate_suspect' : 'exchange_only';
-      if (isDuplicate) duplicateSuspectCount += 1;
-      exchangeOnlyCount += 1;
-      exchangeOnlyAmount += amount;
+      if (isDuplicate) {
+        duplicateSuspectCount += 1;
+      } else {
+        exchangeOnlyCount += 1;
+        exchangeOnlyAmount += amount;
+      }
       rows.push({
         id: `ex-${ei}`,
         status,
@@ -204,7 +215,8 @@ export function reconcileExchangeStatement(
   const exchangeTotalDebit = round2(exchangeEntries.reduce((s, r) => s + r.debit, 0));
   const exchangeTotalCredit = round2(exchangeEntries.reduce((s, r) => s + r.credit, 0));
   const systemNet = round2(systemTotalDebit - systemTotalCredit);
-  const exchangeNet = round2(exchangeTotalDebit - exchangeTotalCredit);
+  // Mirror-image: exchange credit (inflow) minus exchange debit (outflow)
+  const exchangeNet = round2(exchangeTotalCredit - exchangeTotalDebit);
 
   const lastSysBal = systemEntries.length > 0 ? systemEntries[systemEntries.length - 1]?.balance ?? null : null;
   const lastExBal = [...exchangeEntries].reverse().find(e => e.balance !== null)?.balance ?? null;

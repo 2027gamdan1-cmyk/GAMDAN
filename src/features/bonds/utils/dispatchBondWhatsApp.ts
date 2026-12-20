@@ -36,16 +36,25 @@ export async function dispatchBondWhatsApp({
       : '—';
   const createdDescription =
     typeof resultObj.description === 'string' ? resultObj.description : undefined;
-  const settlementAmount =
-    typeof resultObj.settlement_amount === 'number' ? resultObj.settlement_amount : undefined;
+  const toOptionalNum = (val: unknown): number | undefined => {
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+    if (typeof val === 'string' && val.trim() !== '') {
+      const parsed = Number(val);
+      return Number.isFinite(parsed) ? parsed : undefined;
+    }
+    return undefined;
+  };
+  const settlementAmount = toOptionalNum(resultObj.settlement_amount);
   const settlementCurrencyCode =
     typeof resultObj.settlement_currency_code === 'string'
       ? resultObj.settlement_currency_code
       : undefined;
-  const settlementExchangeRate =
-    typeof resultObj.settlement_exchange_rate === 'number'
-      ? resultObj.settlement_exchange_rate
-      : undefined;
+  const settlementExchangeRate = toOptionalNum(resultObj.settlement_exchange_rate);
+  const serverForeignAmount = toOptionalNum(resultObj.foreign_amount);
+  const effectiveFormData: BondFormData =
+    serverForeignAmount !== undefined && serverForeignAmount > 0 && !(Number(formData.foreign_amount) > 0)
+      ? { ...formData, foreign_amount: serverForeignAmount }
+      : formData;
 
   let phone = (meta.partyPhone ?? '').trim();
   const partyId = formData.counterparty_type === 'party' ? formData.counterparty_id : '';
@@ -58,7 +67,7 @@ export async function dispatchBondWhatsApp({
   }
 
   const messageText = buildQuickBondWhatsAppMessage({
-    formData,
+    formData: effectiveFormData,
     paymentNumber,
     partyName: meta.partyName,
     accountName: meta.accountName,

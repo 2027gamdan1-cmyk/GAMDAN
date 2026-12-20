@@ -1,5 +1,6 @@
 
-import React, { useEffect, useState } from 'react';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 import { LogOut, AlertTriangle } from 'lucide-react';
 import Modal from '../../../ui/base/Modal';
 import Button from '../../../ui/base/Button';
@@ -21,17 +22,27 @@ const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
 }) => {
     const { t } = useTranslation();
     const [pendingSyncCount, setPendingSyncCount] = useState(0);
+    const [deadLetterCount, setDeadLetterCount] = useState(0);
 
     useEffect(() => {
         if (!isOpen) return;
         let cancelled = false;
-        void syncStore
-            .getPending()
-            .then(list => {
-                if (!cancelled) setPendingSyncCount(Array.isArray(list) ? list.length : 0);
+        const deadPromise =
+            typeof syncStore.getDeadLetter === 'function'
+                ? syncStore.getDeadLetter()
+                : Promise.resolve([]);
+        void Promise.all([syncStore.getPending(), deadPromise])
+            .then(([pendingList, deadList]) => {
+                if (!cancelled) {
+                    setPendingSyncCount(Array.isArray(pendingList) ? pendingList.length : 0);
+                    setDeadLetterCount(Array.isArray(deadList) ? deadList.length : 0);
+                }
             })
             .catch(() => {
-                if (!cancelled) setPendingSyncCount(0);
+                if (!cancelled) {
+                    setPendingSyncCount(0);
+                    setDeadLetterCount(0);
+                }
             });
         return () => {
             cancelled = true;
@@ -49,7 +60,9 @@ const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
                 {t('cancel') || 'إلغاء'}
             </button>
             <Button
-                onClick={onConfirm}
+                onClick={() => {
+                    void onConfirm();
+                }}
                 isLoading={isLoading}
                 variant="danger"
                 className="flex-[2] rounded-none text-[11px] font-bold bg-rose-600 border-rose-700 shadow-xl uppercase tracking-widest"
@@ -77,9 +90,13 @@ const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
                 <p className="text-center text-sm text-gray-500 dark:text-gray-400 leading-relaxed max-w-xs">
                     {t('logout_warning') || 'سيتم مسح كافة البيانات المؤقتة وسيتم توجيهك إلى صفحة تسجيل الدخول.'}
                 </p>
-                {pendingSyncCount > 0 && (
+                {(pendingSyncCount > 0 || deadLetterCount > 0) && (
                     <div className="mt-4 w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-right text-xs font-bold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                        ⚠️ تنبيه هام: يوجد حالياً ({pendingSyncCount}) معاملة محلية غير متزامنة بعد في طابور عدم الاتصال. تسجيل الخروج الآن سيمسحها؛ يُفضل الانتظار حتى تكتمل المزامنة أولاً.
+                        ⚠️ تنبيه هام: يوجد حالياً
+                        {pendingSyncCount > 0 ? ` (${String(pendingSyncCount)}) معاملة محلية غير متزامنة` : ''}
+                        {pendingSyncCount > 0 && deadLetterCount > 0 ? ' و' : ''}
+                        {deadLetterCount > 0 ? ` (${String(deadLetterCount)}) معاملة متعذرة في سجل الفشل` : ''}
+                        . تسجيل الخروج الآن سيمسح الطابور المحلي بالكامل؛ يُفضل مزامنتها أو تصديرها أولاً.
                     </div>
                 )}
             </div>

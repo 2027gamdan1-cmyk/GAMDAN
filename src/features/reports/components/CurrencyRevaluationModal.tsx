@@ -25,7 +25,7 @@ interface CurrencyRevaluationModalProps {
 
 const defaultOperatorFor = (code: string): 'multiply' | 'divide' => {
   const upper = code.toUpperCase().trim();
-  return upper === 'YER' || upper === 'CNY' ? 'divide' : 'multiply';
+  return upper === 'YER' ? 'divide' : 'multiply';
 };
 
 export const CurrencyRevaluationModal: React.FC<CurrencyRevaluationModalProps> = ({
@@ -43,9 +43,20 @@ export const CurrencyRevaluationModal: React.FC<CurrencyRevaluationModalProps> =
     if (!account) return;
     setOperator(defaultOperatorFor(account.currency_code));
     setPeriodDate(formatLocalDate());
-    setRateText(account.currency_code.toUpperCase() === 'YER' ? '430' : account.currency_code.toUpperCase() === 'USD' ? '3.75' : '');
+    setRateText(account.currency_code.toUpperCase() === 'USD' ? '3.75' : '');
     setError(null);
   }, [account]);
+
+  useEffect(() => {
+    if (!account) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !isPending) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [account, isPending, onClose]);
 
   if (!account) return null;
 
@@ -75,6 +86,9 @@ export const CurrencyRevaluationModal: React.FC<CurrencyRevaluationModalProps> =
       role="dialog"
       aria-modal="true"
       aria-label="إعادة تقييم فروق العملة"
+      onClick={e => {
+        if (e.target === e.currentTarget && !isPending) onClose();
+      }}
     >
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[var(--app-border)] px-5 py-3.5">
