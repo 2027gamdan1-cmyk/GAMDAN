@@ -22,6 +22,11 @@ const ProductBiView = lazy(() =>
     default: m.ProductBiView,
   }))
 );
+const InventoryIntelligenceView = lazy(() =>
+  import('../intelligence/InventoryIntelligenceView').then(m => ({
+    default: m.InventoryIntelligenceView,
+  }))
+);
 
 interface InventoryViewRendererProps {
   activeView: string;
@@ -108,6 +113,14 @@ const InventoryViewRenderer: React.FC<InventoryViewRendererProps> = ({
         </Suspense>
       );
 
+    case 'intelligence':
+      return (
+        <Suspense fallback={null}>
+          <div className="custom-scrollbar h-full overflow-y-auto p-3 pb-16">
+            <InventoryIntelligenceView />
+          </div>
+        </Suspense>
+      );
     case 'bi_inventory':
       return (
         <Suspense fallback={null}>

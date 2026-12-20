@@ -13,6 +13,7 @@ import {
   TrendingUp,
   GitMerge,
   RotateCcw,
+  Sparkles,
 } from 'lucide-react';
 
 export interface TabItem {
@@ -75,6 +76,7 @@ export const getInventoryTabs = (t: (key: string, params?: any) => string) => [
   { id: 'warehouses', label: t('warehouses'), icon: Warehouse },
   { id: 'transfers', label: t('transfers'), icon: ArrowLeftRight },
   { id: 'audit', label: t('audit'), icon: History },
+  { id: 'intelligence', label: 'ذكاء المخزون والتنبيهات', icon: Sparkles },
   { id: 'bi_inventory', label: 'تحليلات المخزون والفروع', icon: BarChart3 },
   { id: 'bi_products', label: 'ربحية وركود الأصناف', icon: TrendingUp },
   { id: 'duplicates', label: 'دمج المكررات', icon: GitMerge },

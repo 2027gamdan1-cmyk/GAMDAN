@@ -3,6 +3,7 @@ import { Link2, Unlink2 } from 'lucide-react';
 import type { Column } from '../../../../ui/common/ExcelTable';
 import { cn } from '../../../../core/utils';
 import type { MatchingInventoryProduct } from '../../types';
+import type { BranchStockAggregate } from '../../utils/crossBranchStockUtils';
 import { isPresent } from './inventoryMatchUtils';
 
 const BADGE_CLASSES = new Map<string, string>([
@@ -54,7 +55,49 @@ export interface ProductColumnContext {
   isLinkedLoading: boolean;
   onLink: (productId: string) => void;
   onUnlink: (linkId: string) => void;
+  crossBranchMap?: Record<string, BranchStockAggregate[]>;
+  isCrossBranchLoading?: boolean;
+  canLink?: boolean;
 }
+
+const CrossBranchStockCell: React.FC<{
+  productId: string;
+  crossBranchMap?: Record<string, BranchStockAggregate[]> | undefined;
+  isLoading?: boolean | undefined;
+}> = ({ productId, crossBranchMap, isLoading }) => {
+  if (isLoading) {
+    return <span className="text-[10px] font-bold text-slate-400">جاري الفحص...</span>;
+  }
+  const branches = crossBranchMap?.[productId] ?? [];
+  if (branches.length === 0) {
+    return (
+      <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+        غير متوفر
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-1 py-0.5">
+      {branches.map(b => {
+        const tooltip = b.warehouses
+          .map(w => `${w.warehouseName}: ${w.quantity}`)
+          .join(' • ');
+        return (
+          <span
+            key={b.branchId}
+            title={tooltip}
+            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/40 dark:text-indigo-300"
+          >
+            <span className="max-w-[90px] truncate">{b.branchName}</span>
+            <span className="font-mono font-black text-emerald-700 dark:text-emerald-300">
+              {b.totalQuantity}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+};
 
 const ProductActionsCell: React.FC<{
   row: MatchingInventoryProduct;
@@ -75,6 +118,14 @@ const ProductActionsCell: React.FC<{
       >
         <Unlink2 size={11} /> إلغاء الربط
       </button>
+    );
+  }
+
+  if (context.canLink === false) {
+    return (
+      <span className="text-[10px] font-bold text-slate-400">
+        حدد مركبة للربط
+      </span>
     );
   }
 
@@ -169,6 +220,17 @@ function createMetricColumns(
         </span>
       ),
       width: '90px',
+    },
+    {
+      header: 'التوفر عبر الفروع',
+      accessor: row => (
+        <CrossBranchStockCell
+          productId={row.product_id}
+          crossBranchMap={context.crossBranchMap}
+          isLoading={context.isCrossBranchLoading}
+        />
+      ),
+      width: '210px',
     },
     {
       header: 'التوافق',

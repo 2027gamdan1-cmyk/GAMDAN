@@ -34,6 +34,9 @@ const QuickActions = lazy(() => import('./components/QuickActions'));
 const CategoriesChart = lazy(() => import('../../ui/dashboard/CategoriesChart'));
 const QuotationSummaryWidget = lazy(() => import('./components/QuotationSummaryWidget'));
 const RecentActivity = lazy(() => import('./components/RecentActivity'));
+const OwnerBranchComparisonWidget = lazy(
+  () => import('./components/OwnerBranchComparisonWidget')
+);
 
 const PERIOD_OPTIONS: Array<{ key: DashboardPeriod; label: string }> = [
   { key: 'today', label: 'اليوم' },
@@ -170,6 +173,13 @@ const DashboardPage: React.FC = () => {
               periodLabel={periodLabel}
             />
           </Suspense>
+
+          {/* 1b. مقارنة أداء الفروع الموحدة (تظهر للمالك/الإدارة عند وجود أكثر من فرع) */}
+          <GlobalErrorBoundary sectionName="مقارنة أداء الفروع">
+            <Suspense fallback={null}>
+              <OwnerBranchComparisonWidget period={period} periodLabel={periodLabel} />
+            </Suspense>
+          </GlobalErrorBoundary>
 
           {/* 2. الصحة المالية + الإجراءات السريعة (ارتفاع موحد) */}
           <Suspense

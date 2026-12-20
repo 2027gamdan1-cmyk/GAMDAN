@@ -1,10 +1,14 @@
 import type React from 'react';
 import { useMemo, useState } from 'react';
-import { PackagePlus, ScanLine, Search, CheckCircle2, Boxes } from 'lucide-react';
+import { PackagePlus, ScanLine, Search, CheckCircle2, Boxes, GitCompareArrows, X } from 'lucide-react';
 import Button from '../../../ui/base/Button';
 import Input from '../../../ui/base/Input';
 import ExcelTable from '../../../ui/common/ExcelTable';
 import type { MatchingInventoryProduct, VehicleProductLink } from '../types';
+import {
+  useCrossBranchStock,
+  useOemCrossReferenceSearch,
+} from '../hooks/useCrossBranchStock';
 import {
   buildLinkedMap,
   countInStock,
@@ -17,6 +21,7 @@ export { mergeMatchingAndLinkedProducts };
 
 interface InventoryMatchTabProps {
   hasVehicle: boolean;
+  companyId?: string | undefined;
   matchingProducts: MatchingInventoryProduct[];
   isMatching: boolean;
   linkedProducts: VehicleProductLink[];
@@ -31,16 +36,16 @@ interface InventoryMatchTabProps {
 const NoVehicleMatchState: React.FC<{ onNavigateToDecode?: (() => void) | undefined }> = ({
   onNavigateToDecode,
 }) => (
-  <div className="rounded-2xl border border-slate-200 bg-white p-8 py-16 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
-      <ScanLine size={28} />
+  <div className="rounded-2xl border border-slate-200 bg-white p-8 py-12 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
+      <ScanLine size={24} />
     </div>
-    <h3 className="mb-2 text-base font-bold text-slate-800 dark:text-slate-100">
+    <h3 className="mb-1.5 text-sm font-bold text-slate-800 dark:text-slate-100">
       لم يتم تحديد سيارة بعد
     </h3>
-    <p className="mx-auto mb-6 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-      قم بفك رقم الشاصي (VIN) أو اختيار موديل ومواصفات السيارة لعرض كافة قطع الغيار المتطابقة في
-      مخزونك تلقائياً بأسمائها وأسعارها وكمياتها.
+    <p className="mx-auto mb-5 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+      يمكنك البحث أعلاه برقم القطعة الأصلي (OEM) أو البديل لمعرفة التوفر عبر جميع الفروع مباشرةً،
+      أو فك رقم الشاصي لعرض كافة القطع المتوافقة تلقائياً.
     </p>
     {onNavigateToDecode && (
       <Button
@@ -52,6 +57,60 @@ const NoVehicleMatchState: React.FC<{ onNavigateToDecode?: (() => void) | undefi
         الانتقال لفك الشاصي وتحديد السيارة
       </Button>
     )}
+  </div>
+);
+
+const OemCrossRefBar: React.FC<{
+  oemQuery: string;
+  onOemQueryChange: (val: string) => void;
+  isSearching: boolean;
+  resultsCount: number;
+  activeQuery: string;
+}> = ({ oemQuery, onOemQueryChange, isSearching, resultsCount, activeQuery }) => (
+  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/40 p-3 shadow-xs dark:border-indigo-900/50 dark:bg-indigo-950/20">
+    <div className="flex items-center gap-2">
+      <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white">
+        <GitCompareArrows size={15} />
+      </div>
+      <div>
+        <h4 className="text-xs font-black text-indigo-900 dark:text-indigo-200">
+          الربط التلقائي لبدائل OEM وتوفرها عبر الفروع
+        </h4>
+        <p className="text-[10px] font-medium text-indigo-700/80 dark:text-indigo-300/80">
+          ابحث برقم القطعة الأصلي أو البديل لمقارنة الأرصدة الفعلية في كل فرع ومستودع
+        </p>
+      </div>
+    </div>
+
+    <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+      <div className="relative w-full max-w-sm">
+        <Input
+          value={oemQuery}
+          onChange={e => {
+            onOemQueryChange(e.target.value);
+          }}
+          placeholder="مثال: 04465-0K240 أو رقم بديل..."
+          icon={<GitCompareArrows size={14} className="text-indigo-500" />}
+        />
+        {oemQuery && (
+          <button
+            type="button"
+            onClick={() => {
+              onOemQueryChange('');
+            }}
+            className="absolute left-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800"
+            aria-label="مسح بحث OEM"
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
+      {activeQuery.length >= 2 && (
+        <span className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[10px] font-bold text-indigo-700 dark:border-indigo-800 dark:bg-slate-900 dark:text-indigo-300">
+          {isSearching ? 'جاري البحث...' : `${resultsCount} بديل / مطابقة`}
+        </span>
+      )}
+    </div>
   </div>
 );
 
@@ -108,33 +167,119 @@ const InventoryMatchHeader: React.FC<{
 );
 
 export const InventoryMatchTab: React.FC<InventoryMatchTabProps> = ({
-  hasVehicle, matchingProducts, isMatching, linkedProducts, isLinkedLoading,
-  isLinking, onLink, onUnlink, onNavigateToExtract, onNavigateToDecode,
+  hasVehicle,
+  companyId,
+  matchingProducts,
+  isMatching,
+  linkedProducts,
+  isLinkedLoading,
+  isLinking,
+  onLink,
+  onUnlink,
+  onNavigateToExtract,
+  onNavigateToDecode,
 }) => {
   const [searchFilter, setSearchFilter] = useState('');
+  const [oemQuery, setOemQuery] = useState('');
+
+  const {
+    results: oemResults,
+    isSearching: isOemSearching,
+    activeQuery: activeOemQuery,
+  } = useOemCrossReferenceSearch(companyId, oemQuery);
+
+  const isOemMode = activeOemQuery.length >= 2;
+
   const linkedMap = useMemo(() => buildLinkedMap(linkedProducts), [linkedProducts]);
-  const allProducts = useMemo(() => mergeMatchingAndLinkedProducts(matchingProducts, linkedProducts), [matchingProducts, linkedProducts]);
-  const filteredProducts = useMemo(() => filterProductsByName(allProducts, searchFilter), [allProducts, searchFilter]);
-  const columns = useMemo(
-    () => createProductColumns({ linkedMap, isLinking, isLinkedLoading, onLink, onUnlink }),
-    [linkedMap, isLinking, isLinkedLoading, onLink, onUnlink]
+  const allProducts = useMemo(
+    () => mergeMatchingAndLinkedProducts(matchingProducts, linkedProducts),
+    [matchingProducts, linkedProducts]
+  );
+  const filteredProducts = useMemo(
+    () => filterProductsByName(allProducts, searchFilter),
+    [allProducts, searchFilter]
   );
 
-  if (!hasVehicle) return <NoVehicleMatchState onNavigateToDecode={onNavigateToDecode} />;
+  const displayedRows = isOemMode ? oemResults : filteredProducts;
+  const visibleProductIds = useMemo(
+    () => displayedRows.slice(0, 80).map(r => r.product_id),
+    [displayedRows]
+  );
+
+  const { crossBranchMap, isLoading: isCrossBranchLoading } = useCrossBranchStock(
+    companyId,
+    visibleProductIds
+  );
+
+  const columns = useMemo(
+    () =>
+      createProductColumns({
+        linkedMap,
+        isLinking,
+        isLinkedLoading,
+        onLink,
+        onUnlink,
+        crossBranchMap,
+        isCrossBranchLoading,
+        canLink: hasVehicle,
+      }),
+    [linkedMap, isLinking, isLinkedLoading, onLink, onUnlink, crossBranchMap, isCrossBranchLoading, hasVehicle]
+  );
 
   return (
     <div className="space-y-3">
-      <InventoryMatchHeader
-        totalCount={allProducts.length} inStockCount={countInStock(allProducts)}
-        linkedCount={linkedProducts.length} searchFilter={searchFilter}
-        onSearchChange={setSearchFilter} onNavigateToExtract={onNavigateToExtract}
+      <OemCrossRefBar
+        oemQuery={oemQuery}
+        onOemQueryChange={setOemQuery}
+        isSearching={isOemSearching}
+        resultsCount={oemResults.length}
+        activeQuery={activeOemQuery}
       />
-      <ExcelTable
-        columns={columns} data={filteredProducts} title="قطع المخزون المتطابقة والمرتبطة بهذه المركبة"
-        enablePagination={filteredProducts.length > 25} pageSize={25} showSearch={false}
-        isLoading={isMatching || isLinkedLoading} colorTheme="blue" isRTL
-        emptyMessage={searchFilter !== '' ? 'لا توجد نتائج مطابقة لبحثك' : 'لا توجد قطع مطابقة أو مرتبطة بهذه المركبة في المخزون حالياً'}
-      />
+
+      {isOemMode ? (
+        <ExcelTable
+          columns={columns}
+          data={oemResults}
+          title={`نتائج بدائل OEM للرقم: ${activeOemQuery}`}
+          enablePagination={oemResults.length > 25}
+          pageSize={25}
+          showSearch={false}
+          isLoading={isOemSearching}
+          colorTheme="indigo"
+          isRTL
+          emptyMessage="لا توجد بدائل أو مطابقات OEM مسجلة لهذا الرقم في المخزون"
+        />
+      ) : !hasVehicle ? (
+        <NoVehicleMatchState onNavigateToDecode={onNavigateToDecode} />
+      ) : (
+        <>
+          <InventoryMatchHeader
+            totalCount={allProducts.length}
+            inStockCount={countInStock(allProducts)}
+            linkedCount={linkedProducts.length}
+            searchFilter={searchFilter}
+            onSearchChange={setSearchFilter}
+            onNavigateToExtract={onNavigateToExtract}
+          />
+          <ExcelTable
+            columns={columns}
+            data={filteredProducts}
+            title="قطع المخزون المتطابقة والمرتبطة بهذه المركبة (مع توفر الفروع)"
+            enablePagination={filteredProducts.length > 25}
+            pageSize={25}
+            showSearch={false}
+            isLoading={isMatching || isLinkedLoading}
+            colorTheme="blue"
+            isRTL
+            emptyMessage={
+              searchFilter !== ''
+                ? 'لا توجد نتائج مطابقة لبحثك'
+                : 'لا توجد قطع مطابقة أو مرتبطة بهذه المركبة في المخزون حالياً'
+            }
+          />
+        </>
+      )}
     </div>
   );
 };
+

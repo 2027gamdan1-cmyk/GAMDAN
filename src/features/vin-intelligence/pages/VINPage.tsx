@@ -164,6 +164,7 @@ const VINPage: React.FC = () => {
             {activeTab === 'inventory' && (
               <InventoryMatchTab
                 hasVehicle={!!vin.vehicle}
+                {...(user?.company_id !== undefined ? { companyId: user.company_id } : {})}
                 matchingProducts={vin.matchingProducts}
                 isMatching={vin.isMatching}
                 linkedProducts={vin.linkedProducts}
