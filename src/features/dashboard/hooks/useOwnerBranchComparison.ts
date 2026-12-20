@@ -1,34 +1,54 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryObserverResult } from '@tanstack/react-query';
 import { useAuthStore } from '../../auth/store';
 import { useBranchFilter } from '../../branches/hooks/useBranchFilter';
-import { useBranches } from '../../settings/hooks';
-import {
-  branchComparisonApi,
-  type BranchDescriptor,
-} from '../api/branchComparisonApi';
+import { useBranches, useCompany } from '../../settings/hooks';
+import { branchComparisonApi, type BranchDescriptor } from '../api/branchComparisonApi';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import { getPeriodDates, type DashboardPeriod } from '../types';
+import type { BranchComparisonResult } from '../utils/branchComparisonUtils';
 
-export function useOwnerBranchComparison(period: DashboardPeriod) {
-  const user = useAuthStore(s => s.user);
-  const companyId = user?.company_id ?? '';
+export interface OwnerBranchComparisonState {
+  isEligible: boolean;
+  baseCurrency: string;
+  data: BranchComparisonResult | null;
+  isLoading: boolean;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => Promise<QueryObserverResult<BranchComparisonResult>>;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object';
+
+const extractActiveBranches = (rawData: unknown): BranchDescriptor[] => {
+  if (!Array.isArray(rawData)) return [];
+  const result: BranchDescriptor[] = [];
+  for (const item of rawData) {
+    if (!isRecord(item) || item.status !== 'active') continue;
+    const id = typeof item.id === 'string' ? item.id : '';
+    if (id === '') continue;
+    result.push({
+      id,
+      code: typeof item.code === 'string' ? item.code : null,
+      name: typeof item.name === 'string' && item.name !== '' ? item.name : 'فرع',
+      is_main: Boolean(item.is_main),
+    });
+  }
+  return result;
+};
+
+export function useOwnerBranchComparison(period: DashboardPeriod): OwnerBranchComparisonState {
+  const companyId = useAuthStore(s => s.user?.company_id ?? '');
   const { canSwitchBranches } = useBranchFilter();
   const branchesQuery = useBranches();
+  const companyQuery = useCompany();
 
-  const activeBranches = useMemo<BranchDescriptor[]>(() => {
-    const raw = (branchesQuery as { data?: unknown })?.data ?? branchesQuery;
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .filter((b): b is Record<string, unknown> => b !== null && typeof b === 'object' && (b as { status?: string }).status === 'active')
-      .map(b => ({
-        id: String(b.id ?? ''),
-        code: typeof b.code === 'string' ? b.code : null,
-        name: String(b.name ?? 'فرع'),
-        is_main: Boolean(b.is_main),
-      }))
-      .filter(b => b.id !== '');
-  }, [branchesQuery]);
+  const rawBranches = branchesQuery.data;
+  const activeBranches = useMemo<BranchDescriptor[]>(
+    () => extractActiveBranches(rawBranches),
+    [rawBranches]
+  );
 
   const { dateFrom, dateTo } = useMemo(() => getPeriodDates(period), [period]);
   const branchIdsKey = useMemo(
@@ -36,25 +56,33 @@ export function useOwnerBranchComparison(period: DashboardPeriod) {
     [activeBranches]
   );
 
-  const isEligible = Boolean(companyId) && canSwitchBranches && activeBranches.length > 1;
+  const isEligible = companyId !== '' && canSwitchBranches && activeBranches.length > 1;
+  const effectiveDateTo = dateTo ?? formatLocalDate();
 
   const query = useQuery({
-    queryKey: ['owner_branch_comparison', companyId, period, branchIdsKey],
+    queryKey: ['owner_branch_comparison', companyId, period, dateFrom ?? '', effectiveDateTo, branchIdsKey],
     queryFn: () =>
       branchComparisonApi.fetchBranchesComparison(companyId, activeBranches, {
         dateFrom,
-        dateTo: dateTo ?? formatLocalDate(),
+        dateTo: effectiveDateTo,
       }),
     enabled: isEligible,
     staleTime: 3 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
+  const baseCurrency =
+    typeof companyQuery.data?.base_currency === 'string' && companyQuery.data.base_currency !== ''
+      ? companyQuery.data.base_currency
+      : 'SAR';
+
   return {
     isEligible,
+    baseCurrency,
     data: query.data ?? null,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
+    isError: query.isError,
     refetch: query.refetch,
   };
 }

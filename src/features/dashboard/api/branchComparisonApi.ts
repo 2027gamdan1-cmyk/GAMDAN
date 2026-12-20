@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { parseError } from '@/core/utils/errorUtils';
 import {
   buildBranchComparisonRows,
   type BranchComparisonResult,
@@ -54,12 +55,26 @@ export const branchComparisonApi = {
     );
 
     const rows: RawBranchSummaryInput[] = [];
-    for (const outcome of settled) {
+    const failedBranches: string[] = [];
+    let firstReason: unknown = null;
+
+    settled.forEach((outcome, index) => {
       if (outcome.status === 'fulfilled') {
         rows.push(outcome.value);
+      } else {
+        const branchName = branches[index]?.name ?? 'فرع';
+        failedBranches.push(branchName);
+        if (firstReason === null) firstReason = outcome.reason;
       }
+    });
+
+    if (rows.length === 0 && failedBranches.length > 0) {
+      throw parseError(firstReason);
     }
 
-    return buildBranchComparisonRows(rows);
+    return {
+      ...buildBranchComparisonRows(rows),
+      failedBranches,
+    };
   },
 };

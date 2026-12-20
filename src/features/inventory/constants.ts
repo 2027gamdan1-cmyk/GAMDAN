@@ -54,6 +54,7 @@ export const getInventoryTabGroups = (t: (key: string, params?: any) => string):
       { id: 'transfers', label: t('transfers'), icon: ArrowLeftRight },
       { id: 'audit', label: t('audit'), icon: History },
       { id: 'history', label: t('history'), icon: FileSearch },
+      { id: 'intelligence', label: 'ذكاء المخزون والتنبيهات', icon: Sparkles },
       { id: 'returns', label: 'المرتجعات', icon: RotateCcw },
     ],
   },

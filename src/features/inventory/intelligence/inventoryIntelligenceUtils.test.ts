@@ -6,17 +6,57 @@ import {
 } from './inventoryIntelligenceUtils';
 
 describe('inventoryIntelligenceUtils', () => {
-  it('computes suggested reorder quantity from velocity and handles negative/zero stock', () => {
+  it('computes suggested reorder quantity from velocity and preserves negative stock deficit', () => {
     // 90 sold over 90 days => 1/day => 30 cover needed; avail 0 => order 30
-    expect(computeSuggestedReorderQty(90, 90, 0, 0, 30)).toBe(30);
-    // negative stock is treated as 0 available
-    expect(computeSuggestedReorderQty(60, 30, -5, 10, 30)).toBe(60);
+    expect(
+      computeSuggestedReorderQty({
+        netQtyLookback: 90,
+        lookbackDays: 90,
+        availQty: 0,
+        minStockLevel: 0,
+        targetCoverDays: 30,
+      })
+    ).toBe(30);
+    // negative stock adds its backorder deficit (60 - (-5) = 65)
+    expect(
+      computeSuggestedReorderQty({
+        netQtyLookback: 60,
+        lookbackDays: 30,
+        availQty: -5,
+        minStockLevel: 10,
+        targetCoverDays: 30,
+      })
+    ).toBe(65);
     // min stock level wins over lower demand
-    expect(computeSuggestedReorderQty(5, 90, 2, 15, 30)).toBe(13);
+    expect(
+      computeSuggestedReorderQty({
+        netQtyLookback: 5,
+        lookbackDays: 90,
+        availQty: 2,
+        minStockLevel: 15,
+        targetCoverDays: 30,
+      })
+    ).toBe(13);
     // adequate stock returns 0
-    expect(computeSuggestedReorderQty(30, 90, 25, 5, 30)).toBe(0);
-    // velocity > 0 and avail == minStockLevel == 0 returns 1
-    expect(computeSuggestedReorderQty(0, 90, 0, 0, 30)).toBe(0);
+    expect(
+      computeSuggestedReorderQty({
+        netQtyLookback: 30,
+        lookbackDays: 90,
+        availQty: 25,
+        minStockLevel: 5,
+        targetCoverDays: 30,
+      })
+    ).toBe(0);
+    // zero demand and zero minStock returns 0
+    expect(
+      computeSuggestedReorderQty({
+        netQtyLookback: 0,
+        lookbackDays: 90,
+        availQty: 0,
+        minStockLevel: 0,
+        targetCoverDays: 30,
+      })
+    ).toBe(0);
   });
 
   it('classifies margin alerts accurately', () => {

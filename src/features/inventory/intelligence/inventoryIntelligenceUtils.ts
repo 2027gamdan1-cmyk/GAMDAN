@@ -37,6 +37,14 @@ export interface MarginAlertItem {
   severity: MarginAlertSeverity;
 }
 
+export interface MarginAlertsResponse {
+  total_alerts: number;
+  loss_count: number;
+  breakeven_count: number;
+  low_margin_count: number;
+  items: MarginAlertItem[];
+}
+
 export interface InventoryIntelligenceTotals {
   base_currency: string;
   total_products: number;
@@ -44,6 +52,7 @@ export interface InventoryIntelligenceTotals {
   out_of_stock_count: number;
   low_stock_count: number;
   negative_stock_count: number;
+  reorder_alert_total_count: number;
   total_stock_cost: number;
   active_sold_products: number;
   net_revenue_lookback: number;
@@ -57,27 +66,31 @@ export interface InventoryIntelligenceSummary {
   base_currency: string;
 }
 
+export interface ReorderQtyInput {
+  netQtyLookback: number;
+  lookbackDays: number;
+  availQty: number;
+  minStockLevel: number;
+  targetCoverDays?: number;
+}
+
+const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
+
 /**
  * Computes a suggested reorder quantity to cover `targetCoverDays` of recent demand
  * (or reach `minStockLevel`, whichever is higher) minus current available stock.
+ * Negative stock is NOT clamped so any backorder deficit is added to the reorder quantity.
  */
-export function computeSuggestedReorderQty(
-  netQtyLookback: number,
-  lookbackDays: number,
-  availQty: number,
-  minStockLevel: number,
-  targetCoverDays = 30
-): number {
-  const safeLookback = Math.max(1, lookbackDays);
-  const safeVelocity = Math.max(0, netQtyLookback) / safeLookback;
-  const targetStock = Math.max(
-    Math.max(0, minStockLevel),
-    Math.ceil(safeVelocity * targetCoverDays)
-  );
-  const usableAvail = Math.max(0, availQty);
-  const deficit = targetStock - usableAvail;
+export function computeSuggestedReorderQty(input: ReorderQtyInput): number {
+  const targetCoverDays = input.targetCoverDays ?? 30;
+  const safeLookback = Math.max(1, finiteOrZero(input.lookbackDays));
+  const safeVelocity = Math.max(0, finiteOrZero(input.netQtyLookback)) / safeLookback;
+  const minLevel = Math.max(0, finiteOrZero(input.minStockLevel));
+  const targetStock = Math.max(minLevel, Math.ceil(safeVelocity * targetCoverDays));
+  const availQty = finiteOrZero(input.availQty);
+  const deficit = targetStock - availQty;
   if (deficit > 0) return deficit;
-  if (safeVelocity > 0 && usableAvail <= Math.max(0, minStockLevel)) return 1;
+  if (safeVelocity > 0 && availQty <= minLevel) return 1;
   return 0;
 }
 
@@ -90,8 +103,8 @@ export function classifyMarginAlert(
   salePrice: number,
   minMarginPct = 10
 ): { marginPct: number; profitPerUnit: number; severity: MarginAlertSeverity } {
-  const cost = Number(costPrice) || 0;
-  const sale = Number(salePrice) || 0;
+  const cost = finiteOrZero(costPrice);
+  const sale = finiteOrZero(salePrice);
   const profitPerUnit = Math.round((sale - cost) * 100) / 100;
   if (sale <= 0) {
     return { marginPct: 0, profitPerUnit, severity: 'loss' };
@@ -117,8 +130,8 @@ export function summarizeDeadStock(items: DeadStockItem[]): {
   let totalUnits = 0;
   let totalCapitalValue = 0;
   for (const item of items) {
-    totalUnits += Math.max(0, Number(item.stock_quantity) || 0);
-    totalCapitalValue += Math.max(0, Number(item.total_value) || 0);
+    totalUnits += Math.max(0, finiteOrZero(item.stock_quantity));
+    totalCapitalValue += Math.max(0, finiteOrZero(item.total_value));
   }
   return {
     itemCount: items.length,

@@ -84,8 +84,8 @@ const InventoryPage: React.FC = () => {
   const breakpoint = useCurrentBreakpoint();
   const isWideDesktop = breakpoint === '3xl' || breakpoint === '4xl' || breakpoint === '5xl';
 
-  // Show split-view detail pane on wide desktops (1920px+) when a product is selected
-  const showSplitDetail = isWideDesktop && !!selectedProduct;
+  // Show split-view detail pane on wide desktops (1920px+) only when viewing products
+  const showSplitDetail = activeView === 'products' && isWideDesktop && !!selectedProduct;
 
   const {
     products,
@@ -309,7 +309,7 @@ const InventoryPage: React.FC = () => {
             ) : (
               /* Standard Layout: single column */
               <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden transition-all duration-500">
-                {isError ? (
+                {activeView === 'products' && isError ? (
                   <ErrorDisplay
                     error={error?.message || null}
                     onRetry={() => goToPage(page)}

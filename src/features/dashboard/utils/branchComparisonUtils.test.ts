@@ -81,4 +81,46 @@ describe('branchComparisonUtils', () => {
     expect(result.topSalesBranchId).toBeNull();
     expect(result.topMarginBranchId).toBeNull();
   });
+
+  it('excludes zero or negative gross margin branches from topMarginBranchId', () => {
+    const result = buildBranchComparisonRows([
+      {
+        branchId: 'b1',
+        branchCode: 'B1',
+        branchName: 'فرع خاسر',
+        isMain: true,
+        sales: 5000,
+        cogs: 5500,
+        grossProfit: -500,
+        expenses: 100,
+        receiptBonds: 0,
+        paymentBonds: 0,
+        customerDebts: 0,
+        supplierDebts: 0,
+        invoiceCount: 10,
+        lowStockCount: 0,
+        outOfStockCount: 0,
+      },
+      {
+        branchId: 'b2',
+        branchCode: 'B2',
+        branchName: 'فرع تعادل',
+        isMain: false,
+        sales: 3000,
+        cogs: 3000,
+        grossProfit: 0,
+        expenses: 50,
+        receiptBonds: 0,
+        paymentBonds: 0,
+        customerDebts: 0,
+        supplierDebts: 0,
+        invoiceCount: 5,
+        lowStockCount: 0,
+        outOfStockCount: 0,
+      },
+    ]);
+
+    expect(result.topSalesBranchId).toBe('b1');
+    expect(result.topMarginBranchId).toBeNull();
+  });
 });

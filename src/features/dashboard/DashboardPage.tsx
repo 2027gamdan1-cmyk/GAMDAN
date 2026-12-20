@@ -1,4 +1,6 @@
-import React, { Suspense, lazy, useState } from 'react';
+import type React from 'react';
+import { Suspense, lazy, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import ContentContainer from '../../ui/layout/ContentContainer';
 import { useDashboardMetrics } from './hooks/useDashboardMetrics';
 import { useSalesTarget } from './hooks/useSalesTarget';
@@ -47,7 +49,7 @@ const PERIOD_OPTIONS: Array<{ key: DashboardPeriod; label: string }> = [
 ];
 
 // Sub-components for state management
-const DashboardLoading = () => {
+const DashboardLoading = (): React.ReactElement => {
   const { t } = useTranslation();
   return (
     <div className="flex h-full min-h-[240px] animate-pulse flex-col items-center justify-center gap-3 p-6 text-center md:min-h-[400px] md:gap-4 md:p-10">
@@ -57,7 +59,7 @@ const DashboardLoading = () => {
   );
 };
 
-const DashboardError = ({ refetch, isFetching }: { refetch: () => void; isFetching: boolean }) => (
+const DashboardError = ({ refetch, isFetching }: { refetch: () => void; isFetching: boolean }): React.ReactElement => (
   <div className="font-cairo flex h-full min-h-[240px] flex-col items-center justify-center gap-4 bg-[var(--app-bg)] p-6 text-center md:min-h-[400px] md:gap-6 md:p-10">
     <div className="rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4 max-md:rounded-xl max-md:p-3">
       <Activity size={32} className="animate-pulse text-rose-500 max-md:hidden" />
@@ -85,6 +87,7 @@ const DashboardError = ({ refetch, isFetching }: { refetch: () => void; isFetchi
 
 const DashboardPage: React.FC = () => {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const { user } = useAuthStore();
   const companyId = user?.company_id ?? '';
   // الافتراضي «اليوم»: المنشأة تعمل كل يوم بلا إجازات، ولوحة التحكم تُفتح
@@ -149,6 +152,7 @@ const DashboardPage: React.FC = () => {
               type="button"
               onClick={() => {
                 refetch();
+                void queryClient.invalidateQueries({ queryKey: ['owner_branch_comparison'] });
               }}
               title="تحديث البيانات"
               className="shrink-0 rounded-lg border border-[var(--app-border)] p-1.5 text-[var(--app-text-secondary)] transition-all hover:bg-[var(--app-surface-hover)] hover:text-[var(--accent)] active:scale-90"

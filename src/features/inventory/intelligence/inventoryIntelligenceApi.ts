@@ -1,40 +1,137 @@
 import { supabase } from '@/lib/supabaseClient';
 import { parseError } from '@/core/utils/errorUtils';
 import {
-  classifyMarginAlert,
   computeSuggestedReorderQty,
   type DeadStockItem,
   type InventoryIntelligenceSummary,
+  type InventoryIntelligenceTotals,
   type MarginAlertItem,
+  type MarginAlertSeverity,
+  type MarginAlertsResponse,
   type ReorderAlertItem,
 } from './inventoryIntelligenceUtils';
 
+interface RawAlertRow {
+  product_id?: string;
+  sku?: string;
+  part_number?: string | null;
+  name_ar?: string;
+  avail_qty?: number;
+  min_stock_level?: number;
+  net_qty_lookback?: number;
+  net_rev_lookback?: number;
+}
+
+interface RawTotals {
+  base_currency?: string;
+  total_products?: number;
+  in_stock_count?: number;
+  out_of_stock_count?: number;
+  low_stock_count?: number;
+  negative_stock_count?: number;
+  reorder_alert_total_count?: number;
+  total_stock_cost?: number;
+  active_sold_products?: number;
+  net_revenue_lookback?: number;
+}
+
 interface RawIntelPayload {
-  totals?: {
-    base_currency?: string;
-    total_products?: number;
-    in_stock_count?: number;
-    out_of_stock_count?: number;
-    low_stock_count?: number;
-    negative_stock_count?: number;
-    total_stock_cost?: number;
-    active_sold_products?: number;
-    net_revenue_lookback?: number;
-  };
-  top_alerts?: Array<{
-    product_id?: string;
-    sku?: string;
-    part_number?: string | null;
-    name_ar?: string;
-    avail_qty?: number;
-    min_stock_level?: number;
-    net_qty_lookback?: number;
-    net_rev_lookback?: number;
-  }>;
+  totals?: RawTotals;
+  top_alerts?: RawAlertRow[];
   generated_at?: string;
   lookback_days?: number;
   base_currency?: string;
 }
+
+interface RawMarginAlertRow {
+  id?: string;
+  sku?: string;
+  part_number?: string | null;
+  name_ar?: string;
+  brand?: string | null;
+  cost_price?: number;
+  sale_price?: number;
+  profit_per_unit?: number;
+  margin_pct?: number;
+  severity?: string;
+}
+
+interface RawMarginAlertsPayload {
+  total_alerts?: number;
+  loss_count?: number;
+  breakeven_count?: number;
+  low_margin_count?: number;
+  items?: RawMarginAlertRow[];
+}
+
+const toNum = (value: number | undefined | null): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  return value;
+};
+
+const VALID_SEVERITIES = new Set<MarginAlertSeverity>(['loss', 'breakeven', 'low_margin', 'healthy']);
+
+const toSeverity = (value: string | undefined): MarginAlertSeverity => {
+  if (value !== undefined && VALID_SEVERITIES.has(value as MarginAlertSeverity)) {
+    return value as MarginAlertSeverity;
+  }
+  return 'low_margin';
+};
+
+const mapReorderAlert = (row: RawAlertRow, lookbackDays: number): ReorderAlertItem => {
+  const availQty = toNum(row.avail_qty);
+  const minStockLevel = toNum(row.min_stock_level);
+  const netQtyLookback = toNum(row.net_qty_lookback);
+  return {
+    product_id: row.product_id ?? '',
+    sku: row.sku ?? '—',
+    part_number: row.part_number ?? null,
+    name_ar: row.name_ar ?? '—',
+    avail_qty: availQty,
+    min_stock_level: minStockLevel,
+    net_qty_lookback: netQtyLookback,
+    net_rev_lookback: toNum(row.net_rev_lookback),
+    suggested_order_qty: computeSuggestedReorderQty({
+      netQtyLookback,
+      lookbackDays,
+      availQty,
+      minStockLevel,
+      targetCoverDays: 30,
+    }),
+  };
+};
+
+const mapTotals = (totals: RawTotals, fallbackCurrency: string, fallbackAlertsLen: number): InventoryIntelligenceTotals => ({
+  base_currency: totals.base_currency ?? fallbackCurrency,
+  total_products: toNum(totals.total_products),
+  in_stock_count: toNum(totals.in_stock_count),
+  out_of_stock_count: toNum(totals.out_of_stock_count),
+  low_stock_count: toNum(totals.low_stock_count),
+  negative_stock_count: toNum(totals.negative_stock_count),
+  reorder_alert_total_count:
+    totals.reorder_alert_total_count !== undefined
+      ? toNum(totals.reorder_alert_total_count)
+      : fallbackAlertsLen,
+  total_stock_cost: toNum(totals.total_stock_cost),
+  active_sold_products: toNum(totals.active_sold_products),
+  net_revenue_lookback: toNum(totals.net_revenue_lookback),
+});
+
+const mapMarginAlertRow = (row: RawMarginAlertRow): MarginAlertItem => ({
+  id: row.id ?? '',
+  sku: row.sku ?? '—',
+  part_number: row.part_number ?? null,
+  name_ar: row.name_ar ?? '—',
+  brand: row.brand ?? null,
+  cost_price: toNum(row.cost_price),
+  sale_price: toNum(row.sale_price),
+  profit_per_unit: toNum(row.profit_per_unit),
+  margin_pct: toNum(row.margin_pct),
+  severity: toSeverity(row.severity),
+});
+
+const branchArg = (branchId: string | null): { p_branch_id?: string } =>
+  branchId !== null && branchId !== '' ? { p_branch_id: branchId } : {};
 
 export const inventoryIntelligenceApi = {
   async fetchIntelligenceSummary(
@@ -45,47 +142,22 @@ export const inventoryIntelligenceApi = {
     const { data, error } = await supabase.rpc('fn_get_inventory_intelligence_summary', {
       p_company_id: companyId,
       p_lookback_days: lookbackDays,
-      ...(branchId ? { p_branch_id: branchId } : {}),
+      ...branchArg(branchId),
     });
     if (error) throw parseError(error);
 
     const raw = (data ?? {}) as RawIntelPayload;
-    const totals = raw.totals ?? {};
-    const effectiveLookback = Number(raw.lookback_days ?? lookbackDays) || 90;
-
-    const topAlerts: ReorderAlertItem[] = (raw.top_alerts ?? []).map(a => {
-      const availQty = Number(a.avail_qty ?? 0);
-      const minStock = Number(a.min_stock_level ?? 0);
-      const netQty = Number(a.net_qty_lookback ?? 0);
-      return {
-        product_id: a.product_id ?? '',
-        sku: a.sku ?? '—',
-        part_number: a.part_number ?? null,
-        name_ar: a.name_ar ?? '—',
-        avail_qty: availQty,
-        min_stock_level: minStock,
-        net_qty_lookback: netQty,
-        net_rev_lookback: Number(a.net_rev_lookback ?? 0),
-        suggested_order_qty: computeSuggestedReorderQty(netQty, effectiveLookback, availQty, minStock, 30),
-      };
-    });
+    const rawLookback = toNum(raw.lookback_days);
+    const effectiveLookback = rawLookback > 0 ? rawLookback : lookbackDays;
+    const baseCurrency = raw.base_currency ?? raw.totals?.base_currency ?? 'SAR';
+    const topAlerts = (raw.top_alerts ?? []).map(a => mapReorderAlert(a, effectiveLookback));
 
     return {
-      totals: {
-        base_currency: totals.base_currency ?? raw.base_currency ?? 'SAR',
-        total_products: Number(totals.total_products ?? 0),
-        in_stock_count: Number(totals.in_stock_count ?? 0),
-        out_of_stock_count: Number(totals.out_of_stock_count ?? 0),
-        low_stock_count: Number(totals.low_stock_count ?? 0),
-        negative_stock_count: Number(totals.negative_stock_count ?? 0),
-        total_stock_cost: Number(totals.total_stock_cost ?? 0),
-        active_sold_products: Number(totals.active_sold_products ?? 0),
-        net_revenue_lookback: Number(totals.net_revenue_lookback ?? 0),
-      },
+      totals: mapTotals(raw.totals ?? {}, baseCurrency, topAlerts.length),
       top_alerts: topAlerts,
       generated_at: raw.generated_at ?? new Date().toISOString(),
       lookback_days: effectiveLookback,
-      base_currency: raw.base_currency ?? totals.base_currency ?? 'SAR',
+      base_currency: baseCurrency,
     };
   },
 
@@ -103,59 +175,41 @@ export const inventoryIntelligenceApi = {
     });
     if (error) throw parseError(error);
 
-    return (data ?? []).map(row => ({
+    return data.map(row => ({
       id: row.id,
-      sku: row.sku ?? '—',
-      part_number: row.part_number ?? null,
-      name_ar: row.name_ar ?? '—',
-      stock_quantity: Number(row.stock_quantity ?? 0),
-      cost_price: Number(row.cost_price ?? 0),
-      total_value: Number(row.total_value ?? 0),
-      last_sale_date: row.last_sale_date ?? null,
-      days_since_last_sale:
-        row.days_since_last_sale !== null && row.days_since_last_sale !== undefined
-          ? Number(row.days_since_last_sale)
-          : null,
+      sku: row.sku,
+      part_number: row.part_number,
+      name_ar: row.name_ar,
+      stock_quantity: row.stock_quantity,
+      cost_price: row.cost_price,
+      total_value: row.total_value,
+      last_sale_date: row.last_sale_date,
+      days_since_last_sale: row.days_since_last_sale,
     }));
   },
 
   async fetchMarginAlerts(
     companyId: string,
     minMarginPct = 10,
-    limit = 80
-  ): Promise<MarginAlertItem[]> {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id, sku, part_number, name_ar, brand, cost_price, sale_price')
-      .eq('company_id', companyId)
-      .eq('status', 'active')
-      .is('deleted_at', null)
-      .gt('cost_price', 0)
-      .gt('sale_price', 0)
-      .order('updated_at', { ascending: false })
-      .limit(500);
+    limit = 80,
+    branchId: string | null = null
+  ): Promise<MarginAlertsResponse> {
+    const { data, error } = await supabase.rpc('get_inventory_margin_alerts', {
+      p_company_id: companyId,
+      p_min_margin_pct: minMarginPct,
+      p_limit: limit,
+      p_offset: 0,
+      ...branchArg(branchId),
+    });
     if (error) throw parseError(error);
 
-    const alerts: MarginAlertItem[] = [];
-    for (const row of data ?? []) {
-      const costPrice = Number(row.cost_price ?? 0);
-      const salePrice = Number(row.sale_price ?? 0);
-      const classified = classifyMarginAlert(costPrice, salePrice, minMarginPct);
-      if (classified.severity === 'healthy') continue;
-      alerts.push({
-        id: row.id,
-        sku: row.sku ?? '—',
-        part_number: row.part_number ?? null,
-        name_ar: row.name_ar ?? '—',
-        brand: row.brand ?? null,
-        cost_price: costPrice,
-        sale_price: salePrice,
-        profit_per_unit: classified.profitPerUnit,
-        margin_pct: classified.marginPct,
-        severity: classified.severity,
-      });
-    }
-
-    return alerts.sort((a, b) => a.margin_pct - b.margin_pct).slice(0, limit);
+    const raw = (data ?? {}) as RawMarginAlertsPayload;
+    return {
+      total_alerts: toNum(raw.total_alerts),
+      loss_count: toNum(raw.loss_count),
+      breakeven_count: toNum(raw.breakeven_count),
+      low_margin_count: toNum(raw.low_margin_count),
+      items: (raw.items ?? []).map(mapMarginAlertRow),
+    };
   },
 };

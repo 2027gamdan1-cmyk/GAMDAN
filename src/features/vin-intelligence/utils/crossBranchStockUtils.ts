@@ -20,6 +20,8 @@ export interface BranchStockAggregate {
   warehouses: BranchWarehouseEntry[];
 }
 
+const finiteOrZero = (value: number): number => (Number.isFinite(value) ? value : 0);
+
 /**
  * Groups warehouse-level cross-branch stock rows by `productId` and aggregates
  * quantities per branch. Filters out branches whose total available quantity is <= 0
@@ -31,8 +33,8 @@ export function groupCrossBranchStockByProduct(
   const byProduct = new Map<string, Map<string, BranchStockAggregate>>();
 
   for (const row of rows) {
-    const qty = Number(row.availableQuantity) || 0;
-    if (!row.productId || !row.branchId || qty <= 0) continue;
+    const qty = finiteOrZero(row.availableQuantity);
+    if (row.productId === '' || row.branchId === '' || qty <= 0) continue;
 
     let branchMap = byProduct.get(row.productId);
     if (!branchMap) {
@@ -59,16 +61,16 @@ export function groupCrossBranchStockByProduct(
     });
   }
 
-  const result: Record<string, BranchStockAggregate[]> = {};
+  const entries: Array<[string, BranchStockAggregate[]]> = [];
   for (const [productId, branchMap] of byProduct.entries()) {
     const sorted = Array.from(branchMap.values())
       .filter(b => b.totalQuantity > 0)
       .sort((a, b) => b.totalQuantity - a.totalQuantity);
     if (sorted.length > 0) {
-      result[productId] = sorted;
+      entries.push([productId, sorted]);
     }
   }
-  return result;
+  return Object.fromEntries(entries);
 }
 
 export function sumCrossBranchQuantity(branches: BranchStockAggregate[] | undefined): number {

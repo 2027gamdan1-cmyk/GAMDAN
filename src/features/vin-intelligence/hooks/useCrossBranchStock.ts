@@ -11,14 +11,14 @@ const EMPTY_OEM_RESULTS: MatchingInventoryProduct[] = [];
 export function useCrossBranchStock(
   companyId: string | undefined,
   productIds: string[]
-): { crossBranchMap: Record<string, BranchStockAggregate[]>; isLoading: boolean } {
+): { crossBranchMap: Record<string, BranchStockAggregate[]>; isLoading: boolean; isError: boolean } {
   const sortedIdsKey = useMemo(
     () => Array.from(new Set(productIds.filter(Boolean))).sort().slice(0, 80).join(','),
     [productIds]
   );
 
   const stableIds = useMemo(
-    () => (sortedIdsKey ? sortedIdsKey.split(',') : []),
+    () => (sortedIdsKey !== '' ? sortedIdsKey.split(',') : []),
     [sortedIdsKey]
   );
 
@@ -33,13 +33,14 @@ export function useCrossBranchStock(
   return {
     crossBranchMap: query.data ?? EMPTY_STOCK_MAP,
     isLoading: query.isLoading,
+    isError: query.isError,
   };
 }
 
 export function useOemCrossReferenceSearch(
   companyId: string | undefined,
   rawQuery: string
-): { results: MatchingInventoryProduct[]; isSearching: boolean; activeQuery: string } {
+): { results: MatchingInventoryProduct[]; isSearching: boolean; isError: boolean; activeQuery: string } {
   const debouncedQuery = useDebounce(rawQuery.trim(), 300);
 
   const query = useQuery({
@@ -53,6 +54,7 @@ export function useOemCrossReferenceSearch(
   return {
     results: query.data ?? EMPTY_OEM_RESULTS,
     isSearching: query.isFetching,
+    isError: query.isError,
     activeQuery: debouncedQuery,
   };
 }

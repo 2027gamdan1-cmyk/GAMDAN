@@ -1,4 +1,5 @@
-import React, { Suspense, lazy } from 'react';
+import type React from 'react';
+import { Suspense, lazy } from 'react';
 import ProductExcelGrid from './ProductExcelGrid';
 import ProductMicroCard from './ProductMicroCard';
 import ProductDetailPane from './ProductDetailPane';
