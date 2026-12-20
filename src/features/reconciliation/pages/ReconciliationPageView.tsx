@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState } from 'react';
-import { Scale, ArrowLeftRight } from 'lucide-react';
+import { Scale, ArrowLeftRight, ShieldCheck, Wallet, ShieldAlert } from 'lucide-react';
 import PageLoader from '../../../ui/base/PageLoader';
 import ErrorDisplay from '../../../ui/base/ErrorDisplay';
 import { CashCountBoard } from '../components/CashCountBoard';
@@ -19,6 +19,9 @@ import type { ReconciliationPageController } from './useReconciliationPageContro
 const ExchangeReconciliationPanel = lazy(
   () => import('../exchange/ExchangeReconciliationPanel')
 );
+const WatchdogPanel = lazy(() => import('../shield/WatchdogPanel'));
+const CashierShiftsPanel = lazy(() => import('../shield/CashierShiftsPanel'));
+const ApprovalsPanel = lazy(() => import('../shield/ApprovalsPanel'));
 
 /** لوحة الجرد + مطابقة الشبكة والتوريد */
 const DailyEntryPanels: React.FC<{ page: ReconciliationPageController }> = ({ page }) => {
@@ -100,7 +103,9 @@ const DailySections: React.FC<{ page: ReconciliationPageController }> = ({ page 
 export const ReconciliationPageView: React.FC<{
   page: ReconciliationPageController;
 }> = ({ page }) => {
-  const [activeTab, setActiveTab] = useState<'daily' | 'exchange'>('daily');
+  const [activeTab, setActiveTab] = useState<
+    'daily' | 'exchange' | 'shifts' | 'watchdog' | 'approvals'
+  >('daily');
 
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-3 p-3 sm:p-4">
@@ -127,11 +132,56 @@ export const ReconciliationPageView: React.FC<{
         >
           <ArrowLeftRight size={14} /> مطابقة كشوف الصرافات والبنوك
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('shifts')}
+          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+            activeTab === 'shifts'
+              ? 'bg-indigo-600 text-white shadow-sm'
+              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+          }`}
+        >
+          <Wallet size={14} /> ورديات الكاشير (Z-Report)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('watchdog')}
+          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+            activeTab === 'watchdog'
+              ? 'bg-teal-600 text-white shadow-sm'
+              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+          }`}
+        >
+          <ShieldCheck size={14} /> الحارس المحاسبي الآلي
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('approvals')}
+          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+            activeTab === 'approvals'
+              ? 'bg-amber-500 text-white shadow-sm'
+              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+          }`}
+        >
+          <ShieldAlert size={14} /> الاعتمادات (Maker-Checker)
+        </button>
       </div>
 
       {activeTab === 'exchange' ? (
         <Suspense fallback={<PageLoader variant="form" />}>
           <ExchangeReconciliationPanel />
+        </Suspense>
+      ) : activeTab === 'shifts' ? (
+        <Suspense fallback={<PageLoader variant="form" />}>
+          <CashierShiftsPanel />
+        </Suspense>
+      ) : activeTab === 'watchdog' ? (
+        <Suspense fallback={<PageLoader variant="form" />}>
+          <WatchdogPanel />
+        </Suspense>
+      ) : activeTab === 'approvals' ? (
+        <Suspense fallback={<PageLoader variant="form" />}>
+          <ApprovalsPanel />
         </Suspense>
       ) : (
         <>

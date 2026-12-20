@@ -27,6 +27,7 @@ import { subscribeSyncQueueProcessing } from '../../core/lib/react-query';
 import { useNetworkStatus } from '../../lib/hooks/useNetworkStatus';
 import { logger } from '../../core/utils/logger';
 import { cn } from '../../core/utils';
+import { classifySyncError } from './syncErrorClassifier';
 
 interface SyncStatusModalProps {
   isOpen: boolean;
@@ -545,12 +546,32 @@ const SyncStatusModal: React.FC<SyncStatusModalProps> = ({ isOpen, onClose, init
                           <AlertTriangle size={15} />
                         </div>
                         <div className="min-w-0 space-y-1">
-                          <h4 className="text-xs font-black text-[var(--app-text)]">
-                            {getLabel(item.mutationKey)}
-                          </h4>
-                          <p className="break-words text-[11px] font-bold text-rose-700 dark:text-rose-300">
-                            {item.reason}
-                          </p>
+                          {(() => {
+                            const diag = classifySyncError(item.reason);
+                            return (
+                              <>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h4 className="text-xs font-black text-[var(--app-text)]">
+                                    {getLabel(item.mutationKey)}
+                                  </h4>
+                                  <span
+                                    className={cn(
+                                      'rounded-full px-2 py-0.5 text-[10px] font-black',
+                                      diag.badgeClass
+                                    )}
+                                  >
+                                    {diag.labelAr}
+                                  </span>
+                                </div>
+                                <p className="break-words text-[11px] font-bold text-rose-700 dark:text-rose-300">
+                                  {item.reason}
+                                </p>
+                                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                                  💡 {diag.adviceAr}
+                                </p>
+                              </>
+                            );
+                          })()}
                           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-[var(--app-text-secondary)]">
                             <span>#{item.id.slice(0, 8)}</span>
                             <span>أُرشف في: {formatTimestamp(item.archivedAt)}</span>

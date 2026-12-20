@@ -14670,6 +14670,237 @@ export type Database = {
           },
         ]
       }
+      accounting_watchdog_runs: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          duration_ms: number
+          findings: Json
+          findings_count: number
+          id: string
+          status: string
+          summary: Json
+          trigger_source: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          duration_ms?: number
+          findings?: Json
+          findings_count?: number
+          id?: string
+          status?: string
+          summary?: Json
+          trigger_source?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          duration_ms?: number
+          findings?: Json
+          findings_count?: number
+          id?: string
+          status?: string
+          summary?: Json
+          trigger_source?: string
+        }
+        Relationships: []
+      }
+      approval_requests: {
+        Row: {
+          amount: number | null
+          branch_id: string | null
+          company_id: string
+          created_at: string
+          currency_code: string | null
+          decided_at: string | null
+          decided_by: string | null
+          decision_notes: string | null
+          entity_id: string | null
+          entity_type: string
+          id: string
+          payload: Json
+          reason: string | null
+          requested_by: string
+          rule_code: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number | null
+          branch_id?: string | null
+          company_id: string
+          created_at?: string
+          currency_code?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_notes?: string | null
+          entity_id?: string | null
+          entity_type: string
+          id?: string
+          payload?: Json
+          reason?: string | null
+          requested_by: string
+          rule_code: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          branch_id?: string | null
+          company_id?: string
+          created_at?: string
+          currency_code?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_notes?: string | null
+          entity_id?: string | null
+          entity_type?: string
+          id?: string
+          payload?: Json
+          reason?: string | null
+          requested_by?: string
+          rule_code?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      approval_rules: {
+        Row: {
+          company_id: string
+          created_at: string
+          id: string
+          is_enabled: boolean
+          label_ar: string
+          required_roles: string[]
+          rule_code: string
+          threshold_amount: number | null
+          threshold_percent: number | null
+          updated_at: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          id?: string
+          is_enabled?: boolean
+          label_ar: string
+          required_roles?: string[]
+          rule_code: string
+          threshold_amount?: number | null
+          threshold_percent?: number | null
+          updated_at?: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          id?: string
+          is_enabled?: boolean
+          label_ar?: string
+          required_roles?: string[]
+          rule_code?: string
+          threshold_amount?: number | null
+          threshold_percent?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      cashier_shift_counts: {
+        Row: {
+          company_id: string
+          counted_cash: number | null
+          created_at: string
+          currency_code: string
+          expected_cash: number
+          id: string
+          opening_float: number
+          shift_id: string
+          variance: number
+        }
+        Insert: {
+          company_id: string
+          counted_cash?: number | null
+          created_at?: string
+          currency_code: string
+          expected_cash?: number
+          id?: string
+          opening_float?: number
+          shift_id: string
+          variance?: number
+        }
+        Update: {
+          company_id?: string
+          counted_cash?: number | null
+          created_at?: string
+          currency_code?: string
+          expected_cash?: number
+          id?: string
+          opening_float?: number
+          shift_id?: string
+          variance?: number
+        }
+        Relationships: []
+      }
+      cashier_shifts: {
+        Row: {
+          branch_id: string
+          cashier_id: string
+          closed_at: string | null
+          closing_notes: string | null
+          company_id: string
+          created_at: string
+          id: string
+          opened_at: string
+          opening_notes: string | null
+          shift_number: string
+          status: string
+          total_expenses_count: number
+          total_receipts_count: number
+          total_sales_count: number
+          updated_at: string
+        }
+        Insert: {
+          branch_id: string
+          cashier_id: string
+          closed_at?: string | null
+          closing_notes?: string | null
+          company_id: string
+          created_at?: string
+          id?: string
+          opened_at?: string
+          opening_notes?: string | null
+          shift_number: string
+          status?: string
+          total_expenses_count?: number
+          total_receipts_count?: number
+          total_sales_count?: number
+          updated_at?: string
+        }
+        Update: {
+          branch_id?: string
+          cashier_id?: string
+          closed_at?: string | null
+          closing_notes?: string | null
+          company_id?: string
+          created_at?: string
+          id?: string
+          opened_at?: string
+          opening_notes?: string | null
+          shift_number?: string
+          status?: string
+          total_expenses_count?: number
+          total_receipts_count?: number
+          total_sales_count?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       warehouses: {
         Row: {
           branch_id: string | null
@@ -19515,6 +19746,55 @@ export type Database = {
       void_bond: { Args: { p_payment_id: string }; Returns: undefined }
       void_expense: { Args: { p_expense_id: string }; Returns: Json }
       void_invoice: { Args: { p_invoice_id: string }; Returns: Json }
+      close_cashier_shift: {
+        Args: { p_counted_cash: Json; p_notes?: string | null; p_shift_id: string }
+        Returns: Json
+      }
+      decide_approval_request: {
+        Args: { p_decision: string; p_decision_notes?: string | null; p_request_id: string }
+        Returns: Database["public"]["Tables"]["approval_requests"]["Row"]
+      }
+      fn_run_accounting_watchdog: {
+        Args: { p_company_id: string; p_trigger_source?: string }
+        Returns: Database["public"]["Tables"]["accounting_watchdog_runs"]["Row"]
+      }
+      get_shift_live_summary: {
+        Args: { p_shift_id: string }
+        Returns: Json
+      }
+      open_cashier_shift: {
+        Args: {
+          p_branch_id: string
+          p_company_id: string
+          p_notes?: string | null
+          p_opening_floats?: Json
+        }
+        Returns: Database["public"]["Tables"]["cashier_shifts"]["Row"]
+      }
+      submit_approval_request: {
+        Args: {
+          p_amount?: number | null
+          p_branch_id?: string | null
+          p_company_id: string
+          p_currency_code?: string
+          p_entity_id?: string | null
+          p_entity_type: string
+          p_payload?: Json
+          p_reason?: string | null
+          p_rule_code: string
+          p_title: string
+        }
+        Returns: Database["public"]["Tables"]["approval_requests"]["Row"]
+      }
+      update_approval_rule: {
+        Args: {
+          p_is_enabled: boolean
+          p_rule_id: string
+          p_threshold_amount?: number | null
+          p_threshold_percent?: number | null
+        }
+        Returns: Database["public"]["Tables"]["approval_rules"]["Row"]
+      }
       your_function_name: { Args: Record<PropertyKey, never>; Returns: string }
     }
     Enums: {

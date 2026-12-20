@@ -408,12 +408,52 @@ export const useBranchNotifications = (): void => {
           break;
         }
 
+        // ── 9. طلبات الاعتماد المزدوج (Maker-Checker) ──
+        case 'approval_request': {
+          const userRole = (user.role ?? '').toLowerCase();
+          const isApprover = ['owner', 'admin', 'manager'].includes(userRole) || canSwitchBranches;
+          if (isApprover) {
+            pushLiveAlert({
+              dedupKey: `apr_${payload.id}`,
+              kind: 'transfer_request',
+              urgency: 'urgent',
+              badgeLabel: 'طلب اعتماد مزدوج',
+              title: `🛡️ ${payload.title}`,
+              message: payload.message || 'يوجد طلب عملية حساسة بانتظار اعتماد الإدارة',
+              metaTags: [
+                branchName,
+                ...(payload.amount !== undefined
+                  ? [`${payload.amount.toLocaleString('en-US')} ${payload.currency_code ?? 'SAR'}`]
+                  : []),
+              ],
+              sticky: true,
+              primaryAction: {
+                label: 'مراجعة والقرار',
+                link: '#/daily-reconciliation',
+              },
+            });
+
+            addNotification({
+              companyId: user.company_id,
+              title: `🛡️ ${payload.title}`,
+              message: payload.message || 'طلب اعتماد حساس بانتظار المراجعة',
+              type: 'warning',
+              category: 'system',
+              priority: 'urgent',
+              link: '/daily-reconciliation',
+              tag: `apr_${payload.id}`,
+            });
+          }
+          break;
+        }
+
         default:
           break;
       }
     },
     [
       user?.company_id,
+      user?.role,
       activeBranchId,
       canSwitchBranches,
       pushLiveAlert,

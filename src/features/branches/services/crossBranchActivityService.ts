@@ -13,7 +13,8 @@ export type CrossBranchActivityType =
   | 'requisition_created'
   | 'chat_message'
   | 'internal_sale'
-  | 'interbranch_fulfillment';
+  | 'interbranch_fulfillment'
+  | 'approval_request';
 
 export interface CrossBranchActivityPayload {
   id: string;
@@ -396,6 +397,38 @@ export const subscribeToCrossBranchActivity = (
           message: `تم بيع فاتورة وطلب تسليم (${qty}) قطعة من مخزن فرعك`,
           item_count: qty,
           link: '/inventory',
+          created_by: createdBy,
+          created_at: String(row.created_at || new Date().toISOString()),
+        });
+      }
+    )
+    // 9. Database WAL: Maker-Checker Approval Requests
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'approval_requests',
+        filter: `company_id=eq.${companyId}`,
+      },
+      payload => {
+        const row = (payload.new || {}) as Record<string, unknown>;
+        const id = String(row.id || '');
+        if (!id || isDuplicate(`apr_${id}`)) return;
+
+        const createdBy = typeof row.requested_by === 'string' ? row.requested_by : null;
+        if (currentUserId && createdBy === currentUserId) return;
+
+        onActivity({
+          id: `apr_${id}`,
+          company_id: companyId,
+          branch_id: typeof row.branch_id === 'string' ? row.branch_id : null,
+          type: 'approval_request',
+          title: String(row.title || 'طلب اعتماد حساس جديد'),
+          message: String(row.reason || 'يوجد طلب اعتماد مزدوج بانتظار قرار الإدارة'),
+          amount: row.amount !== null && row.amount !== undefined ? Number(row.amount) : undefined,
+          currency_code: typeof row.currency_code === 'string' ? row.currency_code : undefined,
+          link: '/daily-reconciliation',
           created_by: createdBy,
           created_at: String(row.created_at || new Date().toISOString()),
         });
