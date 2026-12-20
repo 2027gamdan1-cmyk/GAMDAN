@@ -100,7 +100,7 @@ const StatementView: React.FC<StatementViewProps> = ({
     searchQuery,
     setSearchQuery,
     movements,
-    chronologicalFilteredMovements,
+    canonicalAllMovements,
     filteredMovements,
     chronologicalSelectedMovements,
     selectedMovements,
@@ -185,11 +185,12 @@ const StatementView: React.FC<StatementViewProps> = ({
           parties={parties}
           selectedPartyId={selectedPartyId}
           onSelectPartyId={handleSelectPartyAndExpand}
+          selectedCurrency={selectedCurrency}
           startDate={startDate}
           onStartDateChange={setStartDate}
           endDate={endDate}
           onEndDateChange={setEndDate}
-          statement={chronologicalFilteredMovements}
+          statement={canonicalAllMovements}
           companyNameAr={company.nameAr}
           isFullscreen={isFullscreen}
           onToggleFullscreen={() => setIsFullscreen(prev => !prev)}
@@ -251,7 +252,11 @@ const StatementView: React.FC<StatementViewProps> = ({
                     movements={
                       isPrintingSelectedOnly
                         ? chronologicalSelectedMovements
-                        : chronologicalFilteredMovements
+                        : selectedCurrency !== 'ALL'
+                          ? canonicalAllMovements.filter(
+                              m => (m.currency || 'SAR').toUpperCase().trim() === selectedCurrency
+                            )
+                          : canonicalAllMovements
                     }
                     printSubtitle={
                       isPrintingSelectedOnly

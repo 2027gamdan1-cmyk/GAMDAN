@@ -180,8 +180,46 @@ export const usePurchaseDetails = (
   });
 };
 
+const purchaseSubmissionKeys = new WeakMap<object, string>();
+const supplierPaymentKeys = new WeakMap<object, string>();
+
+function resolveStablePurchaseKey(
+  data: CreatePurchaseDTO & { idempotencyKey?: string; idempotency_key?: string },
+  companyId?: string
+): string {
+  if (typeof data.idempotencyKey === 'string' && data.idempotencyKey.trim() !== '') {
+    return data.idempotencyKey.trim();
+  }
+  if (typeof data.idempotency_key === 'string' && data.idempotency_key.trim() !== '') {
+    return data.idempotency_key.trim();
+  }
+  const existing = purchaseSubmissionKeys.get(data);
+  if (existing !== undefined) return existing;
+  const created = `purchase:${companyId ?? ''}:${data.supplierId ?? 'none'}:${data.invoiceNumber || 'auto'}:${crypto.randomUUID()}`;
+  purchaseSubmissionKeys.set(data, created);
+  return created;
+}
+
+function resolveStableSupplierPaymentKey(
+  data: CreatePaymentDTO & { idempotencyKey?: string; idempotency_key?: string }
+): string {
+  if (typeof data.idempotencyKey === 'string' && data.idempotencyKey.trim() !== '') {
+    return data.idempotencyKey.trim();
+  }
+  if (typeof data.idempotency_key === 'string' && data.idempotency_key.trim() !== '') {
+    return data.idempotency_key.trim();
+  }
+  const existing = supplierPaymentKeys.get(data);
+  if (existing !== undefined) return existing;
+  const created = `sup_pay:${crypto.randomUUID()}`;
+  supplierPaymentKeys.set(data, created);
+  return created;
+}
+
+type PurchaseResult = Awaited<ReturnType<typeof purchasesService.processPurchase>>;
+
 export const useCreatePurchase = (): UseMutationResult<
-  Awaited<ReturnType<typeof purchasesService.processPurchase>>,
+  PurchaseResult,
   Error,
   CreatePurchaseDTO
 > => {
@@ -191,23 +229,30 @@ export const useCreatePurchase = (): UseMutationResult<
   const { isOnline } = useNetworkStatus();
   const { branchId } = useBranchFilter();
 
-  return useMutation({
-    mutationFn: async (
-      data: CreatePurchaseDTO
-    ): Promise<Awaited<ReturnType<typeof purchasesService.processPurchase>>> => {
+  return useMutation<PurchaseResult, Error, CreatePurchaseDTO>({
+    mutationFn: async (data: CreatePurchaseDTO): Promise<PurchaseResult> => {
       const companyId = user?.company_id;
       const userId = user?.id;
       if (companyId === undefined || companyId === '' || userId === undefined || userId === '')
         throw new Error('Authentication failed');
 
+      const stableOpKey = resolveStablePurchaseKey(
+        data as CreatePurchaseDTO & { idempotencyKey?: string; idempotency_key?: string },
+        companyId
+      );
+
       // نرسل الفاتورة بحالة 'posted' لتفعيل الـ Trigger المخزني والمحاسبي في SQL
       return purchasesService.processPurchase(
-        { ...data, branchId: data.branchId || branchId },
+        {
+          ...data,
+          idempotencyKey: stableOpKey,
+          branchId: data.branchId || branchId,
+        } as CreatePurchaseDTO,
         companyId,
         userId
       );
     },
-    onSuccess: (result: unknown): void => {
+    onSuccess: (result): void => {
       invalidateByPreset(queryClient, 'purchase');
       if (isIdempotentReplay(result)) {
         showToast(REPLAY_NOTICE_MESSAGE, 'warning');
@@ -216,22 +261,29 @@ export const useCreatePurchase = (): UseMutationResult<
       showToast(`تم توريد الفاتورة بنجاح وتحديث الأرصدة المخزنية والمالية`, 'success');
     },
     onError: (err: Error, variables): void => {
-      if (!isOnline || getErrorMessage(err, '').includes('Failed to fetch')) {
-        const stableOpKey =
-          (variables as CreatePurchaseDTO & { idempotencyKey?: string }).idempotencyKey ||
-          (variables.invoiceNumber
-            ? `purchase:${user?.company_id ?? ''}:${variables.invoiceNumber}`
-            : `purchase:${user?.company_id ?? ''}:${crypto.randomUUID()}`);
+      const errCode = (err as { code?: string }).code;
+      const errMsg = getErrorMessage(err, '');
+      if (
+        !isOnline ||
+        errCode === 'NETWORK_ERROR' ||
+        /Failed to fetch|Load failed|NetworkError|تعذر الاتصال بالخادم/i.test(errMsg)
+      ) {
+        const stableOpKey = resolveStablePurchaseKey(
+          variables as CreatePurchaseDTO & { idempotencyKey?: string; idempotency_key?: string },
+          user?.company_id
+        );
         void syncStore
           .enqueue({
             mutationKey: ['purchases', 'create'],
             variables: {
               ...variables,
               idempotencyKey: stableOpKey,
+              idempotency_key: stableOpKey,
               branchId: variables.branchId || branchId,
               company_id: user?.company_id,
               user_id: user?.id,
             },
+            metadata: { idempotencyKey: stableOpKey },
           })
           .then(() => {
             showToast(
@@ -268,27 +320,46 @@ export const useCreatePayment = (): UseMutationResult<
       const userId = user?.id;
       if (companyId === undefined || companyId === '' || userId === undefined || userId === '')
         throw new Error('Authentication failed');
+      const stableKey = resolveStableSupplierPaymentKey(
+        data as CreatePaymentDTO & { idempotencyKey?: string; idempotency_key?: string }
+      );
       return purchasesApi.createSupplierPayment(
-        { ...data, branchId: data.branchId || branchId },
+        { ...data, idempotencyKey: stableKey, branchId: data.branchId || branchId } as CreatePaymentDTO,
         companyId,
         userId
       );
     },
-    onSuccess: (): void => {
-      showToast('تم تسجيل سند الصرف بنجاح', 'success');
+    onSuccess: (result): void => {
       invalidateByPreset(queryClient, 'bond');
       invalidateByPreset(queryClient, 'purchase');
+      if (isIdempotentReplay((result as { data?: unknown } | undefined)?.data ?? result)) {
+        showToast(REPLAY_NOTICE_MESSAGE, 'warning');
+        return;
+      }
+      showToast('تم تسجيل سند الصرف بنجاح', 'success');
     },
     onError: (err: Error, variables): void => {
-      if (!isOnline || getErrorMessage(err, '').includes('Failed to fetch')) {
+      const errCode = (err as { code?: string }).code;
+      const errMsg = getErrorMessage(err, '');
+      if (
+        !isOnline ||
+        errCode === 'NETWORK_ERROR' ||
+        /Failed to fetch|Load failed|NetworkError|تعذر الاتصال بالخادم/i.test(errMsg)
+      ) {
+        const stableKey = resolveStableSupplierPaymentKey(
+          variables as CreatePaymentDTO & { idempotencyKey?: string; idempotency_key?: string }
+        );
         void syncStore.enqueue({
           mutationKey: ['purchases', 'payment'],
           variables: {
             ...variables,
+            idempotencyKey: stableKey,
+            idempotency_key: stableKey,
             branchId: variables.branchId || branchId,
             company_id: user?.company_id,
             user_id: user?.id,
           },
+          metadata: { idempotencyKey: stableKey },
         });
         showToast('تم حفظ السند محلياً (وضع عدم الاتصال). سيتم المزامنة تلقائياً.', 'info');
         return;

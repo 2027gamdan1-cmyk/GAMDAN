@@ -51,7 +51,7 @@ export interface UseStatementWhatsAppResult {
   dateRangeText: string;
   bankInfoText: string | undefined;
   whatsappMessage: string;
-  handleShareExcel: () => Promise<void>;
+  handleShareExcel: (preferNativeShare?: boolean) => Promise<void>;
   handleDownloadExcel: () => Promise<void>;
   handleCopyGridImage: () => Promise<void>;
   handleDownloadGridImage: () => Promise<void>;
@@ -153,6 +153,7 @@ export const useStatementWhatsApp = ({
     () =>
       debtAiService.generateWhatsAppStatementSummary({
         partyName: party.name,
+        partyType,
         companyName: companyNameAr,
         dateRangeText,
         ...(hasTextValue(bankInfoText) ? { bankInfo: bankInfoText } : {}),
@@ -171,8 +172,9 @@ export const useStatementWhatsApp = ({
           balance: m.balance,
           currency: m.currency,
         })),
+        totalMovementsCount: movements.length,
       }),
-    [party.name, companyNameAr, dateRangeText, bankInfoText, currencySummaries, movements]
+    [party.name, partyType, companyNameAr, dateRangeText, bankInfoText, currencySummaries, movements]
   );
 
   const isValidPhone = hasValidWhatsAppPhone(phone);
@@ -188,6 +190,9 @@ export const useStatementWhatsApp = ({
     whatsappGatewayEnabled,
     startDate,
     endDate,
+    dateRangeText,
+    bankInfoText,
+    movements,
     statementEntries,
     whatsappMessage,
     gridImageRef,

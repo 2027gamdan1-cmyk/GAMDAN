@@ -3,6 +3,7 @@ import { logger } from '../../../core/utils/logger';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import type { FollowUpDashboardRow } from '../types';
 
+import { buildWarmStatementGreeting } from '@/core/utils/whatsappGreeting';
 import { DEFAULT_COMPANY_NAME_AR } from '@/core/branding';
 export interface WhatsAppCurrencySummary {
   currency: string;
@@ -23,6 +24,7 @@ export interface WhatsAppMovementRow {
 
 export interface WhatsAppStatementSummaryParams {
   partyName: string;
+  partyType?: 'customer' | 'supplier' | 'both' | 'all' | 'employee' | undefined;
   companyName?: string | undefined;
   dateRangeText?: string | undefined;
   bankInfo?: string | undefined;
@@ -35,6 +37,8 @@ export interface WhatsAppStatementSummaryParams {
   currencies?: WhatsAppCurrencySummary[] | undefined;
   // Recent transactions grid preview
   movements?: WhatsAppMovementRow[] | undefined;
+  /** True total movements count before slicing, so "(باقي عدد X حركة)" is accurate. */
+  totalMovementsCount?: number | undefined;
 }
 
 export type ReminderTone = 'friendly' | 'formal' | 'urgent' | 'legal';
@@ -57,7 +61,7 @@ export interface DebtRiskAnalysis {
 }
 
 const SYSTEM_DEBT_ROLE =
-  'أنت خبير مالي وإداري متخصص في إدارة الائتمان والتحصيل لمنظومة سبارك المحاسبية. ' +
+  `أنت خبير مالي وإداري متخصص في إدارة الائتمان والتحصيل لـ ${DEFAULT_COMPANY_NAME_AR}. ` +
   'تتميز باللباقة العالية، الدقة المحاسبية، والقدرة على صياغة رسائل واتساب احترافية تناسب الثقافة العربية وتراعي الحفاظ على علاقة العميل مع ضمان سرعة التحصيل. ' +
   'أخرج دائماً JSON صالح فقط.';
 
@@ -280,6 +284,7 @@ ${toneInstructions[tone]}
   generateWhatsAppStatementSummary: (params: WhatsAppStatementSummaryParams): string => {
     const {
       partyName,
+      partyType = 'customer',
       companyName,
       dateRangeText,
       bankInfo,
@@ -289,87 +294,53 @@ ${toneInstructions[tone]}
       currency = 'SAR',
       currencies,
       movements,
+      totalMovementsCount,
     } = params;
 
     const todayDate = formatLocalDate();
-    const parts: string[] = [];
-
-    parts.push(`🧾 *كشف حساب مالي تفصيلي*`);
-    parts.push(`━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-    parts.push(`🏢 *المنشأة:* ${companyName || DEFAULT_COMPANY_NAME_AR}`);
-    parts.push(`👤 *الجهة / العميل:* ${partyName}`);
-    parts.push(`📅 *الفترة:* ${dateRangeText || `حتى تاريخ ${todayDate}`}`);
-    parts.push(`━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-
-    // Handle currencies breakdown
     const activeCurrencies: WhatsAppCurrencySummary[] =
       currencies && currencies.length > 0
         ? currencies
         : [{ currency, totalDebit, totalCredit, finalBalance }];
 
-    parts.push(`📊 *الخلاصة المالية وموقف الأرصدة:*`);
-    activeCurrencies.forEach((item, idx) => {
-      const isSar = item.currency.toUpperCase() === 'SAR';
-      const isYer = item.currency.toUpperCase() === 'YER';
-      const flag = isSar ? '🇸🇦' : isYer ? '🇾🇪' : '🌐';
-      const currTitle = isSar
-        ? 'حساب الريال السعودي (SAR)'
-        : isYer
-          ? 'حساب الريال اليمني (YER)'
-          : `حساب ${item.currency}`;
-
-      const balanceText =
-        item.finalBalance > 0
-          ? `المبلغ المطلوب سداده (مدين): *${item.finalBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${item.currency}*`
-          : item.finalBalance < 0
-            ? `رصيد دائن لصالحكم (له): *${Math.abs(item.finalBalance).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${item.currency}*`
-            : `الرصيد خالص ومصفر: *0.00 ${item.currency}*`;
-
-      parts.push(``);
-      parts.push(`${flag} *${currTitle}:*`);
-      parts.push(
-        `▫️ إجمالي المبيعات / مدين (+): ${item.totalDebit.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${item.currency}`
-      );
-      parts.push(
-        `▫️ إجمالي المدفوعات / دائن (-): ${item.totalCredit.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${item.currency}`
-      );
-      parts.push(`📌 ${balanceText}`);
-      if (idx < activeCurrencies.length - 1) {
-        parts.push(`──────────────────────────`);
-      }
+    const baseMessage = buildWarmStatementGreeting({
+      partyName,
+      partyType,
+      companyName: companyName || DEFAULT_COMPANY_NAME_AR,
+      dateRangeText: dateRangeText || `حتى تاريخ ${todayDate}`,
+      ...(bankInfo ? { bankInfo } : {}),
+      currencies: activeCurrencies,
+      isSeparateDualFiles: activeCurrencies.length > 1,
     });
 
-    // Optional transactions list (up to 12 most recent)
-    if (movements && movements.length > 0) {
-      parts.push(`━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-      parts.push(`📑 *تفاصيل الحركات (جريد تفصيلي):*`);
-      const recent = movements.slice(-12);
-      recent.forEach(m => {
-        const mCurr = m.currency || 'SAR';
-        const debitVal = Number(m.debit) || 0;
-        const creditVal = Number(m.credit) || 0;
-        const amountStr =
-          debitVal > 0
-            ? `+${debitVal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${mCurr}`
-            : `-${creditVal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${mCurr}`;
-        const refStr = m.ref ? `[${m.ref}] ` : '';
-        const descStr = m.desc || 'حركة محاسبية';
-        parts.push(`▫️ ${m.date} | ${refStr}${descStr} | *${amountStr}*`);
-      });
-      if (movements.length > 12) {
-        parts.push(`_(يوجد عدد ${movements.length - 12} حركة إضافية موضحة بملف Excel المرفق)_`);
-      }
+    if (!movements || movements.length === 0) {
+      return baseMessage;
     }
 
-    parts.push(`━━━━━━━━━━━━━━━━━━━━━━━━━━`);
-    if (bankInfo) {
-      parts.push(`💳 *بيانات السداد البنكي:*\n${bankInfo}`);
-      parts.push(`━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+    const extraLines: string[] = [
+      `📑 *ملخص آخر الحركات:*`,
+    ];
+    const recent = movements.slice(-8);
+    recent.forEach(m => {
+      const mCurr = m.currency || 'SAR';
+      const debitVal = Number(m.debit) || 0;
+      const creditVal = Number(m.credit) || 0;
+      const amountStr =
+        debitVal > 0
+          ? `+${debitVal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${mCurr}`
+          : `-${creditVal.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${mCurr}`;
+      const refStr = m.ref ? `[${m.ref}] ` : '';
+      const descStr = m.desc || 'حركة محاسبية';
+      extraLines.push(`▫️ ${m.date} | ${refStr}${descStr} | *${amountStr}*`);
+    });
+    const fullCount =
+      typeof totalMovementsCount === 'number' && totalMovementsCount >= movements.length
+        ? totalMovementsCount
+        : movements.length;
+    if (fullCount > recent.length) {
+      extraLines.push(`_(باقي عدد ${fullCount - recent.length} حركة موضحة بالكامل في الكشف المرفق)_`);
     }
 
-    parts.push(`📁 _مرفق كشف حساب إكسل تفصيلي عصري ملون بالشبكة الكاملة وفصل العملات (.xlsx)_`);
-    parts.push(`شاكرين ومقدرين تعاملكم الدائم معنا 🌸`);
-
-    return parts.join('\n');
+    return `${baseMessage}\n\n${extraLines.join('\n')}`;
   },
 };

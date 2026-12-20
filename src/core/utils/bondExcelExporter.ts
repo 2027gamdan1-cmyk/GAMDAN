@@ -33,6 +33,9 @@ export interface BondInfo {
   type: 'receipt' | 'payment' | 'transfer';
   party_name?: string;
   account_name: string;
+  counterparty_account_name?: string | null;
+  settlement_currency_code?: string | null;
+  settlement_amount?: number | null;
   payment_method?: string;
 }
 
@@ -77,7 +80,15 @@ const buildSingleBondRows = (
   rows.push(['التاريخ:', bond.date, '', 'المبلغ:', bond.amount || 0]);
   rows.push(['العملة:', bond.currency_code, '', 'طريقة الدفع:', bond.payment_method ?? '-']);
   rows.push([]);
-  rows.push([partyTitle, bond.party_name ?? '-', '', 'الحساب:', bond.account_name]);
+  rows.push([
+    bond.type === 'transfer' ? 'المحول إليه (الوجهة):' : partyTitle,
+    bond.type === 'transfer'
+      ? (bond.counterparty_account_name ?? '-')
+      : (bond.party_name ?? bond.counterparty_account_name ?? '-'),
+    '',
+    bond.type === 'transfer' ? 'المحول منه (المصدر):' : 'الحساب:',
+    bond.account_name,
+  ]);
   rows.push([]);
   rows.push(['البيان (وصف العملية):', bond.description]);
   rows.push([]);
@@ -154,7 +165,9 @@ const buildBondListRows = (bonds: BondInfo[]): unknown[][] => {
       bond.date,
       bondTypeAr,
       bond.account_name || '-',
-      bond.party_name ?? '-',
+      bond.type === 'transfer'
+        ? (bond.counterparty_account_name ?? '-')
+        : (bond.party_name ?? bond.counterparty_account_name ?? '-'),
       bond.amount || 0,
       bond.currency_code,
       bond.payment_method ?? '-',

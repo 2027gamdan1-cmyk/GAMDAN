@@ -18,6 +18,8 @@ interface BondSummaryProps {
   counterpartyType: string;
   enteredAmount: number;
   selectedCurrency: string;
+  settlementCurrency?: string | undefined;
+  settlementAmount?: number | undefined;
   selectedCashAccount: AccountLike | null | undefined;
   selectedCounterpartyAccount: AccountLike | null | undefined;
   selectedParty: PartyLike | null | undefined;
@@ -60,7 +62,7 @@ const hasLinkedInvoice = (invoiceId: string | null | undefined): boolean =>
 const NET_AMOUNT_TONE: Record<BondType, string> = {
   receipt: 'text-emerald-600',
   payment: 'text-rose-600',
-  transfer: 'text-rose-600',
+  transfer: 'text-blue-600',
 };
 
 /** Executive summary card shown before the bond is committed. */
@@ -70,6 +72,8 @@ export const BondSummary: React.FC<BondSummaryProps> = ({
   counterpartyType,
   enteredAmount,
   selectedCurrency,
+  settlementCurrency,
+  settlementAmount,
   selectedCashAccount,
   selectedCounterpartyAccount,
   selectedParty,
@@ -78,20 +82,15 @@ export const BondSummary: React.FC<BondSummaryProps> = ({
   selectedInvoice,
   invoiceSettlementPreview,
 }) => {
+  const effectiveSettleCur = (settlementCurrency || selectedCurrency).toUpperCase();
+  const isCross =
+    counterpartyType === 'party' &&
+    effectiveSettleCur !== (selectedCurrency || 'SAR').toUpperCase() &&
+    typeof settlementAmount === 'number';
   const prevDir = partyBalanceSummary?.previousDirection;
-  const prevCurr = partyBalanceSummary?.previous.primaryCurrency ?? selectedCurrency;
-  const effectiveAfterDir =
-    partyBalanceSummary &&
-    !partyBalanceSummary.previous.matchesInvoiceCurrency &&
-    partyBalanceSummary.convertedAfterApprox
-      ? partyBalanceSummary.convertedAfterApprox.direction
-      : partyBalanceSummary?.afterDirection;
-  const effectiveAfterAmount =
-    partyBalanceSummary &&
-    !partyBalanceSummary.previous.matchesInvoiceCurrency &&
-    partyBalanceSummary.convertedAfterApprox
-      ? partyBalanceSummary.convertedAfterApprox.amount
-      : partyBalanceSummary?.afterInBondCurrency ?? 0;
+  const prevCurr = partyBalanceSummary?.previous.primaryCurrency ?? effectiveSettleCur;
+  const effectiveAfterDir = partyBalanceSummary?.afterDirection;
+  const effectiveAfterAmount = partyBalanceSummary?.afterInBondCurrency ?? 0;
 
   return (
     <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/30 sm:rounded-3xl sm:p-5">
@@ -101,13 +100,22 @@ export const BondSummary: React.FC<BondSummaryProps> = ({
       <div className="space-y-2 text-xs">
         <SummaryRow label="نوع العملية:" value={themeTitle} />
         <SummaryRow
-          label="الطرف المقابل:"
+          label={type === 'transfer' ? 'الحساب المحول منه (المصدر):' : 'الصندوق / الحساب:'}
+          value={selectedCashAccount?.name ?? UNSET_LABEL}
+        />
+        <SummaryRow
+          label={type === 'transfer' ? 'الحساب المحول إليه (الوجهة):' : 'الطرف المقابل:'}
           value={resolveCounterpartyName(
             counterpartyType,
             selectedParty,
             selectedCounterpartyAccount
           )}
         />
+        {type === 'transfer' && selectedCashAccount?.name && selectedCounterpartyAccount?.name && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-1.5 text-[11px] font-black text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200">
+            تحويل من {selectedCashAccount.name} إلى {selectedCounterpartyAccount.name}
+          </div>
+        )}
         {counterpartyType === 'party' && prevDir && (
           <SummaryRow
             label="الرصيد السابق:"
@@ -132,7 +140,16 @@ export const BondSummary: React.FC<BondSummaryProps> = ({
             }
           />
         )}
-        <SummaryRow label="الصندوق / البنك:" value={selectedCashAccount?.name ?? UNSET_LABEL} />
+        {isCross && (
+          <SummaryRow
+            label={`المبلغ المخصوم (${effectiveSettleCur}):`}
+            value={
+              <span dir="ltr" className="font-mono text-indigo-700 dark:text-indigo-300">
+                {formatCurrency(settlementAmount, effectiveSettleCur)}
+              </span>
+            }
+          />
+        )}
         {hasLinkedInvoice(selectedInvoiceId) && (
           <>
             <SummaryRow
@@ -204,7 +221,7 @@ export const BondSummary: React.FC<BondSummaryProps> = ({
                         : 'text-slate-700 dark:text-slate-200'
                   )}
                 >
-                  {formatCurrency(Math.abs(effectiveAfterAmount), selectedCurrency)}
+                  {formatCurrency(Math.abs(effectiveAfterAmount), effectiveSettleCur)}
                 </span>
                 <span
                   className={cn(

@@ -22,9 +22,15 @@ export const isMobileShareDevice = (): boolean =>
 export const normalizeWhatsAppPhone = (phone?: string | null, fallbackText?: string | null): string =>
   resolveWhatsAppPhone(phone, fallbackText);
 
+const MAX_WA_TEXT_CHARS = 1800;
+
 const buildWaLink = (text: string, phone?: string): string => {
   const cleanPhone = normalizeWhatsAppPhone(phone);
-  const encoded = encodeURIComponent(text);
+  const safeText =
+    text.length > MAX_WA_TEXT_CHARS
+      ? `${text.slice(0, MAX_WA_TEXT_CHARS - 60)}\n...\n(باقي التفاصيل في الكشف المرفق)`
+      : text;
+  const encoded = encodeURIComponent(safeText);
   if (cleanPhone.length >= 9) {
     return isMobileShareDevice()
       ? `https://wa.me/${cleanPhone}?text=${encoded}`
@@ -37,6 +43,11 @@ const buildWaLink = (text: string, phone?: string): string => {
 
 const navigateToWhatsApp = (waUrl: string, preOpenedWindow?: Window | null): void => {
   if (preOpenedWindow && !preOpenedWindow.closed) {
+    try {
+      preOpenedWindow.opener = null;
+    } catch {
+      // ignore cross-origin restriction
+    }
     preOpenedWindow.location.href = waUrl;
   } else {
     window.open(waUrl, '_blank', 'noopener,noreferrer');
@@ -168,6 +179,8 @@ export interface SharePdfOptions {
   file?: File | undefined;
   /** When false, desktop fallback only downloads the PDF instead of opening WhatsApp. */
   openWhatsAppOnDesktop?: boolean | undefined;
+  /** When false (default when phone is valid), opens the customer's direct WhatsApp chat on mobile instead of the OS Share Sheet. */
+  preferNativeShare?: boolean | undefined;
   /** Optional window pre-opened synchronously during the click event so desktop browsers never block WhatsApp after async PDF generation. */
   preOpenedWindow?: Window | null | undefined;
 }
@@ -180,6 +193,23 @@ export interface ShareExcelViaWhatsAppOptions {
   phone?: string | undefined;
   file?: File | undefined;
   openWhatsAppOnDesktop?: boolean | undefined;
+  /** When false (default when phone is valid), opens the customer's direct WhatsApp chat on mobile instead of the OS Share Sheet. */
+  preferNativeShare?: boolean | undefined;
+  preOpenedWindow?: Window | null | undefined;
+}
+
+export interface MultiShareFileItem {
+  blob: Blob;
+  fileName: string;
+  mimeType: string;
+}
+
+export interface ShareMultipleFilesViaWhatsAppOptions {
+  files: MultiShareFileItem[];
+  shareText: string;
+  phone?: string | undefined;
+  openWhatsAppOnDesktop?: boolean | undefined;
+  preferNativeShare?: boolean | undefined;
   preOpenedWindow?: Window | null | undefined;
 }
 
@@ -267,6 +297,7 @@ const shareBinaryViaWhatsApp = async ({
   shareText,
   phone,
   openWhatsAppOnDesktop,
+  preferNativeShare,
   preOpenedWindow,
 }: {
   blob: Blob;
@@ -275,11 +306,16 @@ const shareBinaryViaWhatsApp = async ({
   shareText?: string | undefined;
   phone?: string | undefined;
   openWhatsAppOnDesktop: boolean;
+  preferNativeShare?: boolean | undefined;
   preOpenedWindow?: Window | null | undefined;
 }): Promise<ShareViaWhatsAppResult> => {
-  if (canNativeShareBinaryFile(file)) {
+  const cleanPhone = normalizeWhatsAppPhone(phone);
+  const shouldTryNative =
+    preferNativeShare === true || (preferNativeShare === undefined && cleanPhone.length < 9);
+
+  if (shouldTryNative && canNativeShareBinaryFile(file)) {
     try {
-      await navigator.share({ files: [file] });
+      await navigator.share({ files: [file], ...(shareText ? { text: shareText } : {}) });
       if (preOpenedWindow && !preOpenedWindow.closed) {
         preOpenedWindow.close();
       }
@@ -296,7 +332,7 @@ const shareBinaryViaWhatsApp = async ({
 
   triggerDirectDownload(blob, normalizedName);
 
-  if (!openWhatsAppOnDesktop) {
+  if (!openWhatsAppOnDesktop && !isMobileShareDevice()) {
     if (preOpenedWindow && !preOpenedWindow.closed) {
       preOpenedWindow.close();
     }
@@ -309,8 +345,8 @@ const shareBinaryViaWhatsApp = async ({
 };
 
 /**
- * Shares a generated PDF file via the native mobile share sheet (`files` ONLY),
- * or downloads the PDF and opens the customer's direct WhatsApp chat on desktop.
+ * Shares one generated PDF file directly to the customer's WhatsApp chat (both mobile & desktop)
+ * with automatic file download; optionally uses native OS Share Sheet when `preferNativeShare: true`.
  */
 export const sharePdfViaWhatsApp = async ({
   blob,
@@ -319,6 +355,7 @@ export const sharePdfViaWhatsApp = async ({
   phone,
   file: providedFile,
   openWhatsAppOnDesktop = true,
+  preferNativeShare,
   preOpenedWindow,
 }: SharePdfOptions): Promise<ShareViaWhatsAppResult> => {
   const normalizedName = sanitizePdfFileName(fileName);
@@ -330,13 +367,14 @@ export const sharePdfViaWhatsApp = async ({
     shareText,
     phone,
     openWhatsAppOnDesktop,
+    preferNativeShare,
     preOpenedWindow,
   });
 };
 
 /**
- * Shares a generated Excel (.xlsx) file via the native mobile share sheet,
- * or downloads the workbook and opens the customer's direct WhatsApp chat on desktop.
+ * Shares one generated Excel (.xlsx) file directly to the customer's WhatsApp chat
+ * (both mobile & desktop) with automatic download; optionally uses native OS Share Sheet when `preferNativeShare: true`.
  */
 export const shareExcelViaWhatsApp = async ({
   blob,
@@ -345,6 +383,7 @@ export const shareExcelViaWhatsApp = async ({
   phone,
   file: providedFile,
   openWhatsAppOnDesktop = true,
+  preferNativeShare,
   preOpenedWindow,
 }: ShareExcelViaWhatsAppOptions): Promise<ShareViaWhatsAppResult> => {
   const normalizedName = sanitizeExcelFileName(fileName);
@@ -356,8 +395,76 @@ export const shareExcelViaWhatsApp = async ({
     shareText,
     phone,
     openWhatsAppOnDesktop,
+    preferNativeShare,
     preOpenedWindow,
   });
+};
+
+/**
+ * Downloads multiple separate files (e.g., standalone SAR + YER statements) with a gentle stagger
+ * so browsers never block the second download, then jumps straight to the customer's WhatsApp chat
+ * with the pre-filled warm greeting message.
+ */
+export const shareMultipleFilesViaWhatsApp = async ({
+  files,
+  shareText,
+  phone,
+  openWhatsAppOnDesktop = true,
+  preferNativeShare,
+  preOpenedWindow,
+}: ShareMultipleFilesViaWhatsAppOptions): Promise<ShareViaWhatsAppResult> => {
+  if (files.length === 0) return 'downloaded';
+
+  const cleanPhone = normalizeWhatsAppPhone(phone);
+  const shouldTryNative =
+    preferNativeShare === true || (preferNativeShare === undefined && cleanPhone.length < 9);
+
+  if (shouldTryNative && isMobileShareDevice() && typeof navigator.canShare === 'function') {
+    const nativeFiles = files.map(f =>
+      f.mimeType === 'application/pdf'
+        ? createPdfFile(f.blob, f.fileName)
+        : createExcelFile(f.blob, f.fileName)
+    );
+    if (navigator.canShare({ files: nativeFiles })) {
+      try {
+        await navigator.share({ files: nativeFiles, text: shareText });
+        if (preOpenedWindow && !preOpenedWindow.closed) {
+          preOpenedWindow.close();
+        }
+        return 'native';
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          if (preOpenedWindow && !preOpenedWindow.closed) {
+            preOpenedWindow.close();
+          }
+          return 'aborted';
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < files.length; i++) {
+    const item = files[i];
+    if (!item) continue;
+    const safeName =
+      item.mimeType === 'application/pdf'
+        ? sanitizePdfFileName(item.fileName)
+        : sanitizeExcelFileName(item.fileName);
+    triggerDirectDownload(item.blob, safeName);
+    if (i < files.length - 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 300));
+    }
+  }
+
+  if (!openWhatsAppOnDesktop && !isMobileShareDevice()) {
+    if (preOpenedWindow && !preOpenedWindow.closed) {
+      preOpenedWindow.close();
+    }
+    return 'downloaded';
+  }
+
+  navigateToWhatsApp(buildWaLink(shareText, phone), preOpenedWindow);
+  return 'download_and_wa';
 };
 
 /** Opens WhatsApp with a prefilled formatted text message. */

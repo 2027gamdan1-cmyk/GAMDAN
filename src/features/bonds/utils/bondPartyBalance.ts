@@ -103,11 +103,30 @@ export const resolveBondPartyBalance = (params: {
   bondAmount: number;
   exchangeRate?: number;
   exchangeOperator?: 'multiply' | 'divide';
+  /** عملة التسوية عند السداد بعملة مختلفة */
+  settlementCurrency?: string | undefined;
+  /** المبلغ المخصوم بعملة التسوية */
+  settlementAmount?: number | undefined;
 }): BondPartyBalanceSummary | null => {
-  const { party, bondType, bondCurrency, bondAmount, exchangeRate = 1, exchangeOperator } = params;
+  const {
+    party,
+    bondType,
+    bondCurrency,
+    bondAmount,
+    exchangeRate = 1,
+    exchangeOperator,
+    settlementCurrency,
+    settlementAmount,
+  } = params;
   if (!party) return null;
 
-  const targetCurrency = (bondCurrency || 'SAR').toUpperCase().trim();
+  const targetCurrency = (settlementCurrency || bondCurrency || 'SAR').toUpperCase().trim();
+  const isCross = Boolean(settlementCurrency && settlementCurrency.toUpperCase().trim() !== (bondCurrency || 'SAR').toUpperCase().trim());
+  const effectiveDeltaAmount =
+    isCross && typeof settlementAmount === 'number' && Number.isFinite(settlementAmount)
+      ? settlementAmount
+      : bondAmount;
+
   const baseBalanceSar = Number(party.balance) || 0;
   const balancesByCurrency: CurrencyBalanceEntry[] = (party.balances_by_currency ?? []).map(b => ({
     currency_code: b.currency,
@@ -123,7 +142,7 @@ export const resolveBondPartyBalance = (params: {
   });
 
   const previousDirection = getBalanceDirection(previous.primaryAmount);
-  const delta = computeBondBalanceDelta(bondType, bondAmount);
+  const delta = computeBondBalanceDelta(bondType, effectiveDeltaAmount);
 
   const previousNativeInBondCurrency = previous.matchesInvoiceCurrency ? previous.primaryAmount : 0;
   const afterInBondCurrency = Math.round((previousNativeInBondCurrency + delta) * 100) / 100;
@@ -181,10 +200,25 @@ export const resolveVoucherBalanceFromStatement = (params: {
   bondType: BondType;
   bondAmount: number;
   bondStatus: 'posted' | 'draft' | 'void';
+  partyType?: 'customer' | 'supplier' | 'both' | string | null | undefined;
 }): VoucherBalanceSnapshot | null => {
-  const { movements, bondId, paymentNumber, bondCurrency, bondType, bondAmount, bondStatus } = params;
+  const {
+    movements,
+    bondId,
+    paymentNumber,
+    bondCurrency,
+    bondType,
+    bondAmount,
+    bondStatus,
+    partyType,
+  } = params;
   const targetCurrency = (bondCurrency || 'SAR').toUpperCase().trim();
+  const isSupplier = (partyType ?? '').toLowerCase() === 'supplier';
   if (!Array.isArray(movements) || movements.length === 0) return null;
+
+  // get_party_statement_v2 flips balance sign for suppliers (+ = owed TO supplier = له).
+  // Normalize to canonical receivable sign (+ = عليه / - = له) so getBalanceDirection matches.
+  const toCanonical = (raw: number): number => (isSupplier ? -raw : raw);
 
   // Match the exact statement row for this bond
   const matched = movements.find(
@@ -194,7 +228,7 @@ export const resolveVoucherBalanceFromStatement = (params: {
   );
 
   if (matched) {
-    const afterBalance = Math.round((Number(matched.balance) || 0) * 100) / 100;
+    const afterBalance = Math.round(toCanonical(Number(matched.balance) || 0) * 100) / 100;
     const rowDelta = (Number(matched.debit) || 0) - (Number(matched.credit) || 0);
     const previousBalance = Math.round((afterBalance - rowDelta) * 100) / 100;
     return {
@@ -209,7 +243,7 @@ export const resolveVoucherBalanceFromStatement = (params: {
 
   // Fallback: reconstruct from the latest movement balance in this currency
   const latest = movements[movements.length - 1];
-  const liveBalance = Number(latest?.balance) || 0;
+  const liveBalance = toCanonical(Number(latest?.balance) || 0);
   const delta = computeBondBalanceDelta(bondType, bondAmount);
 
   if (bondStatus === 'posted') {

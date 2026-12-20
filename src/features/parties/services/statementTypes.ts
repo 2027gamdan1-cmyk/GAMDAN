@@ -29,6 +29,12 @@ export interface StatementMovement {
   is_bf?: number | undefined;
   custom_color?: string | undefined;
   payment_method?: string | undefined;
+  created_at?: string | null | undefined;
+  entry_number?: string | null | undefined;
+  branch_id?: string | null | undefined;
+  branch_name?: string | null | undefined;
+  branch_code?: string | null | undefined;
+  posting_status?: string | null | undefined;
 }
 
 export interface StatementTransactionItem {
@@ -44,7 +50,7 @@ export interface StatementTransactionItem {
 }
 
 export interface StatementTransactionDetails {
-  kind: 'invoice' | 'bond' | 'opening_balance' | 'journal';
+  kind: 'invoice' | 'bond' | 'expense' | 'opening_balance' | 'journal';
   invoice_id?: string;
   invoice_number?: string;
   issue_date?: string;
@@ -75,6 +81,16 @@ export interface StatementTransactionDetails {
   journal_id?: string;
   entry_number?: string | number;
   entry_date?: string;
+  expense_id?: string;
+  voucher_number?: string;
+  expense_date?: string;
+  category_name?: string;
+  amount?: number;
+  is_chargeable_to_party?: boolean;
+  party_charge_direction?: 'debit_party' | 'credit_party' | string | null;
+  party_name?: string | null;
+  description?: string | null;
+  branch_name?: string | null;
   lines?: Array<{
     account_code: string;
     account_name: string;

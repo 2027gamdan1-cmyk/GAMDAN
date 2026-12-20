@@ -52,6 +52,12 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
     showPartyDropdown,
     setShowPartyDropdown,
     selectedCurrency,
+    settlementCurrency,
+    isCrossCurrency,
+    settlementRate,
+    setSettlementRate,
+    crossCurrencyCalc,
+    handleSettlementCurrencyChange,
     counterpartyType,
     counterpartyId,
     selectedInvoiceId,
@@ -171,6 +177,14 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
                 handleCurrencyQuickSwitch={handleCurrencyQuickSwitch}
                 handleQuickAmount={handleQuickAmount}
                 handleClearAmount={handleClearAmount}
+                showSettlementCurrency={type !== 'transfer' && counterpartyType === 'party'}
+                settlementCurrency={settlementCurrency}
+                isCrossCurrency={isCrossCurrency}
+                settlementAmount={crossCurrencyCalc.settlementAmount}
+                settlementRate={settlementRate}
+                setSettlementRate={setSettlementRate}
+                settlementDisplayRateText={crossCurrencyCalc.displayRateText}
+                onSettlementCurrencyChange={handleSettlementCurrencyChange}
               />
 
               {/* Accounts & Parties Selection Section */}
@@ -363,6 +377,9 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
                   enteredAmount={enteredAmount}
                   commissionAmount={commissionAmount}
                   selectedCurrency={selectedCurrency}
+                  settlementCurrency={settlementCurrency}
+                  settlementAmount={crossCurrencyCalc.settlementAmount}
+                  baseAmountSar={crossCurrencyCalc.baseAmountSar}
                   selectedCashAccount={selectedCashAccount}
                   selectedCounterpartyAccount={selectedCounterpartyAccount}
                   selectedParty={selectedParty}
@@ -376,6 +393,8 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
                   counterpartyType={counterpartyType}
                   enteredAmount={enteredAmount}
                   selectedCurrency={selectedCurrency}
+                  settlementCurrency={settlementCurrency}
+                  settlementAmount={crossCurrencyCalc.settlementAmount}
                   selectedCashAccount={selectedCashAccount}
                   selectedCounterpartyAccount={selectedCounterpartyAccount}
                   selectedParty={selectedParty}

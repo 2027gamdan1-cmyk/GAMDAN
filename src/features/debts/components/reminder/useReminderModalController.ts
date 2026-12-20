@@ -11,6 +11,7 @@ import { debtsService } from '../../services/debtService';
 import { debtAiService, type ReminderTone } from '../../services/debtAiService';
 import { messagingApi } from '../../../notifications/messagingApi';
 import { buildWhatsAppLink, buildWhatsAppWebLink } from '../../lib/whatsapp';
+import { resolveWhatsAppPhone } from '@/core/utils/whatsapp';
 import { createIdempotencyKey } from '../../../../core/utils/idempotency';
 import type { FollowUpDashboardRow } from '../../types';
 
@@ -26,13 +27,7 @@ export const REMINDER_TONES: Array<{
   { key: 'legal', label: 'إشعار نهائي', icon: '⚖️', desc: 'تنبيه نهائي قبل وقف الحساب' },
 ];
 
-const formatToPhone = (rawPhone: string): string => {
-  const digits = rawPhone.replace(/[^\d]/g, '');
-  if (digits.startsWith('00')) return digits.slice(2);
-  if (digits.startsWith('0')) return `967${digits.slice(1)}`;
-  if (digits.length === 9) return `967${digits}`;
-  return digits;
-};
+const formatToPhone = (rawPhone: string): string => resolveWhatsAppPhone(rawPhone);
 
 export function useReminderModalController(isOpen: boolean, row: FollowUpDashboardRow) {
   const { user } = useAuthStore();

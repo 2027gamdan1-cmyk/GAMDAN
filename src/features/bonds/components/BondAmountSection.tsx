@@ -34,6 +34,14 @@ interface BondAmountSectionProps {
   handleCurrencyQuickSwitch: (code: string) => void;
   handleQuickAmount: (amount: number) => void;
   handleClearAmount: () => void;
+  showSettlementCurrency?: boolean | undefined;
+  settlementCurrency?: string | undefined;
+  isCrossCurrency?: boolean | undefined;
+  settlementAmount?: number | undefined;
+  settlementRate?: number | undefined;
+  setSettlementRate?: ((rate: number) => void) | undefined;
+  settlementDisplayRateText?: string | undefined;
+  onSettlementCurrencyChange?: ((code: string) => void) | undefined;
 }
 
 const QUICK_AMOUNTS_YER = [10000, 50000, 100000, 500000, 1000000, 5000000];
@@ -75,6 +83,14 @@ export const BondAmountSection: React.FC<BondAmountSectionProps> = ({
   handleCurrencyQuickSwitch,
   handleQuickAmount,
   handleClearAmount,
+  showSettlementCurrency = false,
+  settlementCurrency,
+  isCrossCurrency = false,
+  settlementAmount = 0,
+  settlementRate = 430,
+  setSettlementRate,
+  settlementDisplayRateText = '',
+  onSettlementCurrencyChange,
 }) => {
   const otherCurrencyOptions = (currencies.data ?? []).filter(
     c => c.code !== 'SAR' && c.code !== 'YER'
@@ -283,6 +299,65 @@ export const BondAmountSection: React.FC<BondAmountSectionProps> = ({
           </div>
         )}
       </div>
+
+      {/* Cross-Currency Settlement Strip (e.g. owes SAR, pays YER at live rate, or vice versa) */}
+      {showSettlementCurrency && onSettlementCurrencyChange && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200/80 bg-indigo-50/60 px-3 py-2.5 dark:border-indigo-900/50 dark:bg-indigo-950/25">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-black text-indigo-900 dark:text-indigo-200">
+              تسوية حساب الطرف بعملة:
+            </span>
+            {['SAR', 'YER', 'USD', 'OMR'].map(code => {
+              const active = (settlementCurrency || selectedCurrency).toUpperCase() === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onSettlementCurrencyChange(code)}
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 font-mono text-[10px] font-black transition-all',
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-slate-800 dark:text-indigo-300'
+                  )}
+                >
+                  {code}
+                </button>
+              );
+            })}
+          </div>
+
+          {isCrossCurrency && (
+            <div className="flex flex-wrap items-center gap-2">
+              {((selectedCurrency === 'SAR' || (settlementCurrency && settlementCurrency !== 'SAR')) && setSettlementRate) && (
+                <label className="flex items-center gap-1 text-[10px] font-bold text-indigo-800 dark:text-indigo-200">
+                  <span>سعر الصرف ({settlementCurrency}):</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    value={settlementRate || ''}
+                    onChange={e => {
+                      const raw = e.target.value.replace(/[^0-9.]/g, '');
+                      if (raw === '') {
+                        setSettlementRate(0);
+                        return;
+                      }
+                      const v = parseFloat(raw);
+                      if (Number.isFinite(v) && v >= 0) setSettlementRate(v);
+                    }}
+                    className="w-20 rounded-lg border border-indigo-300 bg-white px-2 py-0.5 text-center font-mono text-[11px] font-black text-indigo-900 focus:border-indigo-500 focus:outline-none dark:border-indigo-700 dark:bg-slate-800 dark:text-indigo-100"
+                  />
+                </label>
+              )}
+              <span className="rounded-lg bg-indigo-600 px-2.5 py-1 font-mono text-[11px] font-black text-white">
+                = {formatCurrency(settlementAmount, settlementCurrency || selectedCurrency)}
+                {settlementDisplayRateText ? ` (${settlementDisplayRateText})` : ''}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Quick Presets row adaptive to currency (horizontal scroll on mobile) */}
       <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-slate-200/50 pt-2 dark:border-slate-800/50 sm:flex-wrap">

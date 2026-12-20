@@ -37,6 +37,10 @@ export interface Expense {
   created_at?: string;
   branch_id?: string | null;
   is_journal_sourced?: boolean;
+  party_id?: string | null;
+  party_name?: string | null;
+  is_chargeable_to_party?: boolean;
+  party_charge_direction?: 'debit_party' | 'credit_party' | null;
 }
 
 export interface ExpenseFormData {
@@ -56,6 +60,9 @@ export interface ExpenseFormData {
   payment_account_id?: string | null;
   confirm_large_sar?: boolean;
   idempotency_key?: string;
+  party_id?: string | null;
+  is_chargeable_to_party?: boolean;
+  party_charge_direction?: 'debit_party' | 'credit_party' | null;
 }
 
 export interface ExpenseCategorySummary {

@@ -209,6 +209,43 @@ function buildBondSpecs(
   return summary !== null ? [summary, ...allocSpecs] : allocSpecs;
 }
 
+function buildExpenseSpecs(
+  row: StatementMovement,
+  details: StatementTransactionDetails,
+  currency: string
+): SubRowSpec[] {
+  const isDebitParent = row.debit > 0;
+  const isCreditParent = !isDebitParent && row.credit > 0;
+  const amount = Number(details.amount ?? (isDebitParent ? row.debit : row.credit)) || 0;
+  const amounts = resolveAmountPair(amount, currency, isDebitParent, isCreditParent);
+  const dirLabel =
+    details.party_charge_direction === 'credit_party'
+      ? 'مدفوع نيابةً عن الشركة'
+      : 'محمّل على حساب الطرف';
+  const descParts = [
+    nonEmpty(details.category_name) ? `التصنيف: ${details.category_name}` : '',
+    dirLabel,
+    nonEmpty(details.branch_name) ? `الفرع: ${details.branch_name}` : '',
+    nonEmpty(details.description),
+  ].filter(p => p.length > 0);
+  return [
+    {
+      key: `${row.id}-expense-info`,
+      tag: 'مصروف',
+      colB: firstNonEmpty('—', details.voucher_number, row.ref),
+      colBMono: true,
+      colC: firstNonEmpty('—', details.category_name),
+      currency,
+      description: descParts.join(' • '),
+      statusText: dirLabel,
+      debitText: amounts.debitText,
+      creditText: amounts.creditText,
+      movementNote: 'مصروف محمّل',
+      lineTotalText: formatStatementNumber(amount),
+    },
+  ];
+}
+
 function buildSubRowSpecs(
   row: StatementMovement,
   details: StatementTransactionDetails | null | undefined,
@@ -233,6 +270,7 @@ function buildSubRowSpecs(
   if (details === null || details === undefined) return [];
   if (details.kind === 'invoice') return buildInvoiceSpecs(row, details, currency);
   if (details.kind === 'bond') return buildBondSpecs(row, details, currency);
+  if (details.kind === 'expense') return buildExpenseSpecs(row, details, currency);
   return [];
 }
 

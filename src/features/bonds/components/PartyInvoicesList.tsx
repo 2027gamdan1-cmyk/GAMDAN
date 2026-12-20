@@ -142,10 +142,8 @@ const PartyInvoicesList: React.FC<PartyInvoicesListProps> = ({
                   </span>
                 )}
                 {settlementPreview.mode === 'currency_mismatch' && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-800 dark:border-rose-700 dark:bg-rose-900/40 dark:text-rose-300">
-                    <AlertTriangle size={11} />
-                    عملة السند ({settlementPreview.bondCurrency}) تختلف عن عملة الفاتورة (
-                    {settlementPreview.invoiceCurrency})
+                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-100 px-2 py-0.5 text-[10px] font-black text-indigo-800 dark:border-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-200">
+                    سداد عابر للعملات: ({settlementPreview.bondCurrency}) → تسوية ({settlementPreview.invoiceCurrency}) بسعر الصرف
                   </span>
                 )}
               </div>
@@ -224,7 +222,7 @@ const PartyInvoicesList: React.FC<PartyInvoicesListProps> = ({
                       : 'text-emerald-600 dark:text-emerald-400'
                   )}
                 >
-                  {formatCurrency(settlementPreview.enteredAmount, settlementPreview.bondCurrency)}
+                  {formatCurrency(settlementPreview.enteredAmount, selectedInvoice.currency)}
                 </span>
               </div>
               <div className="flex flex-col">

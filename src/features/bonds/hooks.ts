@@ -71,6 +71,24 @@ export const useBondsAnalytics = (period?: 'today' | 'week' | 'month' | 'quarter
   });
 };
 
+const bondSubmissionKeys = new WeakMap<object, string>();
+
+function resolveStableBondKey(
+  data: BondFormData & { idempotency_key?: string; idempotencyKey?: string }
+): string {
+  if (typeof data.idempotency_key === 'string' && data.idempotency_key.trim() !== '') {
+    return data.idempotency_key.trim();
+  }
+  if (typeof data.idempotencyKey === 'string' && data.idempotencyKey.trim() !== '') {
+    return data.idempotencyKey.trim();
+  }
+  const existing = bondSubmissionKeys.get(data);
+  if (existing !== undefined) return existing;
+  const created = crypto.randomUUID();
+  bondSubmissionKeys.set(data, created);
+  return created;
+}
+
 export const useBondMutation = () => {
   const queryClient = useQueryClient();
   const { user } = useAuthStore();
@@ -84,8 +102,13 @@ export const useBondMutation = () => {
       // فحص الصلاحية لإصدار السندات
       await assertPermission('accounting:create', 'إصدار سندات مالية');
 
+      const stableKey = resolveStableBondKey(
+        data as BondFormData & { idempotency_key?: string; idempotencyKey?: string }
+      );
+
       return bondsService.createBond(user.company_id, user.id, {
         ...data,
+        idempotency_key: stableKey,
         ...(typeof branchId === 'string' && branchId.length > 0 ? { branchId } : {}),
       });
     },
@@ -102,18 +125,27 @@ export const useBondMutation = () => {
       playBondFx(variables.type);
     },
     onError: (error: unknown, variables) => {
+      const errObj = error as { code?: string; message?: string } | null | undefined;
+      const errMsg = typeof errObj?.message === 'string' ? errObj.message : '';
       const isOffline =
         !navigator.onLine ||
-        (error instanceof Error && error.message.includes('Failed to fetch'));
+        errObj?.code === 'NETWORK_ERROR' ||
+        /Failed to fetch|Load failed|NetworkError|تعذر الاتصال بالخادم/i.test(errMsg);
       if (isOffline && user?.company_id !== undefined && user.company_id !== '' && user.id !== '') {
+        const stableKey = resolveStableBondKey(
+          variables as BondFormData & { idempotency_key?: string; idempotencyKey?: string }
+        );
         void syncStore.enqueue({
           mutationKey: ['bonds', 'create'],
           variables: {
             ...variables,
+            idempotency_key: stableKey,
+            idempotencyKey: stableKey,
             ...(typeof branchId === 'string' && branchId.length > 0 ? { branchId } : {}),
             company_id: user.company_id,
             user_id: user.id,
           },
+          metadata: { idempotencyKey: stableKey },
         });
         showToast('تم حفظ السند محلياً (وضع عدم الاتصال). ستتم المزامنة تلقائياً فور عودة الإنترنت.', 'info');
         return;

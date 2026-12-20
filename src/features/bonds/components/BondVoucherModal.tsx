@@ -70,10 +70,20 @@ export const BondVoucherModal: React.FC<BondVoucherModalProps> = ({
     setIsBalanceReady(false);
     const loadBalance = async () => {
       try {
+        const balanceCurrency =
+          (bond.settlement_currency_code && bond.settlement_currency_code.trim() !== '')
+            ? bond.settlement_currency_code.trim()
+            : bond.currency_code || 'SAR';
+        const effectiveSettledAmt =
+          balanceCurrency.toUpperCase() !== (bond.currency_code || 'SAR').toUpperCase() &&
+          typeof bond.settlement_amount === 'number' &&
+          bond.settlement_amount > 0
+            ? bond.settlement_amount
+            : bond.amount;
         const movements = await partiesService.getStatement(
           bond.party_id as string,
           'all',
-          { currencyCode: bond.currency_code || 'SAR' },
+          { currencyCode: balanceCurrency },
           companyId
         );
         if (cancelled) return;
@@ -82,10 +92,11 @@ export const BondVoucherModal: React.FC<BondVoucherModalProps> = ({
             movements,
             bondId: bond.id,
             paymentNumber: bond.payment_number,
-            bondCurrency: bond.currency_code || 'SAR',
+            bondCurrency: balanceCurrency,
             bondType: bond.type,
-            bondAmount: bond.amount,
+            bondAmount: effectiveSettledAmt,
             bondStatus: bond.status,
+            partyType: bond.party_type,
           })
         );
       } catch (err) {
@@ -106,6 +117,9 @@ export const BondVoucherModal: React.FC<BondVoucherModalProps> = ({
     bond?.party_id,
     bond?.payment_number,
     bond?.currency_code,
+    bond?.settlement_currency_code,
+    bond?.settlement_amount,
+    bond?.party_type,
     bond?.type,
     bond?.amount,
     bond?.status,

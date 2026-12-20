@@ -23,18 +23,22 @@ export const summarizeByCurrency = (
   const summaries = new Map<string, CurrencySummary>();
   movements.forEach(m => {
     const curr = (m.currency || 'SAR').trim().toUpperCase();
+    const isOpening =
+      m.is_bf === 1 || m.type === 'opening_balance' || m.type === 'brought_forward';
+    const d = isOpening ? 0 : toAmount(m.debit);
+    const c = isOpening ? 0 : toAmount(m.credit);
     const existing = summaries.get(curr);
     if (!existing) {
       summaries.set(curr, {
         currency: curr,
-        totalDebit: toAmount(m.debit),
-        totalCredit: toAmount(m.credit),
+        totalDebit: d,
+        totalCredit: c,
         finalBalance: toAmount(m.balance),
         count: 1,
       });
     } else {
-      existing.totalDebit += toAmount(m.debit);
-      existing.totalCredit += toAmount(m.credit);
+      existing.totalDebit += d;
+      existing.totalCredit += c;
       if (!isNewestFirst) {
         existing.finalBalance = toAmount(m.balance);
       }

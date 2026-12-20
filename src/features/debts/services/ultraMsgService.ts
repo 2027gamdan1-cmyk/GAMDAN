@@ -9,6 +9,8 @@
  * - Instance restart / reconnect
  */
 
+import { resolveWhatsAppPhone } from '@/core/utils/whatsapp';
+
 export interface UltraMsgCredentials {
   url?: string | undefined;
   token?: string | undefined;
@@ -76,11 +78,7 @@ export const ultraMsgService = {
    * Normalizes phone numbers to standard WhatsApp format (e.g. 967XXXXXXXXX).
    */
   formatToPhone(rawPhone: string): string {
-    const digits = rawPhone.replace(/[^\d]/g, '');
-    if (digits.startsWith('00')) return digits.slice(2);
-    if (digits.startsWith('0')) return `967${digits.slice(1)}`;
-    if (digits.length === 9) return `967${digits}`;
-    return digits;
+    return resolveWhatsAppPhone(rawPhone);
   },
 
   /**

@@ -151,12 +151,17 @@ export const StatementMovementRow: React.FC<StatementMovementRowProps> = ({
           )}
         </td>
 
-        {/* Date */}
+        {/* Date & Time */}
         <td
           className="whitespace-nowrap border-l border-[var(--app-border)] p-3 text-center font-mono text-[13px] font-bold text-slate-800 dark:text-slate-200"
           dir="ltr"
         >
-          {row.date}
+          <div>{row.date}</div>
+          {row.created_at && row.created_at.includes('T') && row.is_bf !== 1 && (
+            <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+              {new Date(row.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+            </div>
+          )}
         </td>
 
         {/* Reference No */}
@@ -164,6 +169,7 @@ export const StatementMovementRow: React.FC<StatementMovementRowProps> = ({
           className="whitespace-nowrap border-l border-[var(--app-border)] p-3 text-center font-mono text-[13px] font-black text-blue-700 dark:text-blue-400 sm:text-sm"
           dir="ltr"
         >
+          <div className="flex flex-col items-center justify-center gap-0.5">
           <div className="inline-flex items-center justify-center gap-1.5">
             {row.reference_id ? (() => {
               const refType = row.reference_type || row.type || '';
@@ -196,6 +202,12 @@ export const StatementMovementRow: React.FC<StatementMovementRowProps> = ({
               <span>{row.ref}</span>
             )}
           </div>
+          {row.entry_number && !row.ref.includes(row.entry_number) && (
+            <span className="font-mono text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+              قيد #{row.entry_number}
+            </span>
+          )}
+          </div>
         </td>
 
         {/* Operation Type & Currency */}
@@ -220,11 +232,40 @@ export const StatementMovementRow: React.FC<StatementMovementRowProps> = ({
           </div>
         </td>
 
-        {/* Description */}
+        {/* Description + Branch & Posting Status */}
         <td className="border-l border-[var(--app-border)] p-3 text-[13px] font-semibold text-slate-800 dark:text-slate-100 sm:text-sm">
-          <span className="line-clamp-1" title={row.desc}>
-            {row.desc}
-          </span>
+          <div className="flex flex-col gap-0.5">
+            <span className="line-clamp-1" title={row.desc}>
+              {row.desc}
+            </span>
+            {(row.branch_name || row.posting_status) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                {row.branch_name && (
+                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {row.branch_name}
+                  </span>
+                )}
+                {row.posting_status && (
+                  <span
+                    className={cn(
+                      'rounded px-1.5 py-0.5',
+                      row.posting_status === 'posted'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                        : row.posting_status === 'draft'
+                          ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                          : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                    )}
+                  >
+                    {row.posting_status === 'posted'
+                      ? 'مرحّل'
+                      : row.posting_status === 'draft'
+                        ? 'مسودة'
+                        : row.posting_status}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
         </td>
 
         {/* Status Badge */}

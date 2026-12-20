@@ -8,6 +8,7 @@ import { ExpenseAmountSection } from './components/ExpenseAmountSection';
 import { ExpenseCategorySection } from './components/ExpenseCategorySection';
 
 import { ExpenseFinancialSection } from './components/ExpenseFinancialSection';
+import { ExpensePartyAllocationSection } from './components/ExpensePartyAllocationSection';
 import { useFeedbackStore } from '../../../feedback/store';
 import { createIdempotencyKey } from '../../../../core/utils/idempotency';
 
@@ -55,6 +56,11 @@ const CreateExpenseModal: React.FC<Props> = ({ isOpen, onClose, onSubmit, isSubm
 
   const handleSafeSubmit = (data: ExpenseFormData): void => {
     if (isSubmitting || localSubmitting) return;
+
+    if (data.is_chargeable_to_party === true && !data.party_id) {
+      showToast('يجب تحديد العميل أو المورد عند تحميل المصروف على حساب طرف', 'error');
+      return;
+    }
 
     if (data.currency_code === 'SAR' && data.amount >= 500) {
       const isDailyPetty =
@@ -152,6 +158,8 @@ const CreateExpenseModal: React.FC<Props> = ({ isOpen, onClose, onSubmit, isSubm
           handleAddCategory={handleAddCategory}
           isAddingCategory={isAddingCategory}
         />
+
+        <ExpensePartyAllocationSection watch={watch} setValue={setValue} />
 
         <ExpenseFinancialSection watch={watch} setValue={setValue} />
       </form>

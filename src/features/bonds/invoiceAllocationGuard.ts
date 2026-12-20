@@ -165,6 +165,8 @@ export function evaluateInvoiceSettlement(params: {
   docRemaining: number;
   invoiceCurrency: string;
   bondCurrency: string;
+  /** عند السداد بعملة مختلفة: المبلغ المحسوب بعملة الفاتورة بعد سعر الصرف */
+  settledAmountInInvoiceCurrency?: number | undefined;
 }): InvoiceSettlementEvaluation {
   const safeEntered = toFinite(params.enteredAmount);
   const safeRemaining = Math.max(0, toFinite(params.docRemaining));
@@ -173,7 +175,13 @@ export function evaluateInvoiceSettlement(params: {
   const invCur = (params.invoiceCurrency || 'SAR').toUpperCase().trim();
   const bondCur = (params.bondCurrency || 'SAR').toUpperCase().trim();
 
-  if (invCur !== bondCur) {
+  const isCrossCurrency = invCur !== bondCur;
+  const effectiveEntered =
+    isCrossCurrency && typeof params.settledAmountInInvoiceCurrency === 'number' && Number.isFinite(params.settledAmountInInvoiceCurrency)
+      ? Math.max(0, params.settledAmountInInvoiceCurrency)
+      : safeEntered;
+
+  if (isCrossCurrency && params.settledAmountInInvoiceCurrency === undefined) {
     return {
       mode: 'currency_mismatch',
       enteredAmount: safeEntered,
@@ -185,7 +193,7 @@ export function evaluateInvoiceSettlement(params: {
     };
   }
 
-  if (safeEntered <= 0) {
+  if (effectiveEntered <= 0) {
     return {
       mode: 'none',
       enteredAmount: 0,
@@ -197,10 +205,10 @@ export function evaluateInvoiceSettlement(params: {
     };
   }
 
-  if (exceedsInvoiceRemaining(safeEntered, safeRemaining)) {
+  if (exceedsInvoiceRemaining(effectiveEntered, safeRemaining)) {
     return {
       mode: 'over_remaining',
-      enteredAmount: safeEntered,
+      enteredAmount: effectiveEntered,
       remainingBefore: safeRemaining,
       remainingAfter: 0,
       newPaidPercent: 100,
@@ -209,15 +217,15 @@ export function evaluateInvoiceSettlement(params: {
     };
   }
 
-  const remainingAfter = Math.max(0, Math.round((safeRemaining - safeEntered) * 100) / 100);
+  const remainingAfter = Math.max(0, Math.round((safeRemaining - effectiveEntered) * 100) / 100);
   const isFull = remainingAfter <= INVOICE_AMOUNT_EPSILON;
-  const newPaid = Math.min(safeTotal, safePaid + safeEntered);
+  const newPaid = Math.min(safeTotal, safePaid + effectiveEntered);
   const newPaidPercent =
     safeTotal > 0 ? Math.min(100, Math.round((newPaid / safeTotal) * 100)) : isFull ? 100 : 0;
 
   return {
     mode: isFull ? 'full' : 'partial',
-    enteredAmount: safeEntered,
+    enteredAmount: effectiveEntered,
     remainingBefore: safeRemaining,
     remainingAfter: isFull ? 0 : remainingAfter,
     newPaidPercent,

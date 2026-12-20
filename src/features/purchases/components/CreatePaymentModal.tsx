@@ -70,19 +70,24 @@ const CreatePaymentModal: React.FC<CreatePaymentModalProps> = ({ isOpen, onClose
     }
 
     const isForeign = accountCurrency !== 'SAR';
+    const curMeta = (currencies.data as Array<{ code: string; exchange_operator?: 'multiply' | 'divide' }> | undefined)?.find(
+      c => c.code.toUpperCase() === accountCurrency.toUpperCase()
+    );
+    const isDivide = curMeta?.exchange_operator === 'divide' || accountCurrency.toUpperCase() === 'YER';
     const resolvedRate = isForeign
       ? resolveAutoExchangeRate(
           accountCurrency,
           rates.data,
           currencies.data as Array<{ code: string; exchange_operator?: 'multiply' | 'divide' }>
-        ) || (accountCurrency === 'YER' ? 425 : 1)
+        ) || (accountCurrency === 'YER' ? 430 : 1)
       : 1;
-    const baseAmount =
-      isForeign && resolvedRate > 1
-        ? Number((parsedAmount / resolvedRate).toFixed(4))
-        : isForeign && resolvedRate > 0 && resolvedRate < 1
-          ? Number((parsedAmount * resolvedRate).toFixed(4))
-          : parsedAmount;
+    const baseAmount = !isForeign
+      ? parsedAmount
+      : isDivide
+        ? resolvedRate > 1
+          ? Number((parsedAmount / resolvedRate).toFixed(2))
+          : Number((parsedAmount * resolvedRate).toFixed(2))
+        : Number((parsedAmount * resolvedRate).toFixed(2));
 
     createPayment(
       {
@@ -93,7 +98,7 @@ const CreatePaymentModal: React.FC<CreatePaymentModalProps> = ({ isOpen, onClose
         notes,
         treasuryAccountId,
         currencyCode: accountCurrency,
-        exchangeRate: isForeign && resolvedRate > 1 ? Number((1 / resolvedRate).toFixed(6)) : resolvedRate,
+        exchangeRate: isForeign ? resolvedRate : 1,
         foreignAmount: parsedAmount,
       },
       {

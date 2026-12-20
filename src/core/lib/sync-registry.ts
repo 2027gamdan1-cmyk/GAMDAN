@@ -121,7 +121,9 @@ export const processSyncMutation = async (
       user_id as string,
       cast<Parameters<typeof salesService.processNewSale>[2]>({
         ...data,
-        ...(resolvedIdempotencyKey ? { idempotencyKey: resolvedIdempotencyKey } : {}),
+        ...(resolvedIdempotencyKey
+          ? { idempotencyKey: resolvedIdempotencyKey, idempotency_key: resolvedIdempotencyKey }
+          : {}),
       })
     );
   }
@@ -133,7 +135,9 @@ export const processSyncMutation = async (
     return expensesService.processNewExpense(
       cast<Parameters<typeof expensesService.processNewExpense>[0]>({
         ...data,
-        ...(resolvedIdempotencyKey ? { idempotency_key: resolvedIdempotencyKey } : {}),
+        ...(resolvedIdempotencyKey
+          ? { idempotency_key: resolvedIdempotencyKey, idempotencyKey: resolvedIdempotencyKey }
+          : {}),
       }),
       company_id as string,
       user_id as string
@@ -147,7 +151,9 @@ export const processSyncMutation = async (
     return purchasesService.processPurchase(
       cast<Parameters<typeof purchasesService.processPurchase>[0]>({
         ...data,
-        ...(resolvedIdempotencyKey ? { idempotencyKey: resolvedIdempotencyKey } : {}),
+        ...(resolvedIdempotencyKey
+          ? { idempotencyKey: resolvedIdempotencyKey, idempotency_key: resolvedIdempotencyKey }
+          : {}),
       }),
       company_id as string,
       user_id as string
@@ -160,7 +166,9 @@ export const processSyncMutation = async (
     return purchasesApi.createSupplierPayment(
       cast<Parameters<typeof purchasesApi.createSupplierPayment>[0]>({
         ...data,
-        ...(resolvedIdempotencyKey ? { idempotencyKey: resolvedIdempotencyKey } : {}),
+        ...(resolvedIdempotencyKey
+          ? { idempotencyKey: resolvedIdempotencyKey, idempotency_key: resolvedIdempotencyKey }
+          : {}),
       }),
       company_id as string,
       user_id as string
@@ -202,7 +210,9 @@ export const processSyncMutation = async (
       user_id as string,
       cast<Parameters<typeof bondsService.createBond>[2]>({
         ...data,
-        ...(resolvedIdempotencyKey ? { idempotencyKey: resolvedIdempotencyKey } : {}),
+        ...(resolvedIdempotencyKey
+          ? { idempotency_key: resolvedIdempotencyKey, idempotencyKey: resolvedIdempotencyKey }
+          : {}),
         ...(typeof effectiveBranchId === 'string' && effectiveBranchId !== '' ? { branchId: effectiveBranchId } : {}),
       })
     );

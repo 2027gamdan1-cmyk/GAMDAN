@@ -51,6 +51,9 @@ export const useExpenseForm = (isOpen: boolean) => {
       payment_method: 'cash',
       payment_account_id: null,
       is_recurring: false,
+      is_chargeable_to_party: false,
+      party_id: null,
+      party_charge_direction: null,
     },
   });
 
@@ -102,6 +105,9 @@ export const useExpenseForm = (isOpen: boolean) => {
         payment_method: 'cash',
         payment_account_id: null,
         is_recurring: false,
+        is_chargeable_to_party: false,
+        party_id: null,
+        party_charge_direction: null,
         description: '',
         category_id: '',
         voucher_number: nextVoucher || '',

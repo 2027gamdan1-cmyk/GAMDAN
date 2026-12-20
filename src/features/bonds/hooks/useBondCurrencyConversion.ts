@@ -78,7 +78,7 @@ export function useBondCurrencyConversion({
         (r: { currency_code: string; rate_to_base: number }) => r.currency_code === selectedCurrency
       );
       const rawRate = rate?.rate_to_base ?? 0;
-      const shouldUseDivisor = currencyObj?.exchange_operator === 'divide';
+      const shouldUseDivisor = currencyObj?.exchange_operator === 'divide' || selectedCurrency === 'YER';
       const normalizedRate =
         selectedCurrency === 'YER'
           ? shouldUseDivisor
@@ -165,6 +165,11 @@ export function useBondCurrencyConversion({
   const handleCurrencyQuickSwitch = useCallback(
     (newCurrency: string) => {
       setValue('currency_code', newCurrency);
+      // Reset settlement_currency_code when switching payment currency so normal YER->YER/USD->USD
+      // bonds never silently stay locked to SAR (auto-detect picks a single open debt currency if any).
+      setValue('settlement_currency_code', newCurrency);
+      setValue('settlement_amount', undefined);
+      setValue('settlement_exchange_rate', undefined);
       if (newCurrency === 'SAR') {
         setValue('exchange_rate', 1);
         setRateInputStr('1');
@@ -176,13 +181,23 @@ export function useBondCurrencyConversion({
           (r: { currency_code: string; rate_to_base: number }) => r.currency_code === newCurrency
         );
         const rawRate = rate?.rate_to_base ?? 0;
+        const targetCurrencyObj = currencies.data?.find(
+          (c: { code: string; exchange_operator?: string }) => c.code === newCurrency
+        );
+        const shouldUseDivisor = targetCurrencyObj?.exchange_operator === 'divide' || newCurrency === 'YER';
         const defaultRate =
           newCurrency === 'YER'
-            ? rawRate > 0 && rawRate < 1
-              ? Number(rawRate.toFixed(6))
-              : rawRate > 1
-                ? Number((1 / rawRate).toFixed(6))
-                : 0.002326
+            ? shouldUseDivisor
+              ? rawRate > 0 && rawRate < 1
+                ? Math.round(1 / rawRate)
+                : rawRate > 1
+                  ? rawRate
+                  : 430
+              : rawRate > 0 && rawRate < 1
+                ? Number(rawRate.toFixed(6))
+                : rawRate > 1
+                  ? Number((1 / rawRate).toFixed(6))
+                  : 0.002326
             : rawRate > 0 && rawRate !== 1
               ? rawRate
               : 1;
@@ -192,7 +207,7 @@ export function useBondCurrencyConversion({
         setValue('foreign_amount', curAmount);
       }
     },
-    [rates.data, amountInputStr, setValue, setRateInputStr]
+    [rates.data, currencies.data, amountInputStr, setValue, setRateInputStr]
   );
 
   return {

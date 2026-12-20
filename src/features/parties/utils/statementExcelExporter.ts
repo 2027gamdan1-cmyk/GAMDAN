@@ -74,9 +74,22 @@ export const generateStatementExcelWorkbook = async (
       const currEntries = entries.filter(
         e => (e.currency?.trim().toUpperCase() || 'SAR') === curr
       );
-      const totalDebit = currEntries.reduce((s, r) => s + (Number(r.debit) || 0), 0);
-      const totalCredit = currEntries.reduce((s, r) => s + (Number(r.credit) || 0), 0);
-      const finalBalance = isSupplier ? totalCredit - totalDebit : totalDebit - totalCredit;
+      const isOpRow = (r: StatementEntry): boolean =>
+        r.is_opening === true ||
+        r.operation_type === 'رصيد افتتاحي' ||
+        r.operation_type === 'رصيد مرحّل' ||
+        r.operation_type === 'رصيد ما قبل الفترة' ||
+        r.reference_no === 'OPENING' ||
+        r.reference_no === 'رصيد سابق';
+      const totalDebit = currEntries.reduce((s, r) => s + (isOpRow(r) ? 0 : Number(r.debit) || 0), 0);
+      const totalCredit = currEntries.reduce((s, r) => s + (isOpRow(r) ? 0 : Number(r.credit) || 0), 0);
+      const lastEntry = currEntries[currEntries.length - 1];
+      const finalBalance =
+        lastEntry && typeof lastEntry.balance === 'number' && Number.isFinite(lastEntry.balance)
+          ? lastEntry.balance
+          : isSupplier
+            ? totalCredit - totalDebit
+            : totalDebit - totalCredit;
       return {
         currency: curr,
         totalDebit,

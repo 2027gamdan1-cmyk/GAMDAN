@@ -205,6 +205,8 @@ const INVALIDATION_PRESETS = {
   /** After creating/deleting an expense */
   expense: [
     ...DOMAIN_KEYS.expenses,
+    ...DOMAIN_KEYS.parties,
+    ...DOMAIN_KEYS.debts,
     ...DOMAIN_KEYS.accounting,
     ...DOMAIN_KEYS.dashboard,
     ...DOMAIN_KEYS.reports,

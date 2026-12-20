@@ -459,8 +459,19 @@ export const purchasesApi = {
       treasuryAccountId = linkedAccountId;
     }
 
+    const paymentKeySource = paymentData as SupplierPaymentData & {
+      idempotencyKey?: string;
+      idempotency_key?: string;
+    };
+    const resolvedPaymentKey =
+      typeof paymentKeySource.idempotencyKey === 'string' && paymentKeySource.idempotencyKey.trim() !== ''
+        ? paymentKeySource.idempotencyKey.trim()
+        : typeof paymentKeySource.idempotency_key === 'string' && paymentKeySource.idempotency_key.trim() !== ''
+          ? paymentKeySource.idempotency_key.trim()
+          : createIdempotencyKey('sup_pay');
+
     const { data, error } = await supabase.rpc('create_financial_bond', {
-      p_bond_type: 'payment',
+      p_bond_type: 'disbursement',
       p_company_id: companyId,
       p_user_id: userId,
       p_amount: paymentData.amount,
@@ -468,13 +479,12 @@ export const purchasesApi = {
       p_cash_account_id: treasuryAccountId,
       p_counterparty_type: 'party',
       p_counterparty_id: paymentData.supplierId,
-      p_description: paymentData.notes ?? 'سند صرف لمورد',
+      p_description: paymentData.notes ?? '',
+      p_payment_method: paymentData.method || 'cash',
       p_currency_code: paymentData.currencyCode ?? 'SAR',
       p_exchange_rate: paymentData.exchangeRate ?? 1,
       p_foreign_amount: paymentData.foreignAmount ?? paymentData.amount,
-      p_idempotency_key:
-        (paymentData as SupplierPaymentData & { idempotencyKey?: string }).idempotencyKey ||
-        createIdempotencyKey('sup_pay'),
+      p_idempotency_key: resolvedPaymentKey,
       ...(hasText(paymentData.branchId) ? { p_branch_id: paymentData.branchId } : {}),
     });
     // [FIX] سابقاً كان خطأ الـ RPC يعود كقيمة بدون رمي → نجاح وهمي في الواجهة

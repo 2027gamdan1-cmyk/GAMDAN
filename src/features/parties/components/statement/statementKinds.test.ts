@@ -13,5 +13,8 @@ describe('getStatementKind', () => {
     expect(getStatementKind({ ...base, debit: 5, operation_type: 'سند صرف' }).key).toBe('payment_voucher');
     expect(getStatementKind({ ...base, credit: 5, reference_type: 'sales_invoice' }).key).toBe('invoice_payment');
     expect(getStatementKind({ ...base, debit: 5, reference_type: 'opening_balance' }).key).toBe('opening_balance');
+    expect(getStatementKind({ ...base, debit: 300, reference_type: 'expense' }).key).toBe('expense');
+    expect(getStatementKind({ ...base, credit: 300, reference_type: 'expense_void' }).key).toBe('reversal');
+    expect(getStatementKind({ ...base, credit: 100, reference_type: 'payment_bond_void' }).key).toBe('reversal');
   });
 });

@@ -106,24 +106,37 @@ export function validateBondSubmission(params: {
   }
 
   const bondCurrency = (prepared.currency_code || 'SAR').toUpperCase().trim();
+  const settlementCurrency = (prepared.settlement_currency_code || bondCurrency)
+    .toUpperCase()
+    .trim();
+  const isCrossCurrency = settlementCurrency !== bondCurrency;
   const mainAmount =
     bondCurrency === 'SAR' ? prepared.amount : prepared.foreign_amount || prepared.amount;
   if (!mainAmount || mainAmount <= 0) {
     return { ok: false, error: 'يجب إدخال مبلغ صحيح أكبر من الصفر' };
   }
 
-  if (prepared.invoice_id && selectedInvoice && bondCurrency !== selectedInvoice.currency) {
+  if (
+    prepared.invoice_id &&
+    selectedInvoice &&
+    settlementCurrency !== selectedInvoice.currency
+  ) {
     return {
       ok: false,
-      error: `عملة السند (${bondCurrency}) تختلف عن عملة الفاتورة المحددة (${selectedInvoice.currency}). غيّر عملة السند إلى ${selectedInvoice.currency} أو ألغِ ربط الفاتورة.`,
+      error: `عملة التسوية (${settlementCurrency}) تختلف عن عملة الفاتورة المحددة (${selectedInvoice.currency}). اختر تسوية الفاتورة بعملة ${selectedInvoice.currency} أو ألغِ ربط الفاتورة.`,
     };
   }
 
+  const effectiveAllocAmount =
+    isCrossCurrency && typeof prepared.settlement_amount === 'number' && prepared.settlement_amount > 0
+      ? prepared.settlement_amount
+      : mainAmount;
+
   if (prepared.invoice_id && invoiceRemaining !== null) {
     const requestedAllocation = computeRequestedAllocation({
-      mainAmount,
+      mainAmount: effectiveAllocAmount,
       commissionAmount: prepared.commission_amount,
-      currencyCode: bondCurrency,
+      currencyCode: settlementCurrency,
     });
     if (exceedsInvoiceRemaining(requestedAllocation, invoiceRemaining)) {
       return {
@@ -131,7 +144,7 @@ export function validateBondSubmission(params: {
         error: buildOverAllocationMessage(
           requestedAllocation,
           invoiceRemaining,
-          selectedInvoice?.currency ?? bondCurrency
+          selectedInvoice?.currency ?? settlementCurrency
         ),
       };
     }
@@ -149,6 +162,13 @@ export function validateBondSubmission(params: {
 
   if (bondCurrency !== 'SAR' && (!prepared.exchange_rate || prepared.exchange_rate <= 0)) {
     return { ok: false, error: 'يجب تحديد سعر صرف صالح أكبر من الصفر' };
+  }
+
+  if (
+    isCrossCurrency &&
+    (!prepared.settlement_amount || prepared.settlement_amount <= 0)
+  ) {
+    return { ok: false, error: 'يجب تحديد سعر صرف ومبلغ تسوية صالحين للعملة المقابلة' };
   }
 
   if (

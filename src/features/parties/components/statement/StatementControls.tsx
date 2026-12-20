@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Party, PartyType } from '../../types';
 import { type StatementMovement, partiesService } from '../../service';
 import type { StatementPartyScope } from '../../hooks/useStatementController';
@@ -7,6 +7,7 @@ import Button from '../../../../ui/base/Button';
 import {
   Share2,
   FileDown,
+  FileText,
   Printer,
   Maximize2,
   Minimize2,
@@ -23,9 +24,19 @@ import {
   isMobileShareDevice,
   normalizeWhatsAppPhone,
   shareExcelViaWhatsApp,
+  shareMultipleFilesViaWhatsApp,
 } from '../../../../core/utils/shareUtils';
+import { buildWarmStatementGreeting } from '../../../../core/utils/whatsappGreeting';
+import {
+  buildCurrencyStatementFileName,
+  splitStatementEntriesByCurrency,
+} from '../../utils/statementCurrencySplit';
+import { PdfCaptureHost } from '../../../../core/components/PdfCaptureHost';
+import { generatePDFBlob } from '../../../../core/utils/pdfExporter';
+import { StatementPrintSheet } from './StatementPrintSheet';
 import { useAuthStore } from '../../../auth/store';
 import { useCompany } from '../../../settings/hooks';
+import { useFeedbackStore } from '../../../feedback/store';
 import { SmartPartySelect } from '../SmartPartySelect';
 import { StatementWhatsAppModal } from './StatementWhatsAppModal';
 
@@ -37,6 +48,7 @@ interface StatementControlsProps {
   parties?: Party[];
   selectedPartyId: string;
   onSelectPartyId: (id: string) => void;
+  selectedCurrency?: string;
   startDate: string;
   onStartDateChange: (val: string) => void;
   endDate: string;
@@ -82,6 +94,7 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
   parties,
   selectedPartyId,
   onSelectPartyId,
+  selectedCurrency = 'ALL',
   startDate,
   onStartDateChange,
   endDate,
@@ -92,18 +105,35 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
   onToggleFullscreen,
 }) => {
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfRenderTarget, setPdfRenderTarget] = useState<{
+    currency: string;
+    movements: StatementMovement[];
+  } | null>(null);
+  const pdfCaptureRef = useRef<HTMLDivElement>(null);
   const [isWhatsAppModalOpen, setIsWhatsAppModalOpen] = useState(false);
   const user = useAuthStore(state => state.user);
+  const { showToast } = useFeedbackStore();
   const { data: settingsCompany } = useCompany();
 
   const selectedParty = parties?.find(p => p.id === selectedPartyId);
-  const chronologicalStatement = statement ?? [];
+  const chronologicalStatement = useMemo(() => {
+    const raw = statement ?? [];
+    if (!selectedCurrency || selectedCurrency === 'ALL') return raw;
+    const target = selectedCurrency.toUpperCase().trim();
+    return raw.filter(m => (m.currency || 'SAR').toUpperCase().trim() === target);
+  }, [statement, selectedCurrency]);
   const exportPartyType: 'customer' | 'supplier' =
     effectivePartyType ??
     (selectedParty?.type === 'supplier' || partyType === 'supplier' ? 'supplier' : 'customer');
   const selectPartyType: PartyType = partyType === 'employee' ? 'employee' : partyScope;
 
-  // تحويل StatementMovement[] → StatementEntry[] (يضمن balance إلزامياً و currency) لتمريره للمصدِّرات.
+  const currencySplit = useMemo(
+    () => splitStatementEntriesByCurrency(chronologicalStatement, exportPartyType),
+    [chronologicalStatement, exportPartyType]
+  );
+
+  // تحويل StatementMovement[] → StatementEntry[] (يضمن balance إلزامياً و currency و is_opening) لتمريره للمصدِّرات.
   const statementEntries = chronologicalStatement.map(r => ({
     date: r.date,
     operation_type: r.operation_type ?? '',
@@ -114,6 +144,9 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
     balance: r.balance ?? 0,
     payment_status: r.payment_status,
     currency: r.currency || 'SAR',
+    ...(r.is_bf === 1 || r.type === 'opening_balance' || r.type === 'brought_forward'
+      ? { is_opening: true }
+      : {}),
   }));
 
   const applyQuickRange = (preset: 'today' | 'this_month' | 'this_year' | 'all'): void => {
@@ -153,32 +186,85 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
       };
 
       const { generateStatementExcelBlob } = await import('../../utils/statementExcelExporter');
-      const blob = await generateStatementExcelBlob(
-        companyObj,
-        selectedParty.name,
-        statementEntries,
-        {
-          partyType: exportPartyType,
-          partyPhone: targetPhone,
-          dateFrom: startDate,
-          dateTo: endDate,
-        }
-      );
-
-      await shareExcelViaWhatsApp({
-        blob,
-        fileName: `كشف_حساب_${selectedParty.name.replace(/\s+/g, '_')}.xlsx`,
-        shareTitle: `كشف حساب ${selectedParty.name}`,
-        shareText: `مرفق كشف حساب ${selectedParty.name}`,
-        phone: targetPhone,
-        openWhatsAppOnDesktop: true,
-        preOpenedWindow,
+      const isDual = currencySplit.isDualOrMultiCurrency;
+      const groups = currencySplit.groups;
+      const greetingText = buildWarmStatementGreeting({
+        partyName: selectedParty.name,
+        partyType: exportPartyType,
+        companyName: companyNameAr,
+        dateRangeText: startDate && endDate ? `من ${startDate} إلى ${endDate}` : undefined,
+        attachmentFormat: isDual ? 'Excel — كشفين منفصلين' : 'Excel (.xlsx)',
+        isSeparateDualFiles: isDual,
+        currencies: groups.map(g => ({
+          currency: g.currency,
+          totalDebit: g.totalDebit,
+          totalCredit: g.totalCredit,
+          finalBalance: g.finalBalance,
+        })),
       });
+
+      if (isDual) {
+        const files: Array<{ blob: Blob; fileName: string; mimeType: string }> = [];
+        for (const grp of groups) {
+          const blob = await generateStatementExcelBlob(
+            companyObj,
+            selectedParty.name,
+            grp.entries,
+            {
+              partyType: exportPartyType,
+              partyPhone: targetPhone,
+              currencyCode: grp.currency,
+              dateFrom: startDate,
+              dateTo: endDate,
+            }
+          );
+          files.push({
+            blob,
+            fileName: buildCurrencyStatementFileName(selectedParty.name, grp.currency, 'xlsx', true),
+            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          });
+        }
+        await shareMultipleFilesViaWhatsApp({
+          files,
+          shareText: greetingText,
+          phone: targetPhone,
+          openWhatsAppOnDesktop: true,
+          preOpenedWindow,
+        });
+      } else {
+        const blob = await generateStatementExcelBlob(
+          companyObj,
+          selectedParty.name,
+          groups[0]?.entries ?? statementEntries,
+          {
+            partyType: exportPartyType,
+            partyPhone: targetPhone,
+            dateFrom: startDate,
+            dateTo: endDate,
+          }
+        );
+
+        await shareExcelViaWhatsApp({
+          blob,
+          fileName: buildCurrencyStatementFileName(
+            selectedParty.name,
+            groups[0]?.currency || 'SAR',
+            'xlsx',
+            false
+          ),
+          shareTitle: `كشف حساب ${selectedParty.name}`,
+          shareText: greetingText,
+          phone: targetPhone,
+          openWhatsAppOnDesktop: true,
+          preOpenedWindow,
+        });
+      }
     } catch (err) {
       if (preOpenedWindow && !preOpenedWindow.closed) {
         preOpenedWindow.close();
       }
       logger.error('StatementView', 'Share failed', err);
+      showToast('تعذر مشاركة كشف الحساب عبر واتساب', 'error');
     } finally {
       setIsExporting(false);
     }
@@ -189,28 +275,107 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
     setIsExporting(true);
     try {
       const companyDetails = await partiesService.getCompanyDetails(user.company_id);
-      const { exportStatementToExcel } = await import('../../utils/statementExcelExporter');
-      await exportStatementToExcel(
-        {
-          ...companyDetails,
-          address: companyDetails.address || '',
-          phone: companyDetails.phone || '',
-          tax_number: companyDetails.tax_number || '',
-          logo_url: companyDetails.logo_url || '',
-        },
-        selectedParty.name,
-        statementEntries,
-        {
+      const companyObj = {
+        ...companyDetails,
+        address: companyDetails.address || '',
+        phone: companyDetails.phone || '',
+        tax_number: companyDetails.tax_number || '',
+        logo_url: companyDetails.logo_url || '',
+      };
+      const { exportStatementToExcel, generateStatementExcelBlob } = await import(
+        '../../utils/statementExcelExporter'
+      );
+      if (currencySplit.isDualOrMultiCurrency) {
+        for (let i = 0; i < currencySplit.groups.length; i++) {
+          const grp = currencySplit.groups[i];
+          if (!grp) continue;
+          const blob = await generateStatementExcelBlob(
+            companyObj,
+            selectedParty.name,
+            grp.entries,
+            {
+              partyType: exportPartyType,
+              ...(selectedParty.phone ? { partyPhone: selectedParty.phone } : {}),
+              currencyCode: grp.currency,
+              dateFrom: startDate,
+              dateTo: endDate,
+            }
+          );
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = buildCurrencyStatementFileName(
+            selectedParty.name,
+            grp.currency,
+            'xlsx',
+            true
+          );
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          if (i < currencySplit.groups.length - 1) {
+            await new Promise<void>(resolve => setTimeout(resolve, 300));
+          }
+        }
+      } else {
+        await exportStatementToExcel(companyObj, selectedParty.name, statementEntries, {
           partyType: exportPartyType,
           ...(selectedParty.phone ? { partyPhone: selectedParty.phone } : {}),
           dateFrom: startDate,
           dateTo: endDate,
-        }
-      );
+        });
+      }
     } catch (err) {
       logger.error('StatementView', 'Export failed', err);
+      showToast('تعذر تصدير كشف الحساب Excel', 'error');
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (!selectedPartyId || !statement || !selectedParty) return;
+    setIsExportingPdf(true);
+    try {
+      const isDual = currencySplit.isDualOrMultiCurrency;
+      const targets =
+        currencySplit.groups.length > 0 ? currencySplit.groups : [null];
+      for (let i = 0; i < targets.length; i++) {
+        const grp = targets[i] ?? null;
+        setPdfRenderTarget(
+          grp
+            ? { currency: grp.currency, movements: grp.movements }
+            : { currency: 'ALL', movements: chronologicalStatement }
+        );
+        await new Promise<void>(resolve =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 140)))
+        );
+        if (!pdfCaptureRef.current) throw new Error('Statement PDF element missing');
+        const blob = await generatePDFBlob(pdfCaptureRef.current);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = buildCurrencyStatementFileName(
+          selectedParty.name,
+          grp ? grp.currency : 'SAR',
+          'pdf',
+          isDual
+        );
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        if (i < targets.length - 1) {
+          await new Promise<void>(resolve => setTimeout(resolve, 300));
+        }
+      }
+    } catch (err) {
+      logger.error('StatementView', 'PDF export failed', err);
+      showToast('تعذر إنشاء ملف PDF لكشف الحساب', 'error');
+    } finally {
+      setIsExportingPdf(false);
+      setPdfRenderTarget(null);
     }
   };
 
@@ -374,6 +539,18 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
               </Button>
               <Button
                 size="sm"
+                onClick={() => {
+                  void handleExportPdf();
+                }}
+                isLoading={isExportingPdf}
+                className="rounded-xl bg-blue-600 px-2.5 text-[11px] font-bold text-white shadow-sm hover:bg-blue-700 sm:text-xs"
+                leftIcon={<FileText size={13} />}
+                title="تنزيل كشف حساب PDF ملون (يفصل SAR و YER في ملفين منفصلين تلقائياً)"
+              >
+                PDF
+              </Button>
+              <Button
+                size="sm"
                 onClick={handleExportExcel}
                 isLoading={isExporting}
                 className="rounded-xl bg-emerald-600 px-2.5 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-700 sm:text-xs"
@@ -427,6 +604,7 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
             address: settingsCompany?.address || '',
             phone: settingsCompany?.phone || '',
             tax_number: settingsCompany?.tax_number || '',
+            logo_url: settingsCompany?.logo_url || '',
             bank_name:
               (settingsCompany as { bank_name?: string } | null | undefined)?.bank_name || '',
             bank_account_iban:
@@ -435,6 +613,34 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
           }}
           companyNameAr={companyNameAr}
         />
+      )}
+
+      {selectedParty && isExportingPdf && (
+        <PdfCaptureHost innerRef={pdfCaptureRef}>
+          <StatementPrintSheet
+            forPdf
+            currency={pdfRenderTarget?.currency ?? 'ALL'}
+            company={{
+              nameAr: companyNameAr,
+              nameEn: '',
+              address: settingsCompany?.address || '',
+              phone: settingsCompany?.phone || '',
+              taxNumber: settingsCompany?.tax_number || '',
+              specialization: '',
+              headerText: '',
+              logoUrl: settingsCompany?.logo_url || undefined,
+            }}
+            partyType={exportPartyType}
+            partyName={selectedParty.name}
+            partyPhone={selectedParty.phone || undefined}
+            movements={pdfRenderTarget?.movements ?? chronologicalStatement}
+            printSubtitle={
+              pdfRenderTarget && pdfRenderTarget.currency !== 'ALL'
+                ? `كشف حساب ${pdfRenderTarget.currency === 'SAR' ? 'الريال السعودي (SAR)' : pdfRenderTarget.currency === 'YER' ? 'الريال اليمني (YER)' : pdfRenderTarget.currency}`
+                : undefined
+            }
+          />
+        </PdfCaptureHost>
       )}
     </div>
   );

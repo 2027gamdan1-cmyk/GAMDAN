@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/restrict-template-expressions, @typescript-eslint/strict-boolean-expressions, complexity, max-lines-per-function */
 import type { PurchaseQuotationShipment } from '../../../types/shipment';
+import { resolveWhatsAppPhone } from '@/core/utils/whatsapp';
+import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
 
 /**
  * توليد رسالة واتساب رسمية ومفصلة لبيانات بوليصة الشحن وتتبع الإرسالية
@@ -73,9 +75,7 @@ export const openWhatsAppShipmentShare = (
   phone: string,
   message: string
 ): void => {
-  const cleanPhone = phone.replace(/[^0-9]/g, '');
-  const encoded = encodeURIComponent(message);
-  const url = cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  const cleanPhone = resolveWhatsAppPhone(phone);
+  shareTextViaWhatsApp(message, cleanPhone || undefined);
 };
 

@@ -39,6 +39,19 @@ export const syncStore = {
   async enqueue(mutation: Omit<PendingMutation, 'id' | 'timestamp' | 'retryCount'>) {
     const key = JSON.stringify(mutation.mutationKey);
     const variables = JSON.stringify(mutation.variables);
+    const varsObj =
+      mutation.variables !== null && typeof mutation.variables === 'object'
+        ? (mutation.variables as Record<string, unknown>)
+        : {};
+    const rawIdemKey =
+      typeof mutation.metadata?.idempotencyKey === 'string' &&
+      mutation.metadata.idempotencyKey.trim() !== ''
+        ? mutation.metadata.idempotencyKey.trim()
+        : typeof varsObj.idempotency_key === 'string' && varsObj.idempotency_key.trim() !== ''
+          ? varsObj.idempotency_key.trim()
+          : typeof varsObj.idempotencyKey === 'string' && varsObj.idempotencyKey.trim() !== ''
+            ? varsObj.idempotencyKey.trim()
+            : undefined;
     const candidateId: string = crypto.randomUUID();
     let resolvedId: string = candidateId;
     let wasDuplicate = false;
@@ -46,7 +59,11 @@ export const syncStore = {
     await update(STORAGE_KEY, (val: PendingMutation[] | undefined) => {
       const list = val ?? [];
       const duplicate = list.find(
-        m => JSON.stringify(m.mutationKey) === key && JSON.stringify(m.variables) === variables
+        m =>
+          (JSON.stringify(m.mutationKey) === key && JSON.stringify(m.variables) === variables) ||
+          (rawIdemKey !== undefined &&
+            JSON.stringify(m.mutationKey) === key &&
+            m.metadata?.idempotencyKey === rawIdemKey)
       );
       if (duplicate) {
         resolvedId = duplicate.id;
@@ -54,7 +71,7 @@ export const syncStore = {
         return list;
       }
 
-      const idempotencyKey = mutation.metadata?.idempotencyKey ?? candidateId;
+      const idempotencyKey = rawIdemKey ?? candidateId;
       const newEntry: PendingMutation = {
         ...mutation,
         id: candidateId,

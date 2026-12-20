@@ -234,8 +234,8 @@ export const debtMessagingApi = {
       p_currency_code: payload.currency_code ?? 'SAR',
       p_direction: payload.direction ?? 'debit',
       p_entry_date: payload.entry_date ?? new Date().toISOString().slice(0, 10),
-      p_notes: payload.notes ?? null,
-      p_branch_id: payload.branch_id ?? null,
+      ...(payload.notes != null ? { p_notes: payload.notes } : {}),
+      ...(payload.branch_id != null ? { p_branch_id: payload.branch_id } : {}),
     });
     if (rpcRes.error) throw rpcRes.error;
 

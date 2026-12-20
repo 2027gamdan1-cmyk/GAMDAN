@@ -141,7 +141,7 @@ export const StatementImageTab: React.FC<StatementImageTabProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {sarMovements.slice(-8).map((m, idx) => (
+                  {sarMovements.slice(0, 8).map((m, idx) => (
                     <tr key={m.id || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
                       <td className="border border-slate-300 p-1">{idx + 1}</td>
                       <td className="border border-slate-300 p-1 font-mono text-[10px]">{m.date}</td>
@@ -201,7 +201,7 @@ export const StatementImageTab: React.FC<StatementImageTabProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {yerMovements.slice(-8).map((m, idx) => (
+                  {yerMovements.slice(0, 8).map((m, idx) => (
                     <tr key={m.id || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
                       <td className="border border-slate-300 p-1">{idx + 1}</td>
                       <td className="border border-slate-300 p-1 font-mono text-[10px]">{m.date}</td>
@@ -246,7 +246,7 @@ export const StatementImageTab: React.FC<StatementImageTabProps> = ({
             </div>
           )}
           <div className="mt-2 text-center text-[10px] text-slate-400">
-            تم استخراج هذا الكشف آلياً من منظومة سبارك لإدارة المبيعات والمحاسبة.
+            تم استخراج هذا الكشف آلياً من {companyNameAr}.
           </div>
         </div>
       </div>

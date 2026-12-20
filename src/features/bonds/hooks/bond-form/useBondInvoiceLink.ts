@@ -22,6 +22,7 @@ interface UseBondInvoiceLinkParams {
   type: BondType;
   selectedCurrency: string;
   enteredAmount: number;
+  settledAmountInInvoiceCurrency?: number | undefined;
   setValue: UseFormSetValue<BondFormData>;
   watch: UseFormWatch<BondFormData>;
   setRateInputStr: React.Dispatch<React.SetStateAction<string>>;
@@ -34,6 +35,7 @@ export function useBondInvoiceLink({
   type,
   selectedCurrency,
   enteredAmount,
+  settledAmountInInvoiceCurrency,
   setValue,
   watch,
   setRateInputStr,
@@ -102,6 +104,7 @@ export function useBondInvoiceLink({
     (inv: InvoiceSelectOption | null | undefined) => {
       if (!inv) {
         setValue('invoice_id', undefined);
+        setValue('settlement_currency_code', undefined);
         resetInvoiceLink();
         return;
       }
@@ -123,6 +126,7 @@ export function useBondInvoiceLink({
       };
 
       setValue('invoice_id', inv.id);
+      setValue('settlement_currency_code', resolved.currency);
       setSelectedInvoice(snapshot);
       invoiceRemainingRef.current = Number.isFinite(resolved.docRemaining)
         ? resolved.docRemaining
@@ -171,8 +175,12 @@ export function useBondInvoiceLink({
       docRemaining: selectedInvoice.docRemaining,
       invoiceCurrency: selectedInvoice.currency,
       bondCurrency: selectedCurrency,
+      ...(selectedCurrency.toUpperCase() !== selectedInvoice.currency.toUpperCase() &&
+      typeof settledAmountInInvoiceCurrency === 'number'
+        ? { settledAmountInInvoiceCurrency }
+        : {}),
     });
-  }, [selectedInvoice, enteredAmount, selectedCurrency]);
+  }, [selectedInvoice, enteredAmount, selectedCurrency, settledAmountInInvoiceCurrency]);
 
   return {
     selectedInvoice,

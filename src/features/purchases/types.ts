@@ -75,6 +75,7 @@ export interface SupplierPaymentData {
   supplierId: string;
   amount: number;
   date: string;
+  method?: 'cash' | 'bank' | 'transfer' | undefined;
   /** الحساب المالي المختار صراحةً — يحل محل البحث الثابت عن رمز الحساب '1010' */
   treasuryAccountId?: string | undefined;
   branchId?: string | null | undefined;

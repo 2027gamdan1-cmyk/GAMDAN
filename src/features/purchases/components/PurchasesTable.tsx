@@ -430,7 +430,7 @@ const PurchasesTable: React.FC<PurchasesTableProps> = ({
     async (e: React.MouseEvent, row: PurchaseTableRow) => {
       e.stopPropagation();
       try {
-        const { generateInvoiceExcelBlob, exportInvoiceToExcel } =
+        const { generateInvoiceExcelBlob } =
           await import('../../../core/utils/invoiceExcelExporter');
         const { data: fullInvoice } = await purchasesApi.getPurchaseDetails(
           row.id,
@@ -445,6 +445,9 @@ const PurchasesTable: React.FC<PurchasesTableProps> = ({
           total: Number(item.total ?? 0),
         }));
         const docTotal = getDocumentAmount(row);
+        const invCurrency = (fullInvoice as { currency_code?: string } | null)?.currency_code || row.currency_code || 'SAR';
+        const supplierPhone =
+          (fullInvoice as { party?: { phone?: string | null } } | null)?.party?.phone || undefined;
         const excelData = {
           companyName: '',
           companyAddress: '',
@@ -456,15 +459,21 @@ const PurchasesTable: React.FC<PurchasesTableProps> = ({
           items: mappedItems,
           subtotal: docTotal,
           totalAmount: docTotal,
+          currency: invCurrency,
         };
         const blob = await generateInvoiceExcelBlob(excelData);
-        const file = new File([blob], `فاتورة_مشتريات_${row.invoice_number || row.id}.xlsx`, {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        const { shareExcelViaWhatsApp } = await import('../../../core/utils/shareUtils');
+        const result = await shareExcelViaWhatsApp({
+          blob,
+          fileName: `فاتورة_مشتريات_${row.invoice_number || row.id}.xlsx`,
+          shareTitle: `فاتورة مشتريات ${row.invoice_number}`,
+          shareText: `السلام عليكم ورحمة الله وبركاته، مرفق لكم فاتورة مشتريات رقم ${row.invoice_number || row.id} — ${getSupplierName(row)}.`,
+          ...(supplierPhone ? { phone: supplierPhone } : {}),
+          openWhatsAppOnDesktop: true,
         });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: `فاتورة مشتريات ${row.invoice_number}` });
-        } else {
-          await exportInvoiceToExcel(excelData);
+        if (result === 'download_and_wa') {
+          showToast('تم تنزيل ملف Excel وفتح واتساب بنجاح', 'success');
+        } else if (result === 'downloaded') {
           showToast('تم تنزيل ملف Excel بنجاح', 'success');
         }
       } catch {

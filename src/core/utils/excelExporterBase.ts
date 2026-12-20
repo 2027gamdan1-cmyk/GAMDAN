@@ -145,15 +145,15 @@ export interface ExcelPalette {
 }
 
 const DEFAULT_PALETTE: ExcelPalette = {
-  accent: '000000',
-  titleFill: 'FFFFFF',
-  subtitleFill: 'F3F4F6',
-  headerFill: 'E5E7EB',
-  headerFont: '000000',
-  metaFill: 'F9FAFB',
-  summaryFill: 'F3F4F6',
-  alternateFill: 'FFFFFF',
-  border: '000000',
+  accent: '1E3A8A',
+  titleFill: '1E3A8A',
+  subtitleFill: '2563EB',
+  headerFill: 'DBEAFE',
+  headerFont: '1E3A8A',
+  metaFill: 'F8FAFC',
+  summaryFill: 'EFF6FF',
+  alternateFill: 'F8FAFC',
+  border: 'CBD5E1',
 };
 
 const pickColor = (value: string | undefined, fallback: string): string => value ?? fallback;
@@ -342,8 +342,7 @@ const applyMetaStyles = (
   const inMetaRow =
     options.metaRows !== undefined && row >= options.metaRows[0] && row <= options.metaRows[1];
   const isMetaKeyCol =
-    options.metaKeyColumns !== undefined &&
-    (col === options.metaKeyColumns[0] || col === options.metaKeyColumns[1]);
+    options.metaKeyColumns !== undefined && options.metaKeyColumns.includes(col);
   const isExtraMeta =
     options.extraMetaCells?.some(cell => cell.row === row && cell.col === col) === true;
   if ((inMetaRow && isMetaKeyCol) || isExtraMeta) {
@@ -434,7 +433,15 @@ const applyBands = (
     style.fill = { fgColor: { rgb: band.fill } };
   }
   const size = band.fontSize ?? (style.font as { sz?: number } | undefined)?.sz ?? 11;
-  const color = band.fontColor ?? options.palette.accent;
+  const isDarkBand =
+    band.fill !== undefined &&
+    (band.fill.toUpperCase() === options.palette.titleFill.toUpperCase() ||
+      band.fill.toUpperCase() === options.palette.subtitleFill.toUpperCase());
+  const color =
+    band.fontColor ??
+    (isDarkBand && band.fill?.toUpperCase() === '1E3A8A'
+      ? 'FFFFFF'
+      : options.palette.accent);
   // الخط الافتراضي يبقى عريضاً في الأشرطة، ويُطبَّق على كل أعمدة الشريط.
   style.font = { name: 'Arial', sz: size, bold: band.bold ?? true, color: { rgb: color } };
   if (col === 0) {

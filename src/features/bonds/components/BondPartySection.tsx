@@ -1,7 +1,7 @@
 /* eslint-disable complexity, max-lines-per-function */
 import type React from 'react';
 import { Search, Landmark, Building, Wallet } from 'lucide-react';
-import type { UseFormRegister } from 'react-hook-form';
+import type { UseFormRegister, UseFormSetValue } from 'react-hook-form';
 import { cn, formatCurrency } from '../../../core/utils';
 import { filterAccountsByCurrency } from '../../accounting/utils/currencyCashboxBinding';
 import type { BondType, BondFormData } from '../types';
@@ -22,7 +22,7 @@ interface AccountOption {
 interface BondPartySectionProps {
   type: BondType;
   register: UseFormRegister<BondFormData>;
-  setValue: (field: 'counterparty_type', value: 'party' | 'account') => void;
+  setValue: UseFormSetValue<BondFormData>;
   counterpartyType: string;
   partyQuery: string;
   setPartyQuery: (query: string) => void;
@@ -174,7 +174,7 @@ export const BondPartySection: React.FC<BondPartySectionProps> = ({
 interface CounterpartyTabsProps {
   disabled: boolean;
   counterpartyType: string;
-  setValue: (field: 'counterparty_type', value: 'party' | 'account') => void;
+  setValue: UseFormSetValue<BondFormData>;
 }
 
 const CounterpartyTabs: React.FC<CounterpartyTabsProps> = ({
@@ -206,6 +206,11 @@ const CounterpartyTabs: React.FC<CounterpartyTabsProps> = ({
       type="button"
       onClick={() => {
         setValue('counterparty_type', 'account');
+        setValue('counterparty_id', '');
+        setValue('invoice_id', undefined);
+        setValue('settlement_currency_code', undefined);
+        setValue('settlement_amount', undefined);
+        setValue('settlement_exchange_rate', undefined);
       }}
       className={cn(
         'flex flex-1 items-center justify-center gap-2 rounded-xl text-[11px] font-black transition-all',

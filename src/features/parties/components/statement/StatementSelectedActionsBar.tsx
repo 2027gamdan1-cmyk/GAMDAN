@@ -13,7 +13,10 @@ import type { StatementMovement } from '../../service';
 import type { Party, PartyType } from '../../types';
 import { formatCurrency } from '../../../../core/utils';
 import { formatLocalDate } from '../../../../core/utils/dateUtils';
-import { buildWhatsAppLink } from '../../../debts/lib/whatsapp';
+import { hasValidWhatsAppPhone, resolveWhatsAppPhone } from '@/core/utils/whatsapp';
+import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
+import { buildWarmDocumentGreeting } from '@/core/utils/whatsappGreeting';
+import { useFeedbackStore } from '@/features/feedback/store';
 
 interface Props {
   selectedMovements: StatementMovement[];
@@ -47,6 +50,7 @@ export const StatementSelectedActionsBar: React.FC<Props> = ({
   onExportSelectedExcel,
 }) => {
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const { showToast } = useFeedbackStore();
 
   // Multi-currency calculation: strictly partitioned per currency
   const isSupplier = partyType === 'supplier';
@@ -71,14 +75,7 @@ export const StatementSelectedActionsBar: React.FC<Props> = ({
     if (!selectedParty) return;
 
     const todayFormatted = formatLocalDate();
-    let text = `🧾 *تفاصيل معاملات محددة من كشف الحساب*\n`;
-    text += `🏢 *${companyName}*\n`;
-    text += `👤 الجهة: *${selectedParty.name}*\n`;
-    text += `📅 التاريخ: ${todayFormatted}\n`;
-    text += `━━━━━━━━━━━━━━━━━━━━━\n`;
-    text += `📋 *المعاملات المحددة (${selectedMovements.length}):*\n\n`;
-
-    selectedMovements.forEach((m, idx) => {
+    const bodyLines = selectedMovements.map((m, idx) => {
       const statusText =
         m.payment_status === 'paid'
           ? ' [خالص / مسدد]'
@@ -87,32 +84,39 @@ export const StatementSelectedActionsBar: React.FC<Props> = ({
             : m.payment_status === 'unpaid'
               ? ' [غير مسدد]'
               : '';
-
-      text += `${idx + 1}. *${m.operation_type || m.type}* (${m.ref})\n`;
-      text += `   التاريخ: ${m.date}\n`;
-      if (m.debit > 0) text += `   مدين (+): ${formatCurrency(m.debit, m.currency)}\n`;
-      if (m.credit > 0) text += `   دائن (-): ${formatCurrency(m.credit, m.currency)}\n`;
-      if (statusText) text += `   الحالة:${statusText}\n`;
-      if (m.desc && m.desc !== m.operation_type) text += `   البيان: ${m.desc}\n`;
-      text += `\n`;
+      const lines = [`${idx + 1}. *${m.operation_type || m.type}* (${m.ref}) — ${m.date}`];
+      if (m.debit > 0) lines.push(`   مدين (+): ${formatCurrency(m.debit, m.currency)}`);
+      if (m.credit > 0) lines.push(`   دائن (-): ${formatCurrency(m.credit, m.currency)}`);
+      if (statusText) lines.push(`   الحالة:${statusText}`);
+      if (m.desc && m.desc !== m.operation_type) lines.push(`   البيان: ${m.desc}`);
+      return lines.join('\n');
     });
 
-    text += `━━━━━━━━━━━━━━━━━━━━━\n`;
-    text += `📊 *الخلاصة المالية للمعاملات المحددة:*\n`;
-    currencyStats.forEach(stat => {
-      text += `▪ *العملة: ${stat.currency}*\n`;
-      text += `   إجمالي المدين: ${formatCurrency(stat.debit, stat.currency)}\n`;
-      text += `   إجمالي الدائن: ${formatCurrency(stat.credit, stat.currency)}\n`;
-      text += `   💰 صافي المستحق: *${formatCurrency(stat.net, stat.currency)}*\n\n`;
-    });
-    text += `شاكرين ومقدرين حسن تعاونكم معنا.`;
+    const summaryLines = currencyStats.map(
+      stat =>
+        `▪ *العملة: ${stat.currency}*\n   إجمالي المدين: ${formatCurrency(stat.debit, stat.currency)}\n   إجمالي الدائن: ${formatCurrency(stat.credit, stat.currency)}\n   💰 صافي المستحق: *${formatCurrency(stat.net, stat.currency)}*`
+    );
 
-    if (selectedParty.phone) {
-      const link = buildWhatsAppLink(selectedParty.phone, text);
-      window.open(link, '_blank', 'noopener,noreferrer');
+    const fullText = buildWarmDocumentGreeting({
+      partyName: selectedParty.name,
+      documentLabel: `تفاصيل ${selectedMovements.length} معاملات محددة من كشف الحساب`,
+      companyName,
+      bodyText: [
+        `📅 التاريخ: ${todayFormatted}`,
+        `━━━━━━━━━━━━━━━━━━━━━`,
+        ...bodyLines,
+        `━━━━━━━━━━━━━━━━━━━━━`,
+        `📊 *الخلاصة المالية للمعاملات المحددة:*`,
+        ...summaryLines,
+      ].join('\n'),
+    });
+
+    const targetPhone = resolveWhatsAppPhone(selectedParty.phone, selectedParty.name);
+    if (hasValidWhatsAppPhone(targetPhone)) {
+      shareTextViaWhatsApp(fullText, targetPhone);
     } else {
-      navigator.clipboard.writeText(text);
-      alert('تم نسخ تفاصيل المعاملات المحددة إلى الحافظة (لا يوجد هاتف مسجل).');
+      void navigator.clipboard.writeText(fullText);
+      showToast('تم نسخ تفاصيل المعاملات المحددة إلى الحافظة (لا يوجد هاتف مسجل).', 'info');
     }
   };
 

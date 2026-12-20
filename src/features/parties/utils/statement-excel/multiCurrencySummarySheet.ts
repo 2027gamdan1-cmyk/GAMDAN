@@ -97,7 +97,9 @@ export const buildMultiCurrencySummarySheet = async (
       `📌 تعليمات السداد البنكي: البنك: ${company.bank_name || '—'} | الآيبان (IBAN): ${company.bank_account_iban || '—'}`,
     ]);
   }
-  rows.push(['تم استخراج هذا الملخص آلياً من منظومة سبارك لإدارة المبيعات والمحاسبة.']);
+  rows.push([
+    `تم استخراج هذا الملخص آلياً من ${company.name_ar || DEFAULT_COMPANY_NAME_AR}.`,
+  ]);
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws['!cols'] = [

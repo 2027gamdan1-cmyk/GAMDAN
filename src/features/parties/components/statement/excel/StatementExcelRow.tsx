@@ -158,6 +158,11 @@ export const StatementExcelRow: React.FC<StatementExcelRowProps> = ({
             cellRing(0)
           )}
           dir="ltr"
+          title={
+            row.created_at && row.created_at.includes('T') && row.is_bf !== 1
+              ? `${row.date} ${new Date(row.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
+              : row.date
+          }
         >
           {row.date ? row.date.replace(/-/g, '/') : '—'}
         </td>
@@ -289,6 +294,18 @@ export const StatementExcelRow: React.FC<StatementExcelRowProps> = ({
                 )}
               >
                 {currency}
+              </span>
+            )}
+
+            {row.branch_name && (
+              <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                {row.branch_name}
+              </span>
+            )}
+
+            {row.posting_status && row.posting_status !== 'posted' && (
+              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                {row.posting_status === 'draft' ? 'مسودة' : row.posting_status}
               </span>
             )}
 

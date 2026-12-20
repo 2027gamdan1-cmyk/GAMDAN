@@ -309,7 +309,7 @@ export const ALNADARY_PRINT_CSS = `
     overflow-wrap: anywhere;
   }
 
-  .alnadary-table th {
+  .alnadary-print-sheet:not(.alnadary-colored-statement) .alnadary-table th {
     background-color: #e5e7eb !important;
     color: #000000 !important;
     font-size: 12px;
@@ -319,11 +319,26 @@ export const ALNADARY_PRINT_CSS = `
     print-color-adjust: exact;
   }
 
-  .alnadary-table td {
+  .alnadary-table th {
+    font-size: 12px;
+    font-weight: 800;
+    text-align: center;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .alnadary-print-sheet:not(.alnadary-colored-statement) .alnadary-table td {
     background-color: #ffffff !important;
     color: #000000 !important;
     font-size: 11.5px;
     font-weight: 600;
+  }
+
+  .alnadary-table td {
+    font-size: 11.5px;
+    font-weight: 600;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .alnadary-td-center {
@@ -734,7 +749,7 @@ export const ALNADARY_PRINT_CSS = `
       width: 26% !important;
     }
     .pdf-capture-host .alnadary-company-title {
-      font-size: 48px;
+      font-size: 16.5px;
     }
     .pdf-capture-host .alnadary-tagline,
     .pdf-capture-host .alnadary-address-block,
@@ -742,8 +757,8 @@ export const ALNADARY_PRINT_CSS = `
       font-size: 11.5px;
     }
     .pdf-capture-host .alnadary-logo-img {
-      height: 84px;
-      max-width: 110px;
+      height: 54px;
+      max-width: 76px;
     }
     .pdf-capture-host .alnadary-doc-meta-top {
       display: table !important;

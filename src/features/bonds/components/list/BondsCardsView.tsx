@@ -15,6 +15,7 @@ import {
 import type { Bond } from '../../types';
 import { cn, formatCurrency } from '../../../../core/utils';
 import { CardActionsMenu } from '../../../../ui/common/CardActionsMenu';
+import { formatBondTransferRoute } from '../../utils/bondTransferRoute';
 
 interface BondsCardsViewProps {
   bonds: Bond[];
@@ -112,12 +113,18 @@ const BondCard: FC<{
         <div className="flex items-center gap-1 text-slate-900 dark:text-white">
           <User size={11} className="hidden shrink-0 text-slate-400 sm:inline" />
           <h4 className="line-clamp-1 text-[11px] font-extrabold sm:text-[13px]">
-            {bond.party_name || bond.account_name}
+            {bond.type === 'transfer'
+              ? formatBondTransferRoute(bond)
+              : bond.party_name || bond.counterparty_account_name || bond.account_name}
           </h4>
         </div>
 
         <p className="line-clamp-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400 sm:text-xs">
-          {bond.description || 'بدون بيان'}
+          {bond.type === 'transfer'
+            ? bond.description && bond.description.trim() !== formatBondTransferRoute(bond)
+              ? bond.description
+              : `سند تحويل رقم ${bond.payment_number}`
+            : bond.description || formatBondTransferRoute(bond) || 'بدون بيان'}
         </p>
 
         <div className="mt-auto pt-0.5">
@@ -128,6 +135,13 @@ const BondCard: FC<{
             {theme.sign}
             {formatCurrency(bond.amount, bond.currency_code)}
           </span>
+          {bond.settlement_currency_code &&
+            bond.settlement_currency_code.toUpperCase().trim() !== (bond.currency_code || 'SAR').toUpperCase().trim() &&
+            typeof bond.settlement_amount === 'number' && (
+              <span className="block truncate text-right font-mono text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                تسوية: {formatCurrency(bond.settlement_amount, bond.settlement_currency_code)}
+              </span>
+            )}
         </div>
       </div>
 

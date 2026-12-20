@@ -95,6 +95,7 @@ function filterBondsByTerm(bonds: Bond[], searchTerm: string): Bond[] {
     b =>
       b.description.toLowerCase().includes(term) ||
       b.account_name.toLowerCase().includes(term) ||
+      (b.counterparty_account_name ?? '').toLowerCase().includes(term) ||
       (b.party_name ?? '').toLowerCase().includes(term) ||
       b.payment_number.toLowerCase().includes(term)
   );

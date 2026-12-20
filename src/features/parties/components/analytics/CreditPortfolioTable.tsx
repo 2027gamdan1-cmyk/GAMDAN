@@ -2,7 +2,8 @@ import type React from 'react';
 import { useState } from 'react';
 import { CalendarClock, FileText, Lock, MessageCircle, SlidersHorizontal } from 'lucide-react';
 import { cn, formatCurrency } from '@/core/utils';
-import { buildWhatsAppLink, hasValidWhatsAppPhone } from '../../../debts/lib/whatsapp';
+import { hasValidWhatsAppPhone, resolveWhatsAppPhone } from '@/core/utils/whatsapp';
+import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
 import {
   buildSmartCollectionMessage,
   type CreditGrade,
@@ -122,12 +123,13 @@ const RowActionsCell: React.FC<{
     >
       <FileText size={13} />
     </button>
-    {hasValidWhatsAppPhone(row.phone) && row.balance > 0.01 && (
+    {hasValidWhatsAppPhone(resolveWhatsAppPhone(row.phone, row.name)) && row.balance > 0.01 && (
       <button
         type="button"
         onClick={() => {
           const msg = buildSmartCollectionMessage(row, currency);
-          window.open(buildWhatsAppLink(row.phone ?? '', msg), '_blank', 'noopener,noreferrer');
+          const targetPhone = resolveWhatsAppPhone(row.phone, row.name);
+          shareTextViaWhatsApp(msg, targetPhone);
         }}
         title="مطالبة واتساب ذكية حسب عمر الدين"
         className="rounded-md bg-emerald-100 p-1.5 text-emerald-900 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/60 dark:text-emerald-200"

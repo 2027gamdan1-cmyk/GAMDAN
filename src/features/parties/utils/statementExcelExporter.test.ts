@@ -164,9 +164,11 @@ describe('debtAiService.generateWhatsAppStatementSummary', () => {
       ],
     });
 
-    expect(message).toContain('كشف حساب مالي تفصيلي');
-    expect(message).toContain('🇸🇦 *حساب الريال السعودي (SAR):*');
-    expect(message).toContain('🇾🇪 *حساب الريال اليمني (YER):*');
+    expect(message).toContain('السلام عليكم ورحمة الله وبركاته');
+    expect(message).toContain('تمام الصحة والعافية');
+    expect(message).toContain('كشفَي حساب منفصلين');
+    expect(message).toContain('🇸🇦 *حساب الريال السعودي (SAR)*');
+    expect(message).toContain('🇾🇪 *حساب الريال اليمني (YER)*');
     expect(message).toContain('1,000.00 SAR');
     expect(message).toContain('250,000.00 YER');
     expect(message).toContain('مبيعات قطع غيار');

@@ -33,6 +33,12 @@ interface RawStatementRpcRow {
   remaining_amount?: number | string | null;
   items_count?: number | string | null;
   is_bf?: number | null;
+  created_at?: string | null;
+  entry_number?: string | null;
+  branch_id?: string | null;
+  branch_name?: string | null;
+  branch_code?: string | null;
+  posting_status?: string | null;
 }
 
 export interface StatementQueryOptions {
@@ -115,6 +121,12 @@ export async function fetchPartyStatement(
         remaining_amount: Number(m.remaining_amount) || 0,
         items_count: Number(m.items_count) || 0,
         is_bf: Number(m.is_bf) || 0,
+        created_at: m.created_at ?? null,
+        entry_number: m.entry_number ?? null,
+        branch_id: m.branch_id ?? null,
+        branch_name: m.branch_name ?? null,
+        branch_code: m.branch_code ?? null,
+        posting_status: m.posting_status ?? null,
       }));
     }
 
@@ -154,6 +166,12 @@ export async function fetchPartyStatement(
     remaining_amount: Number(m.remaining_amount) || 0,
     items_count: Number(m.items_count) || 0,
     is_bf: Number(m.is_bf) || 0,
+    created_at: m.created_at ?? null,
+    entry_number: m.entry_number ?? null,
+    branch_id: m.branch_id ?? null,
+    branch_name: m.branch_name ?? null,
+    branch_code: m.branch_code ?? null,
+    posting_status: m.posting_status ?? null,
   }));
 }
 

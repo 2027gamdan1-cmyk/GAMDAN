@@ -1,4 +1,4 @@
-import { loadXLSX } from '../../../../core/utils/excelExporterBase';
+import { loadXLSX, sanitizeExcelCellValue } from '../../../../core/utils/excelExporterBase';
 import type { XlsxSheet } from '../../../../core/utils/excelExporterBase';
 import { formatLocalDate } from '../../../../core/utils/dateUtils';
 import {
@@ -84,19 +84,32 @@ export const buildCurrencyStatementSheet = async (
   let runningBalance = 0;
 
   // Compute running balance strictly chronologically (oldest -> newest) first,
-  // then render rows newest-first so the latest invoice/bond appears at Row #1
-  // while every row preserves its mathematically exact running balance.
+  // excluding opening/brought-forward rows from period movement totals while
+  // preserving server-computed balance when present.
   const computedEntries = entries.map(entry => {
     const debit = Number(entry.debit) || 0;
     const credit = Number(entry.credit) || 0;
-    totalDebit += debit;
-    totalCredit += credit;
-    runningBalance += isSupplier ? credit - debit : debit - credit;
+    const isOpening =
+      entry.is_opening === true ||
+      entry.operation_type === 'رصيد افتتاحي' ||
+      entry.operation_type === 'رصيد مرحّل' ||
+      entry.operation_type === 'رصيد ما قبل الفترة' ||
+      entry.reference_no === 'OPENING' ||
+      entry.reference_no === 'رصيد سابق';
+    if (!isOpening) {
+      totalDebit += debit;
+      totalCredit += credit;
+    }
+    const computedStep = runningBalance + (isSupplier ? credit - debit : debit - credit);
+    const hasServerBalance =
+      typeof entry.balance === 'number' && Number.isFinite(entry.balance);
+    runningBalance = hasServerBalance ? entry.balance : computedStep;
     return {
       entry,
       debit,
       credit,
       runningBalance,
+      isOpening,
     };
   });
 
@@ -107,23 +120,26 @@ export const buildCurrencyStatementSheet = async (
     const { entry, debit, credit, runningBalance: rowBalance } = item;
     rows.push([
       idx + 1,
-      entry.date || '',
-      entry.operation_type || 'قيد محاسبي',
-      entry.reference_no || '—',
-      entry.desc || '—',
+      sanitizeExcelCellValue(entry.date || ''),
+      sanitizeExcelCellValue(entry.operation_type || 'قيد محاسبي'),
+      sanitizeExcelCellValue(entry.reference_no || '—'),
+      sanitizeExcelCellValue(entry.desc || '—'),
       translatePaymentStatusAr(entry.payment_status),
       debit,
       credit,
       rowBalance,
     ]);
   });
-  const summaryStatusText = isSupplier
-    ? finalBalance >= 0
-      ? 'مستحق للمورد (له)'
-      : 'دفعة مقدمة للمورد (عليه)'
-    : finalBalance >= 0
-      ? 'متبقي على العميل (مدين)'
-      : 'متبقي للعميل (دائن)';
+  const summaryStatusText =
+    Math.abs(finalBalance) < 0.01
+      ? 'متزن / خالص'
+      : isSupplier
+        ? finalBalance > 0
+          ? 'مستحق للمورد (له)'
+          : 'دفعة مقدمة للمورد (عليه)'
+        : finalBalance > 0
+          ? 'متبقي على العميل (مدين)'
+          : 'متبقي للعميل (دائن)';
 
   const summaryRowIndex = rows.length;
   rows.push([
@@ -144,7 +160,9 @@ export const buildCurrencyStatementSheet = async (
       `📌 تعليمات السداد البنكي: البنك: ${company.bank_name || '—'} | الآيبان (IBAN): ${company.bank_account_iban || '—'}`,
     ]);
   }
-  rows.push(['تم استخراج هذا الكشف آلياً من منظومة سبارك لإدارة المبيعات والمحاسبة.']);
+  rows.push([
+    `تم استخراج هذا الكشف آلياً من ${company.name_ar || DEFAULT_COMPANY_NAME_AR}.`,
+  ]);
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws['!cols'] = [
@@ -189,6 +207,16 @@ export const buildCurrencyStatementSheet = async (
   }
 
   ws['!views'] = [{ showGridLines: true }];
+  ws['!rows'] = rows.map((_, rIdx) => {
+    if (rIdx === 0) return { hpt: 30 };
+    if (rIdx === 1) return { hpt: 22 };
+    if (rIdx === 2) return { hpt: 18 };
+    if (rIdx === 3 || rIdx === 6) return { hpt: 8 };
+    if (rIdx === 4 || rIdx === 5) return { hpt: 20 };
+    if (rIdx === tableHeaderIndex) return { hpt: 24 };
+    if (rIdx === summaryRowIndex) return { hpt: 24 };
+    return { hpt: 20 };
+  });
 
   const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:I1');
   for (let R = range.s.r; R <= range.e.r; ++R) {
@@ -219,7 +247,7 @@ export const buildCurrencyStatementSheet = async (
         cell.s.font = { name: 'Calibri', sz: 12, bold: true, color: { rgb: 'FFFFFF' } };
         cell.s.fill = { fgColor: { rgb: theme.subtitleBg } };
       } else if (R === 2) {
-        cell.s.font = { name: 'Calibri', sz: 9.5, color: { rgb: '334155' } };
+        cell.s.font = { name: 'Calibri', sz: 10, color: { rgb: '334155' } };
         cell.s.fill = { fgColor: { rgb: 'F1F5F9' } };
       } else if (R === 4 || R === 5) {
         cell.s.font = { name: 'Calibri', sz: 10, bold: true, color: { rgb: '1E293B' } };
@@ -227,11 +255,16 @@ export const buildCurrencyStatementSheet = async (
         cell.s.alignment = { horizontal: C === 0 ? 'right' : 'center', vertical: 'center' };
       } else if (R === tableHeaderIndex) {
         cell.s.border = headerBorder;
-        cell.s.fill = { fgColor: { rgb: '0F172A' } };
+        cell.s.fill = { fgColor: { rgb: theme.primaryBg } };
         cell.s.font = { name: 'Calibri', sz: 10.5, bold: true, color: { rgb: 'FFFFFF' } };
       } else if (R > tableHeaderIndex && R < summaryRowIndex) {
+        const rowItem = newestFirstComputed[R - tableHeaderIndex - 1];
+        const opType = rowItem?.entry.operation_type ?? '';
+        const isRowOpening = rowItem?.isOpening === true;
+        const isReceiptRow = /قبض|سداد|دفعة|صرف|تخفيض|خصم/.test(opType);
+        const isReturnRow = /مرتجع|إرجاع/.test(opType);
         if (C === 4) {
-          cell.s.alignment = { horizontal: 'right', vertical: 'center' };
+          cell.s.alignment = { horizontal: 'right', vertical: 'center', wrapText: true };
         }
         if (C === 6 && typeof cell.v === 'number' && cell.v > 0) {
           cell.s.font = { name: 'Calibri', sz: 10.5, bold: true, color: { rgb: '059669' } };
@@ -242,8 +275,14 @@ export const buildCurrencyStatementSheet = async (
         if (C === 8) {
           cell.s.font = { name: 'Calibri', sz: 10.5, bold: true, color: { rgb: theme.balanceText } };
           cell.s.fill = { fgColor: { rgb: theme.balanceBg } };
+        } else if (isRowOpening) {
+          cell.s.fill = { fgColor: { rgb: 'F1F5F9' } };
+        } else if (isReceiptRow) {
+          cell.s.fill = { fgColor: { rgb: 'ECFDF5' } };
+        } else if (isReturnRow) {
+          cell.s.fill = { fgColor: { rgb: 'FFFBEB' } };
         } else if (R % 2 === 0) {
-          cell.s.fill = { fgColor: { rgb: 'FAFAFA' } };
+          cell.s.fill = { fgColor: { rgb: 'F8FAFC' } };
         }
       } else if (R === summaryRowIndex) {
         cell.s.border = totalRowBorder;
@@ -259,7 +298,7 @@ export const buildCurrencyStatementSheet = async (
           };
         }
       } else if (R > summaryRowIndex) {
-        cell.s.font = { name: 'Calibri', sz: 9, italic: true, color: { rgb: '64748B' } };
+        cell.s.font = { name: 'Calibri', sz: 10, italic: true, color: { rgb: '64748B' } };
         cell.s.fill = { fgColor: { rgb: 'F8FAFC' } };
       }
     }

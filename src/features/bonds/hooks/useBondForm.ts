@@ -12,6 +12,10 @@ import { useBondNumericInputs } from './useBondNumericInputs';
 import { useBondCurrencyConversion } from './useBondCurrencyConversion';
 import { resolveBondPartyBalance } from '../utils/bondPartyBalance';
 import {
+  computeCrossCurrencySettlement,
+  formatBondTransferRoute,
+} from '../utils/bondTransferRoute';
+import {
   doesAccountMatchCurrency,
   resolveCashboxForCurrency,
 } from '../../accounting/utils/currencyCashboxBinding';
@@ -92,12 +96,16 @@ export function useBondForm(
   });
 
   const selectedCurrency = watch('currency_code');
+  const settlementCurrencyWatch = watch('settlement_currency_code');
   const counterpartyType = watch('counterparty_type');
   const counterpartyId = watch('counterparty_id');
   const selectedInvoiceId = watch('invoice_id');
   const cashAccountId = watch('cash_account_id');
   const commissionAmount = watch('commission_amount') || 0;
   const commissionAccountId = watch('commission_account_id');
+  const [settlementRate, setSettlementRate] = useState<number>(430);
+  const autoRouteDescRef = useRef<string>('');
+  const manualSettlementChosenRef = useRef<boolean>(false);
 
   const numericInputs = useBondNumericInputs({ selectedCurrency, setValue, watch });
   const currencyConversion = useBondCurrencyConversion({
@@ -111,6 +119,142 @@ export function useBondForm(
     preserveNextRateRef,
   });
 
+  const selectedParty = useMemo(
+    () => (counterpartyType === 'party' ? parties.find(p => p.id === counterpartyId) : null),
+    [counterpartyType, counterpartyId, parties]
+  );
+
+  // Determine effective settlement currency for party bonds
+  const normalizedSelectedCur = (selectedCurrency || 'SAR').toUpperCase().trim();
+  const effectiveSettlementCurrency =
+    counterpartyType === 'party' && settlementCurrencyWatch
+      ? settlementCurrencyWatch.toUpperCase().trim()
+      : normalizedSelectedCur;
+  const isCrossCurrency =
+    counterpartyType === 'party' &&
+    type !== 'transfer' &&
+    effectiveSettlementCurrency !== normalizedSelectedCur;
+
+  // Lookup live rate for a foreign currency from DB exchange_rates
+  const lookupLiveRate = useCallback(
+    (code: string): number => {
+      const target = code.toUpperCase().trim();
+      if (target === 'SAR') return 1;
+      const found = currencyConversion.rates.data?.find(
+        (r: { currency_code: string; rate_to_base: number }) =>
+          r.currency_code.toUpperCase().trim() === target
+      );
+      const raw = found?.rate_to_base ?? 0;
+      if (target === 'YER') {
+        if (raw > 0 && raw < 1) return Math.round(1 / raw);
+        if (raw > 1) return raw;
+        return 430;
+      }
+      if (raw > 0 && raw !== 1) return raw;
+      if (target === 'USD') return 3.75;
+      if (target === 'OMR') return 9.74;
+      return 1;
+    },
+    [currencyConversion.rates.data]
+  );
+
+  // Keep settlementRate initialized from live DB rates when settlementCurrency is foreign
+  useEffect(() => {
+    if (normalizedSelectedCur === 'SAR' && effectiveSettlementCurrency !== 'SAR') {
+      setSettlementRate(lookupLiveRate(effectiveSettlementCurrency));
+    }
+  }, [normalizedSelectedCur, effectiveSettlementCurrency, lookupLiveRate]);
+
+  // Auto-detect party's open debt currency when user chooses a different payment currency
+  useEffect(() => {
+    if (!isOpen || type === 'transfer' || counterpartyType !== 'party' || !selectedParty) return;
+    if (selectedInvoiceId || manualSettlementChosenRef.current) return;
+    const entries = selectedParty.balances_by_currency ?? [];
+    const nonZero = entries.filter(b => Math.abs(Number(b.balance) || 0) >= 0.01);
+    const hasSelectedCur = nonZero.some(
+      b => (b.currency || 'SAR').toUpperCase().trim() === normalizedSelectedCur
+    );
+    if (!hasSelectedCur && nonZero.length === 1) {
+      const debtCur = (nonZero[0]?.currency || 'SAR').toUpperCase().trim();
+      if (debtCur && debtCur !== normalizedSelectedCur) {
+        setValue('settlement_currency_code', debtCur);
+        return;
+      }
+    }
+    if (!settlementCurrencyWatch) {
+      setValue('settlement_currency_code', normalizedSelectedCur);
+    }
+  }, [
+    isOpen,
+    type,
+    counterpartyType,
+    selectedParty,
+    selectedInvoiceId,
+    normalizedSelectedCur,
+    settlementCurrencyWatch,
+    setValue,
+  ]);
+
+  const currentExchangeRate = Number(watch('exchange_rate')) || 1;
+  const effectiveFxRateForSettlement =
+    normalizedSelectedCur === 'SAR' && effectiveSettlementCurrency !== 'SAR'
+      ? settlementRate > 0
+        ? settlementRate
+        : lookupLiveRate(effectiveSettlementCurrency)
+      : currentExchangeRate;
+
+  const crossCurrencyCalc = useMemo(() => {
+    const settleCurRate =
+      normalizedSelectedCur !== 'SAR' &&
+      effectiveSettlementCurrency !== 'SAR' &&
+      effectiveSettlementCurrency !== normalizedSelectedCur
+        ? lookupLiveRate(effectiveSettlementCurrency)
+        : undefined;
+    return computeCrossCurrencySettlement({
+      paidAmount: currencyConversion.enteredAmount,
+      paidCurrency: normalizedSelectedCur,
+      settlementCurrency: effectiveSettlementCurrency,
+      exchangeRate: effectiveFxRateForSettlement,
+      ...(settleCurRate !== undefined ? { settlementCurrencyRateToBase: settleCurRate } : {}),
+    });
+  }, [
+    currencyConversion.enteredAmount,
+    normalizedSelectedCur,
+    effectiveSettlementCurrency,
+    effectiveFxRateForSettlement,
+    lookupLiveRate,
+  ]);
+
+  // Sync calculated settlement fields into form state
+  useEffect(() => {
+    if (isCrossCurrency) {
+      setValue('settlement_currency_code', effectiveSettlementCurrency);
+      setValue('settlement_amount', crossCurrencyCalc.settlementAmount);
+      setValue('settlement_exchange_rate', crossCurrencyCalc.settlementExchangeRate);
+    } else {
+      setValue('settlement_amount', undefined);
+      setValue('settlement_exchange_rate', undefined);
+    }
+  }, [
+    isCrossCurrency,
+    effectiveSettlementCurrency,
+    crossCurrencyCalc.settlementAmount,
+    crossCurrencyCalc.settlementExchangeRate,
+    setValue,
+  ]);
+
+  const handleSettlementCurrencyChange = useCallback(
+    (code: string) => {
+      manualSettlementChosenRef.current = true;
+      const clean = code.toUpperCase().trim();
+      setValue('settlement_currency_code', clean);
+      if (normalizedSelectedCur === 'SAR' && clean !== 'SAR') {
+        setSettlementRate(lookupLiveRate(clean));
+      }
+    },
+    [setValue, normalizedSelectedCur, lookupLiveRate]
+  );
+
   const {
     selectedInvoice,
     invoiceRemainingRef,
@@ -122,6 +266,7 @@ export function useBondForm(
     type,
     selectedCurrency,
     enteredAmount: currencyConversion.enteredAmount,
+    settledAmountInInvoiceCurrency: isCrossCurrency ? crossCurrencyCalc.settlementAmount : undefined,
     setValue,
     watch,
     setRateInputStr: numericInputs.setRateInputStr,
@@ -137,6 +282,8 @@ export function useBondForm(
     if (!isOpen) return;
     idempotencyKeyRef.current = createIdempotencyKey('bond');
     preserveNextRateRef.current = false;
+    manualSettlementChosenRef.current = false;
+    autoRouteDescRef.current = '';
     resetInvoiceLink();
     const targetAccount = defaultAccountId
       ? allAccountsRef.current?.find(a => a.id === defaultAccountId)
@@ -162,6 +309,7 @@ export function useBondForm(
     setValue('counterparty_type', 'party');
     setValue('counterparty_id', prefill.partyId);
     setValue('currency_code', currency);
+    setValue('settlement_currency_code', currency);
     const invDesc = prefill.invoiceNumber
       ? `سداد فاتورة مبيعات رقم ${prefill.invoiceNumber}${partyLabel}`
       : `تحصيل دفعة من العميل${partyLabel}`;
@@ -197,17 +345,35 @@ export function useBondForm(
       const matched = resolveCashboxForCurrency(cashAccounts, targetCurrency);
       if (matched) setValue('cash_account_id', matched.id);
     }
-  }, [cashAccounts, selectedCurrency, setValue, watch]);
+    if (type === 'transfer') {
+      const currentTargetId = watch('counterparty_id');
+      if (currentTargetId) {
+        const targetAcc = cashAccounts.find(a => a.id === currentTargetId);
+        if (targetAcc && !doesAccountMatchCurrency(targetAcc, targetCurrency)) {
+          setValue('counterparty_id', '');
+        }
+      }
+    }
+  }, [cashAccounts, selectedCurrency, setValue, watch, type]);
 
   const handlePartySelect = useCallback(
     (party: PartySelectOption) => {
+      manualSettlementChosenRef.current = false;
       setValue('counterparty_id', party.id);
       setValue('invoice_id', undefined);
+      setValue('settlement_currency_code', undefined);
+      setValue('settlement_amount', undefined);
+      setValue('settlement_exchange_rate', undefined);
+      // Clear stale invoice description/amount carried over from a previously selected party
+      const curDesc = watch('description') || '';
+      if (curDesc.includes('سداد فاتورة') || curDesc.includes('دفعة جزئية من فاتورة')) {
+        setValue('description', '');
+      }
       resetInvoiceLink();
       setPartyQuery(party.name);
       setShowPartyDropdown(false);
     },
-    [setValue, resetInvoiceLink]
+    [setValue, resetInvoiceLink, watch]
   );
 
   const onValidSubmit = useCallback(
@@ -240,12 +406,22 @@ export function useBondForm(
     [counterpartyType, counterpartyId, type, cashAccounts, otherAccounts]
   );
 
-  const selectedParty = useMemo(
-    () => (counterpartyType === 'party' ? parties.find(p => p.id === counterpartyId) : null),
-    [counterpartyType, counterpartyId, parties]
-  );
+  // Auto-fill transfer description ("تحويل من X إلى Y") when both accounts are selected
+  useEffect(() => {
+    if (!isOpen || type !== 'transfer') return;
+    if (!selectedCashAccount?.name || !selectedCounterpartyAccount?.name) return;
+    const routeText = formatBondTransferRoute({
+      type: 'transfer',
+      account_name: selectedCashAccount.name,
+      counterparty_account_name: selectedCounterpartyAccount.name,
+    });
+    const currentDesc = (watch('description') || '').trim();
+    if (currentDesc === '' || currentDesc === autoRouteDescRef.current) {
+      setValue('description', routeText);
+      autoRouteDescRef.current = routeText;
+    }
+  }, [isOpen, type, selectedCashAccount?.name, selectedCounterpartyAccount?.name, setValue, watch]);
 
-  const currentExchangeRate = Number(watch('exchange_rate')) || 1;
   const partyBalanceSummary = useMemo(() => {
     if (counterpartyType !== 'party' || !selectedParty) return null;
     return resolveBondPartyBalance({
@@ -253,8 +429,14 @@ export function useBondForm(
       bondType: type,
       bondCurrency: selectedCurrency,
       bondAmount: currencyConversion.enteredAmount,
-      exchangeRate: currentExchangeRate,
+      exchangeRate: effectiveFxRateForSettlement,
       exchangeOperator: currencyConversion.isDivide ? 'divide' : 'multiply',
+      ...(isCrossCurrency
+        ? {
+            settlementCurrency: effectiveSettlementCurrency,
+            settlementAmount: crossCurrencyCalc.settlementAmount,
+          }
+        : {}),
     });
   }, [
     counterpartyType,
@@ -262,8 +444,11 @@ export function useBondForm(
     type,
     selectedCurrency,
     currencyConversion.enteredAmount,
-    currentExchangeRate,
+    effectiveFxRateForSettlement,
     currencyConversion.isDivide,
+    isCrossCurrency,
+    effectiveSettlementCurrency,
+    crossCurrencyCalc.settlementAmount,
   ]);
 
   const selectedCommissionAccount = useMemo(
@@ -285,6 +470,12 @@ export function useBondForm(
     showPartyDropdown,
     setShowPartyDropdown,
     selectedCurrency,
+    settlementCurrency: effectiveSettlementCurrency,
+    isCrossCurrency,
+    settlementRate,
+    setSettlementRate,
+    crossCurrencyCalc,
+    handleSettlementCurrencyChange,
     counterpartyType,
     counterpartyId,
     selectedInvoiceId,

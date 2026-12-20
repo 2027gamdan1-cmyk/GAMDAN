@@ -1784,18 +1784,18 @@ html:root[data-preset] .alnadary-print-sheet .alnadary-tagline-line {
   color: #b91c1c !important;
 }
 
-html:root[data-preset] .alnadary-print-sheet table thead,
-html:root[data-preset] .alnadary-print-sheet table thead tr th {
+html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table thead,
+html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table thead tr th {
   background: #e5e7eb !important;
   background-color: #e5e7eb !important;
   color: #000000 !important;
   border-color: #000000 !important;
 }
 
-html:root[data-preset] .alnadary-print-sheet table tbody tr,
-html:root[data-preset] .alnadary-print-sheet table tbody tr:nth-child(even),
-html:root[data-preset] .alnadary-print-sheet table tbody tr td,
-html:root[data-preset] .alnadary-print-sheet table tbody tr td:first-child {
+html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table tbody tr,
+html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table tbody tr:nth-child(even),
+html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table tbody tr td,
+html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table tbody tr td:first-child {
   background: #ffffff !important;
   background-color: #ffffff !important;
   color: #000000 !important;
@@ -1827,30 +1827,30 @@ html:root[data-preset] .alnadary-print-sheet .alnadary-date-row {
     color: #0f172a !important;
   }
 
-  html:root[data-preset] table thead,
-  html:root[data-preset] table thead tr th {
+  html:root[data-preset] table:not(.alnadary-colored-table) thead,
+  html:root[data-preset] table:not(.alnadary-colored-table) thead tr th {
     background: #f1f5f9 !important;
     background-color: #f1f5f9 !important;
     color: #0f172a !important;
   }
 
-  html:root[data-preset] .alnadary-print-sheet table thead,
-  html:root[data-preset] .alnadary-print-sheet table thead tr th {
+  html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table thead,
+  html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table thead tr th {
     background: #e5e7eb !important;
     background-color: #e5e7eb !important;
     color: #000000 !important;
   }
 
-  html:root[data-preset] table tbody tr,
-  html:root[data-preset] table tbody tr:nth-child(even),
-  html:root[data-preset] table tbody tr td,
-  html:root[data-preset] table tbody tr td:first-child {
+  html:root[data-preset] table:not(.alnadary-colored-table) tbody tr,
+  html:root[data-preset] table:not(.alnadary-colored-table) tbody tr:nth-child(even),
+  html:root[data-preset] table:not(.alnadary-colored-table) tbody tr td,
+  html:root[data-preset] table:not(.alnadary-colored-table) tbody tr td:first-child {
     background: #ffffff !important;
     background-color: #ffffff !important;
     color: #0f172a !important;
   }
 
-  html:root[data-preset] .alnadary-print-sheet table tbody tr td {
+  html:root[data-preset] .alnadary-print-sheet:not(.alnadary-colored-statement) table tbody tr td {
     color: #000000 !important;
   }
 
@@ -2064,8 +2064,8 @@ html[data-preset='espresso-cream-blue'] .font-mono {
 
   /* حماية معاينة أوراق الطباعة على الشاشة لتبقى سوداء نقية على خلفية بيضاء */
   html.dark[data-preset='espresso-cream-blue'] :is(
-    .alnadary-print-sheet,
-    .pdf-capture-host,
+    .alnadary-print-sheet:not(.alnadary-colored-statement),
+    .pdf-capture-host:not(:has(.alnadary-colored-statement)),
     .printable-invoice-container,
     .quotation-print-root,
     #bond-printable-voucher,
@@ -2696,8 +2696,8 @@ html.dark[data-preset='espresso-cream-blue'] [data-inspector-subheader='true'] {
 
   /* حماية معاينة أوراق الطباعة لتبقى سوداء نقية على خلفية بيضاء دائماً */
   html[data-preset]:not([data-preset='espresso-cream-blue']) :is(
-    .alnadary-print-sheet,
-    .pdf-capture-host,
+    .alnadary-print-sheet:not(.alnadary-colored-statement),
+    .pdf-capture-host:not(:has(.alnadary-colored-statement)),
     .printable-invoice-container,
     .quotation-print-root,
     #bond-printable-voucher,

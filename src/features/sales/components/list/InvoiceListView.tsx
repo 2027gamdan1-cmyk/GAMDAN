@@ -181,7 +181,7 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
     async (e: React.MouseEvent, row: InvoiceListItem) => {
       e.stopPropagation();
       try {
-        const { generateInvoiceExcelBlob, exportInvoiceToExcel } =
+        const { generateInvoiceExcelBlob } =
           await import('../../../../core/utils/invoiceExcelExporter');
         const fullInvoice = await salesApi.getInvoiceDetails(row.id);
         const mappedItems = (fullInvoice.invoice_items ?? []).map(item => ({
@@ -191,6 +191,10 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
           unitPrice: Number(item.unit_price ?? 0),
           total: Number(item.total ?? 0),
         }));
+        const invCurrency = fullInvoice.currency_code || 'SAR';
+        const partyPhone = fullInvoice.parties?.phone || undefined;
+        const isReturn = fullInvoice.type === 'sale_return' || fullInvoice.type === 'return_sale';
+        const docLabel = isReturn ? 'مرتجع مبيعات' : 'فاتورة مبيعات';
         const data = {
           companyName: '',
           companyAddress: '',
@@ -202,15 +206,21 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
           items: mappedItems,
           subtotal: Number(fullInvoice.subtotal ?? row.total),
           totalAmount: row.total,
+          currency: invCurrency,
         };
         const blob = await generateInvoiceExcelBlob(data);
-        const file = new File([blob], `فاتورة_${row.invoiceNumber}.xlsx`, {
-          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        const { shareExcelViaWhatsApp } = await import('../../../../core/utils/shareUtils');
+        const result = await shareExcelViaWhatsApp({
+          blob,
+          fileName: `${isReturn ? 'مرتجع' : 'فاتورة'}_${row.invoiceNumber}.xlsx`,
+          shareTitle: `${docLabel} ${row.invoiceNumber}`,
+          shareText: `السلام عليكم ورحمة الله وبركاته، مرفق لكم ${docLabel} رقم ${row.invoiceNumber} — ${row.customerName || 'عميل نقدي'}.`,
+          ...(partyPhone ? { phone: partyPhone } : {}),
+          openWhatsAppOnDesktop: true,
         });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], title: `فاتورة ${row.invoiceNumber}` });
-        } else {
-          await exportInvoiceToExcel(data);
+        if (result === 'download_and_wa') {
+          showToast('تم تنزيل ملف Excel وفتح واتساب بنجاح', 'success');
+        } else if (result === 'downloaded') {
           showToast('تم تنزيل ملف Excel بنجاح', 'success');
         }
       } catch {

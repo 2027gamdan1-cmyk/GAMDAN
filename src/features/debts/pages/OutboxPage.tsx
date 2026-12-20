@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { MessageSquareWarning, Copy, Send } from 'lucide-react';
 import { useDebtMessageLog, useDebtFailedMessagesCount } from '../hooks/useDebtQueries';
 import { MESSAGE_STATUS_META } from '../lib/constants';
-import { buildWhatsAppLink } from '../lib/whatsapp';
+import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
+import { resolveWhatsAppPhone } from '@/core/utils/whatsapp';
 import StatusBadge from '../components/StatusBadge';
 import DebtQueryError from '../components/DebtQueryError';
 import MobileCardList, { MobileCardRow } from '../../../ui/base/MobileCardList';
@@ -14,9 +15,9 @@ const STATUS_FILTERS: Array<{ value: string; label: string }> = [
   { value: 'cancelled', label: 'ملغاة' },
 ];
 
-/** إعادة إرسال رسالة عبر واتساب — window.open متزامن بعد بناء رابط wa.me. */
+/** إعادة إرسال رسالة عبر واتساب — يفتح محادثة المستلم مباشرة على الهاتف والكمبيوتر. */
 const openWhatsAppResend = (recipient: string, text: string): void => {
-  window.open(buildWhatsAppLink(recipient, text), '_blank', 'noopener,noreferrer');
+  shareTextViaWhatsApp(text, resolveWhatsAppPhone(recipient));
 };
 
 /** نسخ نص الرسالة إلى الحافظة (لا يُعطّل تفاعل الواجهة عند رفض الإذن). */

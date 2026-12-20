@@ -2,6 +2,7 @@ import React from 'react';
 import { CustomizableTableWrapper } from '@/ui/table-settings/TableSettingsButton';
 import {
   ArrowDownCircle,
+  ArrowRightLeft,
   ArrowUpCircle,
   Download,
   Eye,
@@ -13,6 +14,7 @@ import type { Bond } from '../../types';
 import type { BondsPageTotals } from '../../hooks/useBondActions';
 import { cn, formatCurrency } from '../../../../core/utils';
 import { EntityInfoDot } from '../../../entity-inspector';
+import { formatBondTransferRoute } from '../../utils/bondTransferRoute';
 
 interface BondsTableViewProps {
   bonds: Bond[];
@@ -72,7 +74,15 @@ export const BondsTableView: React.FC<BondsTableViewProps> = ({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-          {bonds.map((bond, idx) => (
+          {bonds.map((bond, idx) => {
+            const isTransfer = bond.type === 'transfer';
+            const isReceipt = bond.type === 'receipt';
+            const routeText = formatBondTransferRoute(bond);
+            const hasCross =
+              Boolean(bond.settlement_currency_code) &&
+              bond.settlement_currency_code !== bond.currency_code &&
+              typeof bond.settlement_amount === 'number';
+            return (
             <tr
               key={bond.id}
               className="group cursor-pointer transition-colors hover:bg-blue-50/40 dark:hover:bg-blue-900/10"
@@ -89,13 +99,17 @@ export const BondsTableView: React.FC<BondsTableViewProps> = ({
                   <div
                     className={cn(
                       'rounded-md p-1',
-                      bond.type === 'receipt'
+                      isReceipt
                         ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20'
-                        : 'bg-rose-50 text-rose-600 dark:bg-rose-900/20'
+                        : isTransfer
+                          ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/20'
+                          : 'bg-rose-50 text-rose-600 dark:bg-rose-900/20'
                     )}
                   >
-                    {bond.type === 'receipt' ? (
+                    {isReceipt ? (
                       <ArrowDownCircle size={14} />
+                    ) : isTransfer ? (
+                      <ArrowRightLeft size={14} />
                     ) : (
                       <ArrowUpCircle size={14} />
                     )}
@@ -113,11 +127,7 @@ export const BondsTableView: React.FC<BondsTableViewProps> = ({
                       />
                     </div>
                     <span className="text-[10px] text-gray-400">
-                      {bond.type === 'receipt'
-                        ? 'قبض'
-                        : bond.type === 'payment'
-                          ? 'صرف'
-                          : 'تحويل'}
+                      {isReceipt ? 'قبض' : isTransfer ? 'تحويل' : 'صرف'}
                     </span>
                   </div>
                 </div>
@@ -125,23 +135,27 @@ export const BondsTableView: React.FC<BondsTableViewProps> = ({
               <td className="border border-slate-200/80 px-4 py-3 dark:border-slate-800/80">
                 <div className="flex flex-col">
                   <span className="text-xs font-bold text-gray-800 dark:text-slate-200">
-                    {bond.party_name || bond.account_name}
+                    {isTransfer
+                      ? bond.counterparty_account_name || '—'
+                      : bond.party_name || bond.counterparty_account_name || '—'}
                   </span>
-                  {bond.party_name && bond.account_name !== bond.party_name && (
-                    <span className="text-[10px] text-gray-400">{bond.account_name}</span>
+                  {isTransfer && (
+                    <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                      {routeText}
+                    </span>
                   )}
                 </div>
               </td>
               <td className="border border-slate-200/80 px-4 py-3 dark:border-slate-800/80">
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                  {bond.account_name}
+                  {bond.account_name || '—'}
                 </span>
               </td>
               <td
-                className="max-w-[220px] truncate border border-slate-200/80 px-4 py-3 text-xs text-gray-600 dark:border-slate-800/80 dark:text-slate-400"
-                title={bond.description}
+                className="max-w-[240px] truncate border border-slate-200/80 px-4 py-3 text-xs text-gray-600 dark:border-slate-800/80 dark:text-slate-400"
+                title={bond.description || routeText}
               >
-                {bond.description || '---'}
+                {bond.description || routeText || '---'}
               </td>
               <td className="border border-slate-200/80 px-3 py-3 text-center dark:border-slate-800/80">
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
@@ -153,13 +167,22 @@ export const BondsTableView: React.FC<BondsTableViewProps> = ({
                   <span
                     className={cn(
                       'text-xs font-black',
-                      bond.type === 'receipt' ? 'text-emerald-600' : 'text-rose-600'
+                      isReceipt
+                        ? 'text-emerald-600'
+                        : isTransfer
+                          ? 'text-blue-600'
+                          : 'text-rose-600'
                     )}
                   >
-                    {bond.type === 'receipt' ? '+' : '-'}
+                    {isReceipt ? '+' : isTransfer ? '⇄ ' : '-'}
                     {formatCurrency(bond.amount, bond.currency_code)}
                   </span>
-                  {bond.currency_code !== 'SAR' && bond.base_amount !== undefined && (
+                  {hasCross && bond.settlement_currency_code && (
+                    <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                      تسوية: {formatCurrency(bond.settlement_amount ?? 0, bond.settlement_currency_code)}
+                    </span>
+                  )}
+                  {!hasCross && bond.currency_code !== 'SAR' && bond.base_amount !== undefined && (
                     <span className="text-[10px] font-bold text-blue-500">
                       {formatCurrency(bond.base_amount, 'SAR')}
                     </span>
@@ -219,7 +242,8 @@ export const BondsTableView: React.FC<BondsTableViewProps> = ({
                 </div>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-slate-200 bg-slate-50/80 text-xs font-bold dark:border-slate-800 dark:bg-slate-900/80">

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   FileSpreadsheet,
   FileText,
@@ -8,9 +8,16 @@ import {
   Phone,
   Send,
   Share2,
+  Smartphone,
   X,
 } from 'lucide-react';
 import type { CompanyInfo } from '../../utils/statementExcelExporter';
+import {
+  buildCurrencyStatementFileName,
+  splitStatementEntriesByCurrency,
+  type CurrencyStatementGroup,
+} from '../../utils/statementCurrencySplit';
+import { buildWarmStatementGreeting } from '@/core/utils/whatsappGreeting';
 import type { StatementMovement } from '../../service';
 import type { Party, PartyType } from '../../types';
 import { useStatementWhatsApp } from './whatsapp/useStatementWhatsApp';
@@ -24,6 +31,7 @@ import {
   blobToBase64,
   isMobileShareDevice,
   normalizeWhatsAppPhone,
+  shareMultipleFilesViaWhatsApp,
   sharePdfViaWhatsApp,
 } from '@/core/utils/shareUtils';
 import { useFeedbackStore } from '@/features/feedback/store';
@@ -94,16 +102,35 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
   const pdfCaptureRef = useRef<HTMLDivElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [pdfRenderTarget, setPdfRenderTarget] = useState<{
+    currency: string;
+    movements: StatementMovement[];
+  } | null>(null);
+
+  const exportRole: 'customer' | 'supplier' = partyType === 'supplier' ? 'supplier' : 'customer';
+  const currencySplit = useMemo(
+    () => splitStatementEntriesByCurrency(movements, exportRole),
+    [movements, exportRole]
+  );
 
   if (!isOpen) return null;
 
   const waitForPdfHost = async () => {
     await new Promise<void>(resolve =>
-      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 120)))
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 140)))
     );
   };
 
-  const handleSharePdf = async () => {
+  const captureGroupPdf = async (group: CurrencyStatementGroup | null): Promise<Blob> => {
+    setPdfRenderTarget(
+      group ? { currency: group.currency, movements: group.movements } : { currency: 'ALL', movements }
+    );
+    await waitForPdfHost();
+    if (!pdfCaptureRef.current) throw new Error('Statement PDF element missing');
+    return generatePDFBlob(pdfCaptureRef.current);
+  };
+
+  const handleSharePdf = async (preferNativeShare = false) => {
     const cleanPhone = normalizeWhatsAppPhone(phone, party.name);
     if (!isValidPhone || cleanPhone.length < 9) {
       phoneInputRef.current?.focus();
@@ -111,51 +138,126 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
       return;
     }
 
-    const willUseGateway = Boolean(whatsappGatewayEnabled && party.company_id);
+    const willUseGateway = Boolean(!preferNativeShare && whatsappGatewayEnabled && party.company_id);
     // Open a blank tab synchronously inside the click handler on desktop browsers
     // so popup blockers do not block WhatsApp after async PDF generation.
     const preOpenedWindow =
-      !willUseGateway && !isMobileShareDevice() ? window.open('about:blank', '_blank') : null;
+      !willUseGateway && !preferNativeShare && !isMobileShareDevice()
+        ? window.open('about:blank', '_blank')
+        : null;
 
     setIsExportingPdf(true);
     try {
-      await waitForPdfHost();
-      if (!pdfCaptureRef.current) throw new Error('Statement PDF element missing');
-      const blob = await generatePDFBlob(pdfCaptureRef.current);
-      const pdfFileName = `كشف_حساب_${party.name.replace(/\s+/g, '_')}.pdf`;
-      const captionText = `مرفق كشف حساب: ${party.name} (${dateRangeText}) بصيغة PDF`;
+      const isDual = currencySplit.isDualOrMultiCurrency;
+      const targets =
+        currencySplit.groups.length > 0 ? currencySplit.groups : [null];
+      const generatedPdfs: Array<{ blob: Blob; fileName: string; currency: string; labelAr: string }> =
+        [];
+
+      for (const grp of targets) {
+        const blob = await captureGroupPdf(grp);
+        const curCode = grp ? grp.currency : 'ALL';
+        const fileName = buildCurrencyStatementFileName(
+          party.name,
+          curCode === 'ALL' ? 'SAR' : curCode,
+          'pdf',
+          isDual
+        );
+        generatedPdfs.push({
+          blob,
+          fileName,
+          currency: curCode,
+          labelAr: grp?.labelAr ?? '',
+        });
+      }
+
+      const greetingText = buildWarmStatementGreeting({
+        partyName: party.name,
+        partyType: exportRole,
+        companyName: company.name_ar || companyNameAr,
+        dateRangeText,
+        bankInfo: bankInfoText,
+        attachmentFormat: isDual ? 'PDF — كشفين منفصلين' : 'PDF',
+        isSeparateDualFiles: isDual,
+        currencies: currencySplit.groups.map(g => ({
+          currency: g.currency,
+          totalDebit: g.totalDebit,
+          totalCredit: g.totalCredit,
+          finalBalance: g.finalBalance,
+        })),
+      });
 
       if (willUseGateway && party.company_id) {
-        const documentBase64 = await blobToBase64(blob);
-        const sendRes = await messagingApi.sendDirectWhatsApp({
-          companyId: party.company_id,
-          toPhone: cleanPhone,
-          message: captionText,
-          eventType: 'share',
-          referenceId: party.id,
-          documentBase64,
-          documentName: pdfFileName,
-          mimeType: 'application/pdf',
-        });
-        if (sendRes.ok) {
-          showToast('تم إرسال كشف الحساب (PDF) مباشرة إلى واتساب العميل بنجاح!', 'success');
+        let allSent = true;
+        for (let i = 0; i < generatedPdfs.length; i++) {
+          const item = generatedPdfs[i];
+          if (!item) continue;
+          const documentBase64 = await blobToBase64(item.blob);
+          const perFileCaption = isDual
+            ? i === 0
+              ? `${greetingText}\n\n📎 مرفق (1/${generatedPdfs.length}): كشف حساب ${item.labelAr || item.currency}`
+              : `📎 مرفق (${i + 1}/${generatedPdfs.length}): كشف حساب مستقل لعملة ${item.labelAr || item.currency}`
+            : greetingText;
+          const sendRes = await messagingApi.sendDirectWhatsApp({
+            companyId: party.company_id,
+            toPhone: cleanPhone,
+            message: perFileCaption,
+            eventType: 'share',
+            referenceId: party.id,
+            documentBase64,
+            documentName: item.fileName,
+            mimeType: 'application/pdf',
+          });
+          if (!sendRes.ok) {
+            allSent = false;
+            break;
+          }
+        }
+        if (allSent) {
+          showToast(
+            isDual
+              ? 'تم إرسال كشفَي الحساب (PDF) المنفصلين لكل عملة مباشرة إلى واتساب العميل بنجاح!'
+              : 'تم إرسال كشف الحساب (PDF) مباشرة إلى واتساب العميل بنجاح!',
+            'success'
+          );
           return;
         }
       }
 
-      const result = await sharePdfViaWhatsApp({
-        blob,
-        fileName: pdfFileName,
-        shareTitle: `كشف حساب ${party.name}`,
-        shareText: captionText,
-        phone: cleanPhone,
-        openWhatsAppOnDesktop: true,
-        preOpenedWindow,
-      });
+      const result =
+        generatedPdfs.length > 1
+          ? await shareMultipleFilesViaWhatsApp({
+              files: generatedPdfs.map(f => ({
+                blob: f.blob,
+                fileName: f.fileName,
+                mimeType: 'application/pdf',
+              })),
+              shareText: greetingText,
+              phone: cleanPhone,
+              openWhatsAppOnDesktop: true,
+              preferNativeShare,
+              preOpenedWindow,
+            })
+          : await sharePdfViaWhatsApp({
+              blob: generatedPdfs[0]!.blob,
+              fileName: generatedPdfs[0]!.fileName,
+              shareTitle: `كشف حساب ${party.name}`,
+              shareText: greetingText,
+              phone: cleanPhone,
+              openWhatsAppOnDesktop: true,
+              preferNativeShare,
+              preOpenedWindow,
+            });
+
+      if (result === 'aborted') return;
       showToast(
         result === 'download_and_wa'
-          ? 'تم تنزيل كشف الحساب (PDF) وفتح محادثة العميل مباشرة في واتساب — أرفق الملف في المحادثة'
-          : 'تم فتح مشاركة ملف الـ PDF بنجاح',
+          ? isDual
+            ? 'تم تنزيل الكشوف المنفصلة (PDF) لكل عملة وفتح محادثة العميل مباشرة في واتساب — أرفق الملفات في المحادثة'
+            : 'تم تنزيل كشف الحساب (PDF) وفتح محادثة العميل مباشرة في واتساب — أرفق الملف في المحادثة'
+          : isDual
+            ? 'تمت مشاركة ملفات PDF المنفصلة بنجاح'
+            : 'تم فتح مشاركة ملف الـ PDF بنجاح',
         'success'
       );
     } catch (err) {
@@ -166,29 +268,48 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
       showToast('تعذر إنشاء ملف PDF لكشف الحساب', 'error');
     } finally {
       setIsExportingPdf(false);
+      setPdfRenderTarget(null);
     }
   };
 
   const handleDownloadPdfOnly = async () => {
     setIsExportingPdf(true);
     try {
-      await waitForPdfHost();
-      if (!pdfCaptureRef.current) throw new Error('Statement PDF element missing');
-      const blob = await generatePDFBlob(pdfCaptureRef.current);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `كشف_حساب_${party.name.replace(/\s+/g, '_')}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      showToast('تم تنزيل ملف PDF لكشف الحساب بنجاح', 'success');
+      const isDual = currencySplit.isDualOrMultiCurrency;
+      const targets =
+        currencySplit.groups.length > 0 ? currencySplit.groups : [null];
+      for (let i = 0; i < targets.length; i++) {
+        const grp = targets[i] ?? null;
+        const blob = await captureGroupPdf(grp);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = buildCurrencyStatementFileName(
+          party.name,
+          grp ? grp.currency : 'SAR',
+          'pdf',
+          isDual
+        );
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        if (i < targets.length - 1) {
+          await new Promise<void>(resolve => setTimeout(resolve, 300));
+        }
+      }
+      showToast(
+        isDual
+          ? 'تم تنزيل كشفين منفصلين PDF (لكل عملة كشف مستقل) بنجاح'
+          : 'تم تنزيل ملف PDF لكشف الحساب بنجاح',
+        'success'
+      );
     } catch (err) {
       console.error('Statement PDF download failed:', err);
       showToast('تعذر إنشاء ملف PDF لكشف الحساب', 'error');
     } finally {
       setIsExportingPdf(false);
+      setPdfRenderTarget(null);
     }
   };
 
@@ -203,7 +324,7 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="truncate text-sm font-bold text-white sm:text-base">
-                إرسال كشف الحساب عبر واتساب (Excel Grid)
+                إرسال كشف الحساب عبر واتساب (PDF / Excel)
               </h2>
               <p className="hidden text-xs text-emerald-100 sm:block">
                 كشف حساب تفصيلي منظم وعصري مع تفريق كامل بين الريال السعودي والريال اليمني
@@ -340,6 +461,16 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
           </div>
         </div>
 
+        {/* Dual-Currency Auto-Split Notice */}
+        {currencySplit.isDualOrMultiCurrency && (
+          <div className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+            <span>
+              ⚡ تم اكتشاف عملات متعددة ({currencySplit.groups.map(g => g.currency).join(' + ')}) — سيتم إنشاء وإرسال{' '}
+              <strong>{currencySplit.groups.length} كشوف منفصلة تلقائياً</strong> (كشف مستقل لكل عملة).
+            </span>
+          </div>
+        )}
+
         {/* Tab Navigation */}
         <div className="flex flex-wrap gap-1 border-b border-[var(--app-border)] bg-slate-100/70 p-2 dark:bg-slate-800/40">
           <button
@@ -435,8 +566,21 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
                     className="inline-flex items-center gap-2 rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-xs font-bold text-blue-700 shadow-sm transition-all hover:bg-blue-50 active:scale-95 disabled:opacity-60 dark:border-blue-800 dark:bg-slate-800 dark:text-blue-300"
                   >
                     <FileText size={15} />
-                    <span>تنزيل PDF فقط</span>
+                    <span>{currencySplit.isDualOrMultiCurrency ? 'تنزيل كشفَي PDF' : 'تنزيل PDF فقط'}</span>
                   </button>
+                  {isMobileShareDevice() && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleSharePdf(true);
+                      }}
+                      disabled={isExportingPdf}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800 shadow-sm transition-all hover:bg-emerald-100 active:scale-95 disabled:opacity-60 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                    >
+                      <Smartphone size={14} />
+                      <span>مشاركة الملفات عبر تطبيقات الهاتف</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -447,6 +591,9 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
               isExportingExcel={isExportingExcel}
               onShareExcel={() => {
                 void handleShareExcel();
+              }}
+              onShareExcelNative={() => {
+                void handleShareExcel(true);
               }}
               onDownloadExcel={() => {
                 void handleDownloadExcel();
@@ -519,7 +666,7 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
         <PdfCaptureHost innerRef={pdfCaptureRef}>
           <StatementPrintSheet
             forPdf
-            currency="ALL"
+            currency={pdfRenderTarget?.currency ?? 'ALL'}
             company={{
               nameAr: company.name_ar || companyNameAr,
               nameEn: '',
@@ -530,11 +677,15 @@ export const StatementWhatsAppModal: React.FC<StatementWhatsAppModalProps> = ({
               headerText: '',
               logoUrl: company.logo_url || undefined,
             }}
-            partyType={partyType}
+            partyType={exportRole}
             partyName={party.name}
             partyPhone={party.phone || undefined}
-            movements={movements}
-            printSubtitle={`الفترة: ${dateRangeText}`}
+            movements={pdfRenderTarget?.movements ?? movements}
+            printSubtitle={
+              pdfRenderTarget && pdfRenderTarget.currency !== 'ALL'
+                ? `كشف حساب ${pdfRenderTarget.currency === 'SAR' ? 'الريال السعودي (SAR)' : pdfRenderTarget.currency === 'YER' ? 'الريال اليمني (YER)' : pdfRenderTarget.currency} — ${dateRangeText}`
+                : `الفترة: ${dateRangeText}`
+            }
           />
         </PdfCaptureHost>
       )}

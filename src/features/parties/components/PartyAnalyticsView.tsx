@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import type { Party, PartyType } from '../types';
 import { formatCurrency, cn } from '../../../core/utils';
-import { buildWhatsAppLink, hasValidWhatsAppPhone } from '../../debts/lib/whatsapp';
+import { hasValidWhatsAppPhone, resolveWhatsAppPhone } from '@/core/utils/whatsapp';
+import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
+import { buildWarmStatementGreeting } from '@/core/utils/whatsappGreeting';
 import { CustomerCreditAnalyticsDashboard } from './analytics/CustomerCreditAnalyticsDashboard';
 
 interface PartyAnalyticsViewProps {
@@ -271,16 +273,37 @@ export const PartyAnalyticsView: React.FC<PartyAnalyticsViewProps> = ({
                         </td>
                         <td className="py-2.5 text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            {hasValidWhatsAppPhone(party.phone) && (
+                            {hasValidWhatsAppPhone(resolveWhatsAppPhone(party.phone, party.name)) && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const message = `مرحباً ${party.name}، نود تذكيركم بلطف برصيد حسابكم الحالي وقدره ${formatCurrency(bal)} لدى المنشأة. يرجى التكرم بالاطلاع والتسوية. شاكرين لكم حسن تعاونكم.`;
-                                  window.open(
-                                    buildWhatsAppLink(party.phone!, message),
-                                    '_blank',
-                                    'noopener,noreferrer'
+                                  const targetPhone = resolveWhatsAppPhone(party.phone, party.name);
+                                  const byCurr = (party.balances_by_currency ?? []).filter(
+                                    c => Math.abs(Number(c.balance) || 0) > 0.01
                                   );
+                                  const message = buildWarmStatementGreeting({
+                                    partyName: party.name,
+                                    partyType,
+                                    isBalanceSummaryOnly: true,
+                                    isSeparateDualFiles: false,
+                                    currencies:
+                                      byCurr.length > 0
+                                        ? byCurr.map(c => ({
+                                            currency: c.currency,
+                                            // balances_by_currency uses (debit - credit); flip for suppliers so positive = owed TO supplier
+                                            finalBalance:
+                                              partyType === 'supplier'
+                                                ? -(Number(c.balance) || 0)
+                                                : Number(c.balance) || 0,
+                                          }))
+                                        : [
+                                            {
+                                              currency: 'SAR',
+                                              finalBalance: bal,
+                                            },
+                                          ],
+                                  });
+                                  shareTextViaWhatsApp(message, targetPhone);
                                 }}
                                 className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 dark:hover:bg-emerald-900/60"
                                 title="مطالبة سريعة عبر واتساب"

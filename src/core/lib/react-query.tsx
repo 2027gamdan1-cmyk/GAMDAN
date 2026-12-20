@@ -248,6 +248,7 @@ async function runSyncQueueBatch(queryClient: QueryClient): Promise<void> {
       await processSingleQueuedMutation(queryClient, mutation, processSyncMutation);
     }
     invalidateByPreset(queryClient, 'sale');
+    invalidateByPreset(queryClient, 'purchase');
     invalidateByPreset(queryClient, 'bond');
     invalidateByPreset(queryClient, 'expense');
   } finally {

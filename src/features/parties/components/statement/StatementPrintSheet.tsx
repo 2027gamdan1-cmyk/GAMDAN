@@ -79,7 +79,9 @@ const buildCurrencySection = (
   items: StatementMovement[],
   isCustomer: boolean
 ): CurrencySectionSummary => {
-  const openingRow = items.find(m => m.is_bf === 1 || m.type === 'opening_balance');
+  const openingRow = items.find(
+    m => m.is_bf === 1 || m.type === 'opening_balance' || m.type === 'brought_forward'
+  );
   const openingBalance = openingRow
     ? isCustomer
       ? (Number(openingRow.debit) || 0) - (Number(openingRow.credit) || 0)
@@ -93,18 +95,22 @@ const buildCurrencySection = (
   const rows = items.map(m => {
     const debit = Number(m.debit) || 0;
     const credit = Number(m.credit) || 0;
-    const isOpeningRow = m.is_bf === 1 || m.type === 'opening_balance';
+    const isOpeningRow =
+      m.is_bf === 1 || m.type === 'opening_balance' || m.type === 'brought_forward';
     if (!isOpeningRow) {
       totalDebit += debit;
       totalCredit += credit;
     }
     const delta = isCustomer ? debit - credit : credit - debit;
     running = running + delta;
+    // Prefer server-authoritative m.balance when present so filtered/selected prints stay accurate
+    const authoritativeBal =
+      typeof m.balance === 'number' && Number.isFinite(m.balance) ? m.balance : running;
     return {
       ...m,
       debit,
       credit,
-      computedBalance: running,
+      computedBalance: authoritativeBal,
     };
   });
 
@@ -151,7 +157,7 @@ export const StatementPrintSheet: React.FC<StatementPrintSheetProps> = ({
   showScreenHeader = false,
 }) => {
   const currentDate = formatLocalDate();
-  const isCustomer = partyType === 'customer';
+  const isCustomer = partyType !== 'supplier';
   const docTitle =
     printSubtitle || (isCustomer ? 'كشف حساب عميل' : 'كشف حساب مورد');
 
@@ -229,9 +235,17 @@ export const StatementPrintSheet: React.FC<StatementPrintSheetProps> = ({
     ],
   };
 
+  const currencyHeaderBg = (code: string): string => {
+    if (code === 'YER') return '#065f46';
+    if (code === 'USD') return '#4c1d95';
+    if (code === 'SAR') return '#1e3a8a';
+    return '#334155';
+  };
+
   const printBody = (
     <AlNadaryPrintShell
       {...commonHeaderProps}
+      className="alnadary-colored-statement"
       showDefaultTerms={false}
       signatures={['مطابقة العميل / المورد', 'المحاسب', 'الختم والاعتماد']}
     >
@@ -308,15 +322,69 @@ export const StatementPrintSheet: React.FC<StatementPrintSheetProps> = ({
               </div>
             )}
 
-            <table className="alnadary-table">
+            <table className="alnadary-table alnadary-colored-table">
               <thead>
                 <tr>
-                  <th style={{ width: '13%' }}>التاريخ</th>
-                  <th style={{ width: '14%' }}>رقم الفاتورة / السند</th>
-                  <th style={{ width: '37%' }}>البيان</th>
-                  <th style={{ width: '12%' }}>مدين ({sec.currency})</th>
-                  <th style={{ width: '12%' }}>دائن ({sec.currency})</th>
-                  <th style={{ width: '12%' }}>الرصيد ({sec.currency})</th>
+                  <th
+                    style={{
+                      width: '13%',
+                      backgroundColor: currencyHeaderBg(sec.currency),
+                      color: '#ffffff',
+                      borderColor: currencyHeaderBg(sec.currency),
+                    }}
+                  >
+                    التاريخ
+                  </th>
+                  <th
+                    style={{
+                      width: '14%',
+                      backgroundColor: currencyHeaderBg(sec.currency),
+                      color: '#ffffff',
+                      borderColor: currencyHeaderBg(sec.currency),
+                    }}
+                  >
+                    رقم الفاتورة / السند
+                  </th>
+                  <th
+                    style={{
+                      width: '37%',
+                      backgroundColor: currencyHeaderBg(sec.currency),
+                      color: '#ffffff',
+                      borderColor: currencyHeaderBg(sec.currency),
+                    }}
+                  >
+                    البيان
+                  </th>
+                  <th
+                    style={{
+                      width: '12%',
+                      backgroundColor: currencyHeaderBg(sec.currency),
+                      color: '#ffffff',
+                      borderColor: currencyHeaderBg(sec.currency),
+                    }}
+                  >
+                    مدين ({sec.currency})
+                  </th>
+                  <th
+                    style={{
+                      width: '12%',
+                      backgroundColor: currencyHeaderBg(sec.currency),
+                      color: '#ffffff',
+                      borderColor: currencyHeaderBg(sec.currency),
+                    }}
+                  >
+                    دائن ({sec.currency})
+                  </th>
+                  <th
+                    style={{
+                      width: '12%',
+                      backgroundColor: currencyHeaderBg(sec.currency),
+                      color: '#ffffff',
+                      borderColor: currencyHeaderBg(sec.currency),
+                    }}
+                  >
+                    الرصيد ({sec.currency})
+                  </th>
                 </tr>
               </thead>
               <tbody>

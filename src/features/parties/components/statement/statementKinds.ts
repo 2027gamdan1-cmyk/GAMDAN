@@ -8,6 +8,8 @@ export type StatementKindKey =
   | 'purchase_return'
   | 'receipt_voucher'
   | 'payment_voucher'
+  | 'expense'
+  | 'reversal'
   | 'invoice_payment'
   | 'opening_balance'
   | 'other';
@@ -94,6 +96,28 @@ const KINDS: Record<StatementKindKey, StatementKind> = {
     printBar: '#e11d48',
     printText: '#9f1239',
   },
+  expense: {
+    key: 'expense',
+    label: 'مصروف محمّل',
+    rowClass:
+      'bg-violet-100 border-r-[4px] border-r-violet-600 dark:bg-violet-950/40 dark:border-r-violet-400',
+    chipClass: 'bg-violet-600 text-white dark:bg-violet-500',
+    dotClass: 'bg-violet-600',
+    printBg: '#ede9fe',
+    printBar: '#7c3aed',
+    printText: '#5b21b6',
+  },
+  reversal: {
+    key: 'reversal',
+    label: 'قيد عكسي / إلغاء',
+    rowClass:
+      'bg-stone-100 border-r-[4px] border-r-stone-500 dark:bg-stone-900/50 dark:border-r-stone-400',
+    chipClass: 'bg-stone-600 text-white dark:bg-stone-500',
+    dotClass: 'bg-stone-500',
+    printBg: '#f5f5f4',
+    printBar: '#78716c',
+    printText: '#44403c',
+  },
   invoice_payment: {
     key: 'invoice_payment',
     label: 'سداد فاتورة',
@@ -135,6 +159,8 @@ export const STATEMENT_KIND_LEGEND_ORDER: Record<PartyType, StatementKindKey[]> 
     'sales_return',
     'receipt_voucher',
     'payment_voucher',
+    'expense',
+    'reversal',
     'invoice_payment',
     'opening_balance',
     'other',
@@ -144,6 +170,8 @@ export const STATEMENT_KIND_LEGEND_ORDER: Record<PartyType, StatementKindKey[]> 
     'purchase_return',
     'payment_voucher',
     'receipt_voucher',
+    'expense',
+    'reversal',
     'invoice_payment',
     'opening_balance',
     'other',
@@ -155,6 +183,8 @@ export const STATEMENT_KIND_LEGEND_ORDER: Record<PartyType, StatementKindKey[]> 
     'purchase_return',
     'receipt_voucher',
     'payment_voucher',
+    'expense',
+    'reversal',
     'invoice_payment',
     'opening_balance',
     'other',
@@ -166,6 +196,8 @@ export const STATEMENT_KIND_LEGEND_ORDER: Record<PartyType, StatementKindKey[]> 
     'purchase_return',
     'receipt_voucher',
     'payment_voucher',
+    'expense',
+    'reversal',
     'invoice_payment',
     'opening_balance',
     'other',
@@ -215,8 +247,10 @@ export function getStatementKind(row: KindRow, partyType: PartyType = 'customer'
   const has = (...words: string[]): boolean => words.some(w => all.includes(w));
 
   if (has('opening', 'افتتاح', 'رصيد سابق', 'رصيد ما قبل', 'رصيد مرحل')) return KINDS.opening_balance;
+  if (has('void', 'reversal', 'عكسي', 'إلغاء')) return KINDS.reversal;
+  if (has('expense', 'مصروف')) return KINDS.expense;
   const isPurchase = has('purchase', 'مشتريات', 'شراء');
-  if (has('return', 'مرتجع', 'void')) {
+  if (has('return', 'مرتجع')) {
     return isPurchase ? KINDS.purchase_return : KINDS.sales_return;
   }
   if (has('invoice', 'فاتورة', 'sale', 'مبيعات')) {

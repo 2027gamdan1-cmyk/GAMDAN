@@ -292,10 +292,12 @@ export const useStatementController = ({
     [queryPartyType, selectedParty?.type]
   );
 
+  // Fetch ALL currencies in one authoritative call so dual-currency exports/WhatsApp
+  // never lose the other currency or corrupt server running balances.
   const { data: statement, isLoading } = useStatement(selectedPartyId, effectivePartyType, {
     startDate,
     endDate,
-    currencyCode: selectedCurrency,
+    currencyCode: 'ALL',
   });
 
   const storageKey = selectedPartyId
@@ -676,6 +678,7 @@ export const useStatementController = ({
     searchQuery,
     setSearchQuery,
     movements,
+    canonicalAllMovements: movements,
     chronologicalFilteredMovements,
     filteredMovements,
     chronologicalSelectedMovements,

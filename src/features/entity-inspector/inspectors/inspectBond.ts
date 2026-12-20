@@ -21,7 +21,8 @@ export async function inspectBond(id: string): Promise<InspectedEntityData> {
         `
         *,
         party:parties!fk_payments_company_party(id, name, phone, type),
-        account:accounts!fk_payments_company_account(id, name_ar, code)
+        account:accounts!fk_payments_company_account(id, name_ar, code),
+        counterparty_account:accounts!payments_counterparty_account_id_fkey(id, name_ar, code)
       `
       )
       .eq('id', id)
@@ -61,7 +62,7 @@ export async function inspectBond(id: string): Promise<InspectedEntityData> {
     {
       label: 'مبلغ السند',
       value: formatCurrency(amount, curr),
-      tone: b.type === 'receipt' ? 'emerald' : 'rose',
+      tone: b.type === 'receipt' ? 'emerald' : b.type === 'transfer' ? 'blue' : 'rose',
     },
     {
       label: 'نوع السند',
@@ -85,21 +86,50 @@ export async function inspectBond(id: string): Promise<InspectedEntityData> {
     { section: 'بيانات السند', label: 'نوع السند', value: translateBondType(b.type) },
     { section: 'بيانات السند', label: 'تاريخ السند', value: formatDateShort(b.payment_date), mono: true },
     { section: 'بيانات السند', label: 'الحالة', value: translateStatus(b.status || 'posted').label },
+    ...(b.type !== 'transfer' || b.party?.id
+      ? [
+          {
+            section: 'الأطراف والحسابات',
+            label: 'الطرف / الجهة',
+            value: dash(b.party?.name),
+            target: b.party?.id
+              ? { type: 'party' as const, id: b.party.id, label: b.party.name, subType: b.party.type }
+              : undefined,
+          },
+        ]
+      : []),
     {
       section: 'الأطراف والحسابات',
-      label: 'الطرف / الجهة',
-      value: dash(b.party?.name),
-      target: b.party?.id
-        ? { type: 'party', id: b.party.id, label: b.party.name, subType: b.party.type }
-        : undefined,
-    },
-    {
-      section: 'الأطراف والحسابات',
-      label: 'الصندوق / الحساب',
+      label: b.type === 'transfer' ? 'الحساب المحول منه (المصدر)' : 'الصندوق / الحساب',
       value: b.account ? `${b.account.code ? `[${b.account.code}] ` : ''}${b.account.name_ar}` : '—',
       target: b.account?.id ? { type: 'account', id: b.account.id, label: b.account.name_ar } : undefined,
     },
-    { section: 'القيمة المالية', label: 'المبلغ', value: formatCurrency(amount, curr), mono: true, tone: b.type === 'receipt' ? 'emerald' : 'rose' },
+    ...(b.counterparty_account
+      ? [
+          {
+            section: 'الأطراف والحسابات',
+            label: b.type === 'transfer' ? 'الحساب المحول إليه (الوجهة)' : 'الحساب المقابل',
+            value: `${b.counterparty_account.code ? `[${b.counterparty_account.code}] ` : ''}${b.counterparty_account.name_ar}`,
+            target: {
+              type: 'account' as const,
+              id: b.counterparty_account.id,
+              label: b.counterparty_account.name_ar,
+            },
+          },
+        ]
+      : []),
+    { section: 'القيمة المالية', label: 'المبلغ', value: formatCurrency(amount, curr), mono: true, tone: b.type === 'receipt' ? 'emerald' : b.type === 'transfer' ? 'blue' : 'rose' },
+    ...(b.settlement_currency_code && b.settlement_currency_code.toUpperCase().trim() !== curr.toUpperCase().trim() && b.settlement_amount
+      ? [
+          {
+            section: 'القيمة المالية',
+            label: 'تسوية حساب الطرف',
+            value: formatCurrency(Number(b.settlement_amount), b.settlement_currency_code),
+            mono: true,
+            tone: 'blue' as const,
+          },
+        ]
+      : []),
     { section: 'القيمة المالية', label: 'العملة وسعر الصرف', value: `${curr} (${b.exchange_rate ?? 1})`, mono: true },
     { section: 'القيمة المالية', label: 'طريقة الدفع', value: translatePaymentMethod(b.payment_method) },
     ...(b.notes ? [{ section: 'البيان', label: 'البيان / الملاحظات', value: String(b.notes) }] : []),
@@ -113,7 +143,10 @@ export async function inspectBond(id: string): Promise<InspectedEntityData> {
   return {
     type: 'bond',
     title: `${translateBondType(b.type)} #${dash(b.payment_number)}`,
-    subtitle: `${dash(b.party?.name || b.account?.name_ar)} • ${formatDateShort(b.payment_date)}`,
+    subtitle:
+      b.type === 'transfer' && b.account?.name_ar && b.counterparty_account?.name_ar
+        ? `تحويل من ${b.account.name_ar} إلى ${b.counterparty_account.name_ar} • ${formatDateShort(b.payment_date)}`
+        : `${dash(b.party?.name || b.counterparty_account?.name_ar || b.account?.name_ar)} • ${formatDateShort(b.payment_date)}`,
     code: b.payment_number || undefined,
     badge: translateStatus(b.status || 'posted'),
     kpis,

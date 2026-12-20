@@ -65,6 +65,7 @@ export const PartyBalanceCard: React.FC<PartyBalanceCardProps> = ({
   const {
     previous,
     previousDirection,
+    previousNativeInBondCurrency,
     afterInBondCurrency,
     afterDirection,
     convertedAfterApprox,
@@ -167,7 +168,12 @@ export const PartyBalanceCard: React.FC<PartyBalanceCardProps> = ({
             <div className="mt-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
               {bondType === 'receipt' ? 'بعد خصم سند القبض' : 'بعد إضافة سند الصرف'}{' '}
               <span dir="ltr" className="font-mono font-black">
-                {formatCurrency(enteredAmount, bondCurrency)}
+                {formatCurrency(
+                  previous.matchesInvoiceCurrency
+                    ? Math.abs(afterInBondCurrency - previousNativeInBondCurrency)
+                    : enteredAmount,
+                  bondCurrency
+                )}
               </span>
             </div>
           </div>

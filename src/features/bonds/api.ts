@@ -31,19 +31,32 @@ function pickOptionalBondFields(
     opt.p_commission_amount = data.commission_amount;
     opt.p_commission_account_id = data.commission_account_id;
   }
+  const bondCur = (data.currency_code || 'SAR').toUpperCase().trim();
+  const settleCur = isNonEmptyStr(data.settlement_currency_code)
+    ? data.settlement_currency_code.toUpperCase().trim()
+    : '';
+  if (settleCur !== '' && settleCur !== bondCur) {
+    opt.p_settlement_currency_code = settleCur;
+    if (isPosNum(data.settlement_amount)) opt.p_settlement_amount = data.settlement_amount;
+    if (isPosNum(data.settlement_exchange_rate)) {
+      opt.p_settlement_exchange_rate = data.settlement_exchange_rate;
+    }
+  }
   return opt;
 }
 
-function buildBondRpcParams(
+export function buildBondRpcParams(
   companyId: string,
   userId: string,
-  data: BondFormData & { branchId?: string | null; idempotency_key?: string }
+  data: BondFormData & { branchId?: string | null; idempotency_key?: string; idempotencyKey?: string }
 ): CreateFinancialBondArgs {
   const paymentType =
     data.type === 'receipt' ? 'receipt' : data.type === 'transfer' ? 'transfer' : 'disbursement';
   const idempotencyKey = isNonEmptyStr(data.idempotency_key)
     ? data.idempotency_key
-    : crypto.randomUUID();
+    : isNonEmptyStr(data.idempotencyKey)
+      ? data.idempotencyKey
+      : crypto.randomUUID();
 
   return {
     p_bond_type: paymentType,
@@ -98,9 +111,11 @@ export const bondsApi = {
       .from('payments')
       .select(
         `id, payment_number, payment_date, created_at, amount, currency_code, exchange_rate,
-         payment_method, type, notes, status, party_id,
-         party:parties!fk_payments_company_party(name, phone),
-         account:accounts!fk_payments_company_account(name_ar, code)`,
+         settlement_currency_code, settlement_amount, settlement_exchange_rate,
+         payment_method, type, notes, status, party_id, account_id, counterparty_account_id,
+         party:parties!fk_payments_company_party(name, phone, type),
+         account:accounts!fk_payments_company_account(name_ar, code),
+         counterparty_account:accounts!payments_counterparty_account_id_fkey(name_ar, code)`,
         { count: 'exact' }
       )
       .eq('company_id', companyId)
@@ -134,13 +149,19 @@ export const bondsApi = {
         amount,
         currency_code,
         exchange_rate,
+        settlement_currency_code,
+        settlement_amount,
+        settlement_exchange_rate,
         payment_method,
         type,
         notes,
         status,
         party_id,
-        party:parties!fk_payments_company_party(name),
-        account:accounts!fk_payments_company_account(name_ar, code)
+        account_id,
+        counterparty_account_id,
+        party:parties!fk_payments_company_party(name, phone, type),
+        account:accounts!fk_payments_company_account(name_ar, code),
+        counterparty_account:accounts!payments_counterparty_account_id_fkey(name_ar, code)
       `
       )
       .eq('id', bondId)
@@ -156,7 +177,11 @@ export const bondsApi = {
       throw new Error('يجب اختيار الحسابات المطلوبة');
     }
 
-    if (data.amount <= 0) {
+    const effectiveEnteredAmt =
+      (data.currency_code || 'SAR').toUpperCase() !== 'SAR' && (data.foreign_amount ?? 0) > 0
+        ? (data.foreign_amount ?? 0)
+        : data.amount;
+    if (effectiveEnteredAmt <= 0) {
       throw new Error('لا يمكن إنشاء سند بقيمة صفر أو قيمة سالبة');
     }
 

@@ -13,7 +13,9 @@ import type { Column } from '../../../ui/common/ExcelTable';
 import Avatar from '../../../ui/base/Avatar';
 import { formatCurrency, cn } from '../../../core/utils';
 import { useTranslation } from '../../../lib/hooks/useTranslation';
-import { buildWhatsAppLink, hasValidWhatsAppPhone } from '../../debts/lib/whatsapp';
+import { hasValidWhatsAppPhone, resolveWhatsAppPhone } from '@/core/utils/whatsapp';
+import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
+import { buildWarmStatementGreeting } from '@/core/utils/whatsappGreeting';
 import { EntityInfoDot } from '../../entity-inspector';
 import {
   classifyPartyBalance,
@@ -283,22 +285,28 @@ export function usePartiesColumns({
         header: t('actions'),
         accessor: (row: Party) => (
           <div className="flex items-center justify-center gap-1">
-            {hasValidWhatsAppPhone(row.phone) && (
+            {hasValidWhatsAppPhone(resolveWhatsAppPhone(row.phone, row.name)) && (
               <button
                 type="button"
                 onClick={e => {
                   e.stopPropagation();
+                  const targetPhone = resolveWhatsAppPhone(row.phone, row.name);
                   const activeCurrencies = getPartyActiveCurrencies(row);
-                  const debtParts = activeCurrencies
-                    .filter(c => c.balance > PARTY_BALANCE_EPSILON)
-                    .map(c => formatCurrency(c.balance, c.currency));
-                  const msg =
-                    partyType === 'customer'
-                      ? debtParts.length > 0
-                        ? `مرحباً ${row.name}، نود تذكيركم برصيد حسابكم الحالي: ${debtParts.join(' و ')}.`
-                        : `مرحباً ${row.name}، نأمل أن تكونوا بخير.`
-                      : `مرحباً ${row.name}، بخصوص حسابات التوريد والمشتريات.`;
-                  window.open(buildWhatsAppLink(row.phone!, msg), '_blank', 'noopener,noreferrer');
+                  const msg = buildWarmStatementGreeting({
+                    partyName: row.name,
+                    partyType,
+                    isBalanceSummaryOnly: true,
+                    isSeparateDualFiles: false,
+                    currencies:
+                      activeCurrencies.length > 0
+                        ? activeCurrencies.map(c => ({
+                            currency: c.currency,
+                            // balances_by_currency uses (debit - credit); flip for suppliers so positive = owed TO supplier
+                            finalBalance: partyType === 'supplier' ? -c.balance : c.balance,
+                          }))
+                        : [{ currency: 'SAR', finalBalance: 0 }],
+                  });
+                  shareTextViaWhatsApp(msg, targetPhone);
                 }}
                 className="rounded-lg border border-transparent p-1.5 text-emerald-600 transition-colors hover:border-emerald-200 hover:bg-emerald-50 dark:hover:border-emerald-800/50 dark:hover:bg-emerald-900/20"
                 title="مراسلة عبر واتساب (بأرصدة كل عملة على حدة)"

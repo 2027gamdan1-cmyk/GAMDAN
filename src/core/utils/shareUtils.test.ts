@@ -194,7 +194,7 @@ describe('sharePdfViaWhatsApp & shareExcelViaWhatsApp', () => {
     expect(sanitizeExcelFileName('كشف/عميل')).toBe('كشف_عميل.xlsx');
   });
 
-  it('shares ONLY { files: [file] } on mobile when navigator.canShare supports PDF', async () => {
+  it('shares { files: [file], text } on mobile when preferNativeShare is true and navigator.canShare supports PDF', async () => {
     setUserAgent(MOBILE_UA);
     const canShare = vi.fn().mockReturnValue(true);
     const share = vi.fn().mockResolvedValue(undefined);
@@ -207,6 +207,7 @@ describe('sharePdfViaWhatsApp & shareExcelViaWhatsApp', () => {
       shareTitle: 'فاتورة #101',
       shareText: 'مرفق فاتورة رقم 101 بصيغة PDF',
       phone: '0501234567',
+      preferNativeShare: true,
     });
 
     expect(result).toBe('native');
@@ -215,8 +216,29 @@ describe('sharePdfViaWhatsApp & shareExcelViaWhatsApp', () => {
     expect(payload.files).toHaveLength(1);
     expect(payload.files[0].name).toBe('فاتورة_101.pdf');
     expect(payload.files[0].type).toBe('application/pdf');
-    expect(payload.text).toBeUndefined();
+    expect(payload.text).toBe('مرفق فاتورة رقم 101 بصيغة PDF');
     expect(payload.title).toBeUndefined();
+  });
+
+  it('jumps directly to customer WhatsApp chat on mobile when phone is valid', async () => {
+    setUserAgent(MOBILE_UA);
+    const share = vi.fn().mockResolvedValue(undefined);
+    (navigator as unknown as { canShare: unknown }).canShare = vi.fn().mockReturnValue(true);
+    (navigator as unknown as { share: unknown }).share = share;
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    const result = await sharePdfViaWhatsApp({
+      blob: pdfBlob,
+      fileName: 'كشف_حساب',
+      shareTitle: 'كشف حساب',
+      shareText: 'السلام عليكم ورحمة الله وبركاته',
+      phone: '0501234567',
+    });
+
+    expect(result).toBe('download_and_wa');
+    expect(share).not.toHaveBeenCalled();
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(String(openSpy.mock.calls[0][0])).toContain('https://wa.me/966501234567?text=');
   });
 
   it('returns aborted cleanly on mobile AbortError', async () => {

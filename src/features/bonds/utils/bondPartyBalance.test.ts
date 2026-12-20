@@ -195,5 +195,43 @@ describe('bondPartyBalance', () => {
       expect(snapshot?.afterBalance).toBe(-600);
       expect(snapshot?.afterDirection.label).toBe('له');
     });
+
+    it('normalizes supplier-flipped positive statement balances (10,000 له -> 6,000 له)', () => {
+      const snapshot = resolveVoucherBalanceFromStatement({
+        movements: [
+          {
+            id: '1',
+            ref: 'PINV-10',
+            reference_id: 'pinv-10',
+            debit: 0,
+            credit: 10000,
+            balance: 10000, // supplier statement positive = owed TO supplier
+            currency: 'SAR',
+          },
+          {
+            id: '2',
+            ref: 'PV-2026-010',
+            reference_id: 'bond-pay-10',
+            debit: 4000,
+            credit: 0,
+            balance: 6000, // supplier statement positive = 6,000 still owed TO supplier
+            currency: 'SAR',
+          },
+        ],
+        bondId: 'bond-pay-10',
+        paymentNumber: 'PV-2026-010',
+        bondCurrency: 'SAR',
+        bondType: 'payment',
+        bondAmount: 4000,
+        bondStatus: 'posted',
+        partyType: 'supplier',
+      });
+
+      expect(snapshot?.source).toBe('statement_exact');
+      expect(snapshot?.previousBalance).toBe(-10000);
+      expect(snapshot?.previousDirection.label).toBe('له');
+      expect(snapshot?.afterBalance).toBe(-6000);
+      expect(snapshot?.afterDirection.label).toBe('له');
+    });
   });
 });

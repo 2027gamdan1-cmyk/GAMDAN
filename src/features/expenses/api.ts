@@ -52,6 +52,9 @@ const fetchDirectExpensesFallback = async (
         recurring_end_date,
         created_at,
         branch_id,
+        party_id,
+        is_chargeable_to_party,
+        party_charge_direction,
         expense_categories!fk_expenses_company_category(name)
       `
         )
@@ -158,6 +161,15 @@ export const expensesApi = {
         ...(hasNonEmptyString(data.payment_account_id)
           ? { payment_account_id: data.payment_account_id }
           : {}),
+        is_chargeable_to_party: Boolean(data.is_chargeable_to_party),
+        party_id:
+          Boolean(data.is_chargeable_to_party) && hasNonEmptyString(data.party_id)
+            ? data.party_id
+            : null,
+        party_charge_direction:
+          Boolean(data.is_chargeable_to_party)
+            ? (data.party_charge_direction ?? 'debit_party')
+            : null,
       } as unknown as Json,
     });
   },

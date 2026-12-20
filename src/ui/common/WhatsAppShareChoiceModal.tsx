@@ -25,6 +25,7 @@ import {
   isMobileShareDevice,
   blobToBase64,
 } from '@/core/utils/shareUtils';
+import { buildWarmDocumentGreeting } from '@/core/utils/whatsappGreeting';
 import { useFeedbackStore } from '@/features/feedback/store';
 import { useAuthStore } from '@/features/auth/store';
 import { messagingApi } from '@/features/notifications/messagingApi';
@@ -194,15 +195,25 @@ export const WhatsAppShareChoiceModal: React.FC<WhatsAppShareChoiceModalProps> =
   if (!isOpen) return null;
 
   const hasExcelOption = Boolean(onGenerateExcelBlob);
-  const resolvedCaptionPdf = pdfCaption || `مرفق ${title} بصيغة PDF`;
-  const resolvedCaptionExcel = excelCaption || `مرفق ${title} بصيغة Excel`;
+  const resolvedCaptionPdf =
+    pdfCaption ||
+    buildWarmDocumentGreeting({
+      partyName,
+      documentLabel: `${title} (PDF)`,
+    });
+  const resolvedCaptionExcel =
+    excelCaption ||
+    buildWarmDocumentGreeting({
+      partyName,
+      documentLabel: `${title} (Excel)`,
+    });
   const normalizedTargetPhone = normalizeWhatsAppPhone(phone);
 
   const requireRecipientPhoneIfNeeded = (): string | null => {
     const cleanPhone = normalizeWhatsAppPhone(phone);
     if (cleanPhone.length >= 9) return cleanPhone;
-    // Customer-facing documents require a recipient phone so WhatsApp jumps straight to their chat
-    if (partyName || defaultPhone !== undefined) {
+    // Only require a recipient phone when the document actually belongs to a party
+    if (Boolean(partyName || defaultPhone)) {
       phoneInputRef.current?.focus();
       showToast('يرجى إدخال رقم هاتف العميل لفتح محادثته مباشرة في واتساب', 'error');
       return null;
@@ -270,17 +281,23 @@ export const WhatsAppShareChoiceModal: React.FC<WhatsAppShareChoiceModalProps> =
     const targetPhone = requireRecipientPhoneIfNeeded();
     if (targetPhone === null) return;
 
-    if (preparedPdf && whatsappGatewayEnabled && targetPhone.length >= 9) {
-      const sent = await trySendGatewayDocument(
-        targetPhone,
-        preparedPdf,
-        'application/pdf',
-        resolvedCaptionPdf
-      );
-      if (sent) return;
-    }
-
     if (preparedPdf) {
+      const preOpened =
+        whatsappGatewayEnabled && targetPhone.length >= 9 && !isMobileShareDevice()
+          ? window.open('about:blank', '_blank')
+          : null;
+      if (whatsappGatewayEnabled && targetPhone.length >= 9) {
+        const sent = await trySendGatewayDocument(
+          targetPhone,
+          preparedPdf,
+          'application/pdf',
+          resolvedCaptionPdf
+        );
+        if (sent) {
+          if (preOpened && !preOpened.closed) preOpened.close();
+          return;
+        }
+      }
       const result = await sharePdfViaWhatsApp({
         blob: preparedPdf.blob,
         file: preparedPdf.file,
@@ -289,6 +306,7 @@ export const WhatsAppShareChoiceModal: React.FC<WhatsAppShareChoiceModalProps> =
         shareText: resolvedCaptionPdf,
         phone: targetPhone,
         openWhatsAppOnDesktop: true,
+        preOpenedWindow: preOpened,
       });
       handleShareOutcome(result, 'PDF');
       return;
@@ -333,17 +351,23 @@ export const WhatsAppShareChoiceModal: React.FC<WhatsAppShareChoiceModalProps> =
     const targetPhone = requireRecipientPhoneIfNeeded();
     if (targetPhone === null) return;
 
-    if (preparedExcel && whatsappGatewayEnabled && targetPhone.length >= 9) {
-      const sent = await trySendGatewayDocument(
-        targetPhone,
-        preparedExcel,
-        XLSX_MIME,
-        resolvedCaptionExcel
-      );
-      if (sent) return;
-    }
-
     if (preparedExcel) {
+      const preOpened =
+        whatsappGatewayEnabled && targetPhone.length >= 9 && !isMobileShareDevice()
+          ? window.open('about:blank', '_blank')
+          : null;
+      if (whatsappGatewayEnabled && targetPhone.length >= 9) {
+        const sent = await trySendGatewayDocument(
+          targetPhone,
+          preparedExcel,
+          XLSX_MIME,
+          resolvedCaptionExcel
+        );
+        if (sent) {
+          if (preOpened && !preOpened.closed) preOpened.close();
+          return;
+        }
+      }
       const result = await shareExcelViaWhatsApp({
         blob: preparedExcel.blob,
         file: preparedExcel.file,
@@ -352,6 +376,7 @@ export const WhatsAppShareChoiceModal: React.FC<WhatsAppShareChoiceModalProps> =
         shareText: resolvedCaptionExcel,
         phone: targetPhone,
         openWhatsAppOnDesktop: true,
+        preOpenedWindow: preOpened,
       });
       handleShareOutcome(result, 'Excel');
       return;

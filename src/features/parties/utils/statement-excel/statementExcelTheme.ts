@@ -21,6 +21,7 @@ export interface StatementEntry {
   balance: number;
   payment_status?: string | undefined;
   currency?: string | undefined;
+  is_opening?: boolean | undefined;
 }
 
 export interface StatementExportOptions {
