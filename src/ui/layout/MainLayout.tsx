@@ -30,6 +30,7 @@ import { startEdgeFailoverMonitor } from '../../core/offline/edgeClient';
 import { NetworkStatusPill } from './NetworkStatusPill';
 import { MobileBottomNav } from './mobile/MobileBottomNav';
 import { EntityInspectorHost } from '../../features/entity-inspector';
+import { LiveAlertHub } from '../../features/notifications/components/LiveAlertHub';
 import { useGlobalShortcuts } from '../../core/shortcuts/useGlobalShortcuts';
 const ShortcutsHelpModal = lazy(() => import('../components/ShortcutsHelpModal'));
 /**
@@ -175,6 +176,9 @@ const MainLayout: React.FC = () => {
       className="h-[100dvh] overflow-hidden bg-[var(--app-bg)] font-sans"
       dir={dir}
     >
+      {/* Global Live Attention-Grabbing Popups & Top Beacon Bar */}
+      <LiveAlertHub />
+
       {/* Network Alert Overlay */}
       {!isOnline && (
         <div className="fixed left-0 right-0 top-0 z-[300] h-1 animate-pulse bg-rose-500"></div>

@@ -12,9 +12,12 @@ import {
   AlertCircle,
   Sparkles,
   Music,
+  ArrowLeftRight,
+  Truck,
 } from 'lucide-react';
 import { useFeedbackStore } from '../../../feedback/store';
 import { useNotificationStore, useSoundStore } from '../../../notifications/store';
+import { triggerTestLiveAlert } from '../../../notifications/liveAlertsStore';
 import {
   isDesktopNotificationSupported,
   getDesktopNotificationPermission,
@@ -317,6 +320,43 @@ const NotificationSettings: React.FC = () => {
               {Math.round(volume * 100)}%
             </span>
           </div>
+        </div>
+
+        {/* Live Popup & Distinct Melody Previews */}
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--app-border)] pt-3">
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400">
+            معاينة النوافذ المنبثقة والنغمات المميّزة:
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              triggerTestLiveAlert('transfer_request');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 transition-colors hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300"
+          >
+            <ArrowLeftRight size={13} />
+            <span>تجربة طلب مناقلة</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerTestLiveAlert('fulfillment');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700 transition-colors hover:bg-amber-100 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300"
+          >
+            <Truck size={13} />
+            <span>تجربة تسليم عميل بيني</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              triggerTestLiveAlert('chat');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-sky-700 transition-colors hover:bg-sky-100 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-300"
+          >
+            <MessageSquare size={13} />
+            <span>تجربة رسالة دردشة</span>
+          </button>
         </div>
       </div>
 

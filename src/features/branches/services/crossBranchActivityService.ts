@@ -12,7 +12,8 @@ export type CrossBranchActivityType =
   | 'quotation_created'
   | 'requisition_created'
   | 'chat_message'
-  | 'internal_sale';
+  | 'internal_sale'
+  | 'interbranch_fulfillment';
 
 export interface CrossBranchActivityPayload {
   id: string;
@@ -111,12 +112,12 @@ export const subscribeToCrossBranchActivity = (
       payload => {
         const row = (payload.new || {}) as Record<string, unknown>;
         const id = String(row.id || '');
-        if (!id || isDuplicate(id)) return;
+        const status = String(row.status || 'pending');
+        if (!id || isDuplicate(`${id}:${status}`)) return;
 
         const createdBy = typeof row.created_by === 'string' ? row.created_by : null;
         if (currentUserId && createdBy === currentUserId && payload.eventType === 'INSERT') return;
 
-        const status = String(row.status || 'pending');
         const requesterBranchId = typeof row.requester_branch_id === 'string' ? row.requester_branch_id : null;
         const sourceBranchId = typeof row.source_branch_id === 'string' ? row.source_branch_id : null;
         const qty = Number(row.requested_quantity || 1);
@@ -360,6 +361,42 @@ export const subscribeToCrossBranchActivity = (
           title: 'تنبيه مبيعات داخلية بين الفروع',
           message,
           link: '/sales',
+          created_at: String(row.created_at || new Date().toISOString()),
+        });
+      }
+    )
+    // 8. Database WAL: Inter-Branch Fulfillment Orders (Sold in one branch, pickup in another!)
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'interbranch_fulfillment_orders',
+        filter: `company_id=eq.${companyId}`,
+      },
+      payload => {
+        const row = (payload.new || {}) as Record<string, unknown>;
+        const id = String(row.id || '');
+        if (!id || isDuplicate(`ifo_${id}`)) return;
+
+        const createdBy = typeof row.created_by === 'string' ? row.created_by : null;
+        if (currentUserId && createdBy === currentUserId) return;
+
+        const sellingBranchId = typeof row.selling_branch_id === 'string' ? row.selling_branch_id : null;
+        const fulfillingBranchId = typeof row.fulfilling_branch_id === 'string' ? row.fulfilling_branch_id : null;
+        const qty = Number(row.quantity || 1);
+
+        onActivity({
+          id: `ifo_${id}`,
+          company_id: companyId,
+          branch_id: sellingBranchId,
+          target_branch_id: fulfillingBranchId,
+          type: 'interbranch_fulfillment',
+          title: 'إذن تسليم فاتورة بينية — العميل قادم للاستلام',
+          message: `تم بيع فاتورة وطلب تسليم (${qty}) قطعة من مخزن فرعك`,
+          item_count: qty,
+          link: '/inventory',
+          created_by: createdBy,
           created_at: String(row.created_at || new Date().toISOString()),
         });
       }

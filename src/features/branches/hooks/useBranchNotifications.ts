@@ -3,7 +3,8 @@ import { useEffect, useRef, useCallback } from 'react';
 import { useAuthStore } from '@/features/auth/store';
 import { useBranchFilter } from './useBranchFilter';
 import { useFeedbackStore } from '@/features/feedback/store';
-import { useSoundStore, useNotificationStore } from '@/features/notifications/store';
+import { useNotificationStore } from '@/features/notifications/store';
+import { useLiveAlertsStore } from '@/features/notifications/liveAlertsStore';
 import { useBranches } from '@/features/settings/hooks';
 import type { Branch } from '@/features/settings/types';
 import {
@@ -15,8 +16,8 @@ export const useBranchNotifications = (): void => {
   const { user } = useAuthStore();
   const { branchId: activeBranchId, canSwitchBranches } = useBranchFilter();
   const { showToast } = useFeedbackStore();
-  const { playNotificationSound } = useSoundStore();
   const { addNotification } = useNotificationStore();
+  const pushLiveAlert = useLiveAlertsStore(s => s.pushAlert);
   const { data: branches = [] } = useBranches();
 
   // Ref to hold the latest branches list for realtime callback resolution
@@ -41,7 +42,8 @@ export const useBranchNotifications = (): void => {
           payload.type === 'transfer_request' ||
           payload.type === 'transfer_approved' ||
           payload.type === 'transfer_rejected' ||
-          payload.type === 'internal_sale';
+          payload.type === 'internal_sale' ||
+          payload.type === 'interbranch_fulfillment';
 
         if (!activeBranchId) return;
 
@@ -68,20 +70,25 @@ export const useBranchNotifications = (): void => {
       switch (payload.type) {
         // ── 1. طلبات المناقلة بين الفروع ────────────────────────────────────
         case 'transfer_request': {
-          const isTarget = payload.target_branch_id === activeBranchId;
+          const isTarget = activeBranchId === null || payload.target_branch_id === activeBranchId;
           if (isTarget) {
-            void playNotificationSound('urgent', true);
-            showToast(
-              `🚨 طلب مناقلة وارد من [${branchName}]: يطلب قطع غيار لفرعه`,
-              'warning',
-              undefined,
-              {
-                label: 'عرض المناقلات',
-                onClick: () => {
-                  window.location.hash = '#/inventory';
-                },
-              }
-            );
+            pushLiveAlert({
+              dedupKey: `transfer_in_${payload.id}`,
+              kind: 'transfer_request',
+              urgency: 'urgent',
+              badgeLabel: 'طلب مناقلة عاجل',
+              title: `🚨 طلب مناقلة وارد من ${branchName}`,
+              message: payload.message || `قام ${branchName} بطلب مناقلة قطع غيار من فرعك — يرجى المراجعة والاعتماد.`,
+              metaTags: [
+                ...(targetBranchName ? [`${branchName} ← ${targetBranchName}`] : [branchName]),
+                ...(payload.item_count ? [`الكمية: ${String(payload.item_count)}`] : []),
+              ],
+              sticky: true,
+              primaryAction: {
+                label: 'مراجعة والاعتماد',
+                link: '#/inventory',
+              },
+            });
 
             addNotification({
               companyId: user.company_id,
@@ -94,18 +101,21 @@ export const useBranchNotifications = (): void => {
               tag: `transfer_in_${payload.id}`,
             });
           } else {
-            void playNotificationSound('normal');
-            showToast(
-              `🔄 طلب مناقلة مخزون بين [${branchName}] و [${targetBranchName || 'فرع آخر'}]`,
-              'info',
-              undefined,
-              {
-                label: 'عرض',
-                onClick: () => {
-                  window.location.hash = '#/inventory';
-                },
-              }
-            );
+            pushLiveAlert({
+              dedupKey: `transfer_peer_${payload.id}`,
+              kind: 'transfer_request',
+              urgency: 'normal',
+              badgeLabel: 'حركة مناقلة',
+              title: '🔄 طلب مناقلة بين الفروع',
+              message: `طلب مناقلة بين ${branchName} و ${targetBranchName || 'فرع شقيق'}`,
+              metaTags: [`${branchName} ← ${targetBranchName || 'فرع'}`],
+              sticky: false,
+              autoDismissMs: 8000,
+              primaryAction: {
+                label: 'عرض المناقلات',
+                link: '#/inventory',
+              },
+            });
 
             addNotification({
               companyId: user.company_id,
@@ -122,21 +132,22 @@ export const useBranchNotifications = (): void => {
         }
 
         case 'transfer_approved': {
-          const isRequester = payload.target_branch_id === activeBranchId;
-          void playNotificationSound(isRequester ? 'high' : 'normal', isRequester);
-          showToast(
-            isRequester
-              ? `✅ تم اعتماد وشحن طلب المناقلة من قبل [${branchName}]!`
-              : `📦 شحن مناقلة مخزون من [${branchName}] إلى [${targetBranchName || 'فرع آخر'}]`,
-            'success',
-            undefined,
-            {
-              label: 'عرض',
-              onClick: () => {
-                window.location.hash = '#/inventory';
-              },
-            }
-          );
+          const isRequester = activeBranchId === null || payload.target_branch_id === activeBranchId;
+          pushLiveAlert({
+            dedupKey: `transfer_app_${payload.id}`,
+            kind: 'transfer_approved',
+            urgency: isRequester ? 'high' : 'normal',
+            badgeLabel: 'اعتماد وشحن مناقلة',
+            title: isRequester ? `✅ تم اعتماد وشحن طلب المناقلة من [${branchName}]` : `📦 شحن مناقلة من [${branchName}]`,
+            message: payload.message || `تم اعتماد وشحن طلب المناقلة بنجاح`,
+            metaTags: targetBranchName ? [`${branchName} → ${targetBranchName}`] : [branchName],
+            sticky: false,
+            autoDismissMs: 10000,
+            primaryAction: {
+              label: 'عرض المناقلات',
+              link: '#/inventory',
+            },
+          });
 
           addNotification({
             companyId: user.company_id,
@@ -152,21 +163,22 @@ export const useBranchNotifications = (): void => {
         }
 
         case 'transfer_rejected': {
-          const isRequester = payload.target_branch_id === activeBranchId;
-          void playNotificationSound('normal', true);
-          showToast(
-            isRequester
-              ? `❌ تم رفض طلب المناقلة من قبل [${branchName}]`
-              : `تم رفض مناقلة بين [${branchName}] و [${targetBranchName || 'فرع آخر'}]`,
-            'error',
-            undefined,
-            {
-              label: 'عرض',
-              onClick: () => {
-                window.location.hash = '#/inventory';
-              },
-            }
-          );
+          const isRequester = activeBranchId === null || payload.target_branch_id === activeBranchId;
+          pushLiveAlert({
+            dedupKey: `transfer_rej_${payload.id}`,
+            kind: 'transfer_rejected',
+            urgency: isRequester ? 'high' : 'normal',
+            badgeLabel: 'رفض مناقلة',
+            title: isRequester ? `❌ تم رفض طلب المناقلة من [${branchName}]` : `رفض مناقلة في [${branchName}]`,
+            message: payload.message || `تم رفض طلب المناقلة من قبل ${branchName}`,
+            metaTags: targetBranchName ? [`${branchName} ↔ ${targetBranchName}`] : [branchName],
+            sticky: false,
+            autoDismissMs: 11000,
+            primaryAction: {
+              label: 'عرض التفاصيل',
+              link: '#/inventory',
+            },
+          });
 
           addNotification({
             companyId: user.company_id,
@@ -183,18 +195,21 @@ export const useBranchNotifications = (): void => {
 
         // ── 2. مبيعات الفروع ───────────────────────────────────────────────
         case 'sale_created': {
-          void playNotificationSound('normal');
-          showToast(
-            `🛍️ مبيعات في [${branchName}]: ${payload.title} ${docNumberText} ${amountFormatted}`,
-            'info',
-            undefined,
-            {
+          pushLiveAlert({
+            dedupKey: `sale_${payload.id}`,
+            kind: 'sale',
+            urgency: 'normal',
+            badgeLabel: 'مبيعات مباشرة',
+            title: `${payload.title} — ${branchName}`,
+            message: `${payload.message} ${docNumberText} ${amountFormatted ? `بقيمة ${amountFormatted}` : ''}`.trim(),
+            metaTags: [branchName, ...(amountFormatted ? [amountFormatted] : [])],
+            sticky: false,
+            autoDismissMs: 6500,
+            primaryAction: {
               label: 'عرض المبيعات',
-              onClick: () => {
-                window.location.hash = '#/sales';
-              },
-            }
-          );
+              link: '#/sales',
+            },
+          });
 
           addNotification({
             companyId: user.company_id,
@@ -211,18 +226,21 @@ export const useBranchNotifications = (): void => {
 
         // ── 3. مشتريات الفروع ──────────────────────────────────────────────
         case 'purchase_created': {
-          void playNotificationSound('normal');
-          showToast(
-            `📥 مشتريات في [${branchName}]: ${payload.title} ${docNumberText} ${amountFormatted}`,
-            'info',
-            undefined,
-            {
+          pushLiveAlert({
+            dedupKey: `purchase_${payload.id}`,
+            kind: 'purchase',
+            urgency: 'normal',
+            badgeLabel: 'مشتريات',
+            title: `${payload.title} — ${branchName}`,
+            message: `${payload.message} ${docNumberText} ${amountFormatted ? `بقيمة ${amountFormatted}` : ''}`.trim(),
+            metaTags: [branchName, ...(amountFormatted ? [amountFormatted] : [])],
+            sticky: false,
+            autoDismissMs: 6500,
+            primaryAction: {
               label: 'عرض المشتريات',
-              onClick: () => {
-                window.location.hash = '#/purchases';
-              },
-            }
-          );
+              link: '#/purchases',
+            },
+          });
 
           addNotification({
             companyId: user.company_id,
@@ -239,18 +257,21 @@ export const useBranchNotifications = (): void => {
 
         // ── 4. السندات المالية (قبض / صرف) ──────────────────────────────────
         case 'bond_created': {
-          void playNotificationSound('normal');
-          showToast(
-            `💳 ${payload.title} في [${branchName}] ${docNumberText} ${amountFormatted}`,
-            'info',
-            undefined,
-            {
+          pushLiveAlert({
+            dedupKey: `bond_${payload.id}`,
+            kind: 'bond',
+            urgency: 'normal',
+            badgeLabel: 'سند مالي',
+            title: `${payload.title} — ${branchName}`,
+            message: `${payload.message} ${docNumberText} ${amountFormatted ? `بمبلغ ${amountFormatted}` : ''}`.trim(),
+            metaTags: [branchName, ...(amountFormatted ? [amountFormatted] : [])],
+            sticky: false,
+            autoDismissMs: 6500,
+            primaryAction: {
               label: 'عرض السندات',
-              onClick: () => {
-                window.location.hash = '#/bonds';
-              },
-            }
-          );
+              link: '#/bonds',
+            },
+          });
 
           addNotification({
             companyId: user.company_id,
@@ -267,7 +288,6 @@ export const useBranchNotifications = (): void => {
 
         // ── 5. عروض الأسعار ───────────────────────────────────────────────
         case 'quotation_created': {
-          void playNotificationSound('normal');
           showToast(
             `📑 عرض أسعار جديد في [${branchName}] ${docNumberText} ${amountFormatted}`,
             'info',
@@ -295,7 +315,6 @@ export const useBranchNotifications = (): void => {
 
         // ── 6. المنتجات المطلوبة (المطلوبات) ──────────────────────────────
         case 'requisition_created': {
-          void playNotificationSound('normal');
           showToast(
             `📋 طلب منتجات مطلوبة جديد في [${branchName}] ${docNumberText}`,
             'info',
@@ -323,19 +342,21 @@ export const useBranchNotifications = (): void => {
 
         // ── 7. مبيعات داخلية مسجلة في جدول branch_notifications ───────────
         case 'internal_sale': {
-          if (payload.target_branch_id === activeBranchId) {
-            void playNotificationSound('high', true);
-            showToast(
-              `تنبيه مبيعات داخلية 🔄\n${payload.message}`,
-              'info',
-              undefined,
-              {
+          if (activeBranchId === null || payload.target_branch_id === activeBranchId) {
+            pushLiveAlert({
+              dedupKey: `internal_sale_${payload.id}`,
+              kind: 'internal_sale',
+              urgency: 'high',
+              badgeLabel: 'مبيعات بينية',
+              title: '🔄 تنبيه مبيعات داخلية بين الفروع',
+              message: payload.message,
+              metaTags: targetBranchName ? [targetBranchName] : [],
+              sticky: true,
+              primaryAction: {
                 label: 'عرض المبيعات',
-                onClick: () => {
-                  window.location.hash = '#/sales';
-                },
-              }
-            );
+                link: '#/sales',
+              },
+            });
 
             addNotification({
               companyId: user.company_id,
@@ -351,6 +372,42 @@ export const useBranchNotifications = (): void => {
           break;
         }
 
+        // ── 8. أذون التسليم البيني (بيع في فرع واستلام العميل من فرعك!) ──
+        case 'interbranch_fulfillment': {
+          const isFulfilling = activeBranchId === null || payload.target_branch_id === activeBranchId;
+          if (isFulfilling) {
+            pushLiveAlert({
+              dedupKey: `ful_${payload.id}`,
+              kind: 'fulfillment',
+              urgency: 'urgent',
+              badgeLabel: 'تسليم عميل في فرعك',
+              title: `🚚 فاتورة بيع من [${branchName}] — الاستلام من فرعك!`,
+              message: payload.message || `تم بيع فاتورة وطلب تسليم البضاعة من مخزن ${targetBranchName || 'فرعك'}`,
+              metaTags: [
+                `${branchName} ← ${targetBranchName || 'فرعك'}`,
+                ...(payload.item_count ? [`الكمية: ${String(payload.item_count)}`] : []),
+              ],
+              sticky: true,
+              primaryAction: {
+                label: 'فتح أذون التسليم',
+                link: '#/inventory',
+              },
+            });
+
+            addNotification({
+              companyId: user.company_id,
+              title: `🚚 إذن تسليم عميل وارد من ${branchName}`,
+              message: payload.message || `عميل قادم لاستلام بضاعة فاتورة مبيعة من ${branchName}`,
+              type: 'warning',
+              category: 'inventory',
+              priority: 'urgent',
+              link: '/inventory',
+              tag: `ful_${payload.id}`,
+            });
+          }
+          break;
+        }
+
         default:
           break;
       }
@@ -359,7 +416,7 @@ export const useBranchNotifications = (): void => {
       user?.company_id,
       activeBranchId,
       canSwitchBranches,
-      playNotificationSound,
+      pushLiveAlert,
       showToast,
       addNotification,
       resolveBranchName,
