@@ -296,6 +296,13 @@ export const AdvancedReturnModal: React.FC<AdvancedReturnModalProps> = ({
                   idempotencyKey: returnIdempotencyKeyRef.current,
                 });
               } else if (returnType === 'purchase') {
+                // حماية محاسبية صريحة: مرتجع المشتريات في الخادم الحالي يُرحّل فورياً كـ posted/credit
+                // فلا نسمح بحفظه كـ «مسودة» حتى لا يحدث ترحيل مخزني أو محاسبي غير مقصود
+                if (data.status !== 'accepted') {
+                  throw new Error(
+                    'مرتجع المشتريات الحالي لا يدعم الحفظ كمسودة — اختر حالة «مقبول / معتمد» للترحيل الفوري أو استخدم شاشة المشتريات.'
+                  );
+                }
                 // تحويل الأصناف من camelCase (واجهة) إلى snake_case (payload الـ RPC)
                 // عبر toReturnPayloadItems لضمان product_id, unit_price, cost_price الصحيحة
                 const purchasePayloadItems = toReturnPayloadItems(

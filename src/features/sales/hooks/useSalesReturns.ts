@@ -195,6 +195,7 @@ export const useSalesReturns = (filters?: {
         const { data: refRows } = await supabase
           .from('invoices')
           .select('id, invoice_number')
+          .eq('company_id', companyId)
           .in('id', refIds);
         refMap = Object.fromEntries((refRows ?? []).map(r => [r.id, r.invoice_number ?? '']));
       }

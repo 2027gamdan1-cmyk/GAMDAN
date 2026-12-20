@@ -59,10 +59,9 @@ export interface CreateTransferBatchDTO {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Supabase raw helper — جداول branch_visibility_* غير موجودة بعد في types
-// سيتم تحديث types بعد تطبيق المigration والتزامن مع CLI
+// Direct typed Supabase client (branch_visibility_* and transfer RPCs are typed)
 // ─────────────────────────────────────────────────────────────────────────────
-const db = supabase as any;
+const db = supabase;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hook: رؤية المخزون — يجلب الفروع التي يجوز لفرعي رؤية مخزونها
@@ -77,6 +76,7 @@ export function useInventoryVisibilityGroup(branchId?: string | null) {
     enabled: !!companyId && !!branchId,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
+      if (!companyId || !branchId) return [];
       // 1. أوجد المجموعات التي ينتمي إليها هذا الفرع
       const { data: memberOf, error: e1 } = await db
         .from('branch_visibility_members')
@@ -129,6 +129,7 @@ export function useStockTransferRequests(
     enabled: !!companyId,
     staleTime: 30_000,
     queryFn: async (): Promise<StockTransferRequest[]> => {
+      if (!companyId) return [];
       const selectFieldsWithBatch = `
         id, batch_id, company_id, requester_branch_id, source_branch_id,
         product_id, requested_quantity, status, notes, review_notes,
@@ -212,6 +213,7 @@ export function useSourceBranchProductStock(
     enabled: !!companyId && !!sourceBranchId && uniqueIds.length > 0,
     staleTime: 10_000,
     queryFn: async (): Promise<Record<string, number>> => {
+      if (!companyId || !sourceBranchId || uniqueIds.length === 0) return {};
       const { data: warehouses, error: whErr } = await db
         .from('warehouses')
         .select('id')
@@ -228,15 +230,23 @@ export function useSourceBranchProductStock(
 
       const { data: stockRows, error: stockErr } = await db
         .from('product_stock')
-        .select('product_id, quantity')
+        .select('product_id, quantity, reserved_quantity, damaged_quantity')
         .eq('company_id', companyId)
         .in('warehouse_id', whIds)
         .in('product_id', uniqueIds);
 
       if (stockErr) throw stockErr;
 
-      for (const row of (stockRows || []) as Array<{ product_id: string; quantity: number | null }>) {
-        const qty = row.quantity ?? 0;
+      for (const row of (stockRows || []) as Array<{
+        product_id: string;
+        quantity: number | null;
+        reserved_quantity?: number | null;
+        damaged_quantity?: number | null;
+      }>) {
+        const qty =
+          (row.quantity ?? 0) -
+          Math.max(0, row.reserved_quantity ?? 0) -
+          Math.max(0, row.damaged_quantity ?? 0);
         if (qty > 0) {
           totalsMap.set(row.product_id, (totalsMap.get(row.product_id) ?? 0) + qty);
         }
@@ -273,7 +283,7 @@ export function useCreateStockTransferRequest() {
         p_source_branch_id: dto.sourceBranchId,
         p_product_id: dto.productId,
         p_quantity: dto.quantity,
-        p_notes: dto.notes ?? null,
+        ...(dto.notes ? { p_notes: dto.notes } : {}),
         p_user_id: user.id,
       });
       if (error) throw new Error(error.message);
@@ -311,9 +321,11 @@ export function useRespondToTransferRequest() {
       const { error } = await db.rpc('respond_stock_transfer_request', {
         p_request_id: params.requestId,
         p_action: params.action,
-        p_review_notes: params.reviewNotes ?? null,
+        ...(params.reviewNotes ? { p_review_notes: params.reviewNotes } : {}),
         p_user_id: user.id,
-        p_approved_quantity: params.approvedQuantity ?? null,
+        ...(params.approvedQuantity !== undefined
+          ? { p_approved_quantity: params.approvedQuantity }
+          : {}),
       });
       if (error) throw new Error(error.message);
     },
@@ -360,7 +372,7 @@ export function useCreateStockTransferBatch() {
           product_id: it.productId,
           quantity: it.quantity,
         })),
-        p_notes: params.dto.notes ?? null,
+        ...(params.dto.notes ? { p_notes: params.dto.notes } : {}),
         p_user_id: user.id,
       });
       if (error) throw new Error(error.message);
@@ -416,11 +428,15 @@ export function useRespondToTransferBatch() {
         const { error } = await db.rpc('respond_stock_transfer_requests_batch', {
           p_batch_id: params.batchId,
           p_action: params.action,
-          p_items_approved: params.itemsApproved?.map(it => ({
-            request_id: it.requestId,
-            approved_quantity: it.approvedQuantity,
-          })) ?? null,
-          p_review_notes: params.reviewNotes ?? null,
+          ...(params.itemsApproved
+            ? {
+                p_items_approved: params.itemsApproved.map(it => ({
+                  request_id: it.requestId,
+                  approved_quantity: it.approvedQuantity,
+                })),
+              }
+            : {}),
+          ...(params.reviewNotes ? { p_review_notes: params.reviewNotes } : {}),
           p_user_id: user.id,
         });
         if (error) throw new Error(error.message);
@@ -430,9 +446,9 @@ export function useRespondToTransferBatch() {
           const { error } = await db.rpc('respond_stock_transfer_request', {
             p_request_id: reqId,
             p_action: params.action,
-            p_review_notes: params.reviewNotes ?? null,
+            ...(params.reviewNotes ? { p_review_notes: params.reviewNotes } : {}),
             p_user_id: user.id,
-            p_approved_quantity: approvedQty ?? null,
+            ...(approvedQty !== undefined ? { p_approved_quantity: approvedQty } : {}),
           });
           if (error) throw new Error(error.message);
         }

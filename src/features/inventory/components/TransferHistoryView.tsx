@@ -94,26 +94,36 @@ const TransferHistoryView: React.FC = () => {
       },
       {
         header: 'الحالة',
-        accessor: (row: TransferHistoryRow) => (
-          <span
-            className={cn(
-              'px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 w-fit mx-auto',
-              row.status === 'completed'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800'
-                : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800'
-            )}
-          >
-            {row.status === 'completed' ? (
-              <>
-                <CheckCircle size={10} /> مكتملة
-              </>
-            ) : (
-              <>
-                <AlertTriangle size={10} /> معلقة
-              </>
-            )}
-          </span>
-        ),
+        accessor: (row: TransferHistoryRow) => {
+          const isCompleted = row.status === 'completed';
+          const isReversed = row.status === 'reversed';
+          const isCancelled = row.status === 'cancelled';
+          const badgeClass = isCompleted
+            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800'
+            : isReversed
+              ? 'bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-900/30 dark:text-purple-400 dark:border-purple-800'
+              : isCancelled
+                ? 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-900/30 dark:text-rose-400 dark:border-rose-800'
+                : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800';
+          const label = isCompleted
+            ? 'مكتملة'
+            : isReversed
+              ? 'معكوسة'
+              : isCancelled
+                ? 'ملغاة'
+                : 'معلقة';
+          return (
+            <span
+              className={cn(
+                'px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 w-fit mx-auto',
+                badgeClass
+              )}
+            >
+              {isCompleted ? <CheckCircle size={10} /> : <AlertTriangle size={10} />}
+              {label}
+            </span>
+          );
+        },
         className: 'text-center',
         width: 'w-28',
       },

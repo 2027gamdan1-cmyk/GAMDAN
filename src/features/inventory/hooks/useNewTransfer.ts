@@ -49,17 +49,29 @@ export const useNewTransfer = (onSuccess: () => void) => {
   };
 
   const handleSubmit = () => {
+    if (isTransferring) return;
     if (!fromWh || !toWh || selectedItems.length === 0 || fromWh === toWh) {
       showToast('يرجى التأكد من اختيار مستودعين مختلفين وإضافة أصناف.', 'warning');
       return;
     }
 
     const invalidItems = selectedItems.filter(i => {
-      const stockInfo = i.product.warehouse_distribution?.find(
-        (w: any) => w.warehouse_id === fromWh
-      );
-      const availableQty = stockInfo ? Number(stockInfo.quantity) : 0;
-      return i.qty > availableQty;
+      const product = i.product as {
+        warehouse_distribution?: Array<{
+          warehouse_id: string;
+          quantity?: number | string;
+          reserved_quantity?: number | string;
+          damaged_quantity?: number | string;
+        }>;
+      };
+      const stockInfo = product.warehouse_distribution?.find(w => w.warehouse_id === fromWh);
+      const rawQty = stockInfo !== undefined ? Number(stockInfo.quantity ?? 0) : 0;
+      const reservedQty =
+        stockInfo !== undefined ? Math.max(0, Number(stockInfo.reserved_quantity ?? 0)) : 0;
+      const damagedQty =
+        stockInfo !== undefined ? Math.max(0, Number(stockInfo.damaged_quantity ?? 0)) : 0;
+      const availableQty = Math.max(0, rawQty - reservedQty - damagedQty);
+      return i.qty <= 0 || i.qty > availableQty;
     });
 
     if (invalidItems.length > 0) {

@@ -49,6 +49,7 @@ interface PurchaseReturnRpcParams {
   p_return_reason?: string;
   p_branch_id?: string;
   p_reference_invoice_id?: string;
+  p_idempotency_key?: string;
 }
 
 const hasText = (value: string | null | undefined): value is string =>
@@ -188,6 +189,18 @@ const buildPurchaseParams = (
   };
 };
 
+const resolveReturnIdempotencyKey = (data: CreatePurchaseDTO): string => {
+  const keySource = data as CreatePurchaseDTO & {
+    idempotencyKey?: string;
+    idempotency_key?: string;
+  };
+  const camel = keySource.idempotencyKey?.trim() ?? '';
+  if (camel !== '') return camel;
+  const snake = keySource.idempotency_key?.trim() ?? '';
+  if (snake !== '') return snake;
+  return createIdempotencyKey('pret');
+};
+
 const buildReturnParams = (
   companyId: string,
   userId: string,
@@ -200,6 +213,7 @@ const buildReturnParams = (
   p_currency: data.currency ?? 'SAR',
   p_exchange_rate: (data.currency ?? 'SAR') === 'SAR' ? 1 : (data.exchangeRate ?? 1),
   p_notes: data.notes ?? '',
+  p_idempotency_key: resolveReturnIdempotencyKey(data),
   ...(hasText(data.returnReason) ? { p_return_reason: data.returnReason } : {}),
   ...(hasText(data.branchId) ? { p_branch_id: data.branchId } : {}),
   ...(hasText(data.referenceInvoiceId) ? { p_reference_invoice_id: data.referenceInvoiceId } : {}),
@@ -448,12 +462,17 @@ export const purchasesApi = {
         paymentData.branchId
       );
       if (cashboxError !== null) throw asError(parseError(cashboxError));
-      const linkedAccountId = (cashboxes ?? [])
-        .map(cb => cb.account_id)
-        .find((id): id is string => id !== null && id !== '');
-      if (linkedAccountId === undefined) {
+      const targetCurrency = (paymentData.currencyCode ?? 'SAR').trim().toUpperCase();
+      const matchingBoxes = (cashboxes ?? []).filter(
+        cb =>
+          cb.account_id !== null &&
+          cb.account_id !== '' &&
+          (cb.currency_code ?? '').trim().toUpperCase() === targetCurrency
+      );
+      const linkedAccountId = matchingBoxes[0]?.account_id ?? null;
+      if (linkedAccountId === null) {
         throw new Error(
-          'لا يوجد صندوق نشط مرتبط بحساب مالي — أنشئ خزينة من صفحة المحاسبة أو اختر الحساب يدوياً'
+          `لا يوجد صندوق نشط بعملة ${targetCurrency} مرتبط بحساب مالي — اختر الخزينة المناسبة يدوياً`
         );
       }
       treasuryAccountId = linkedAccountId;

@@ -288,6 +288,7 @@ export interface CreateTransferDTO {
   notes?: string;
   company_id: string;
   user_id: string;
+  idempotency_key?: string;
 }
 
 export interface CreateAuditDTO {
