@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactElement } from 'react';
-import { RefreshCw, Server, CloudOff } from 'lucide-react';
+import { Suspense, lazy, useEffect, useState, type ReactElement } from 'react';
+import { AlertTriangle, RefreshCw, Server, CloudOff } from 'lucide-react';
 import { useConnectionStore } from '../../core/store/connectionStore';
 import { subscribeSyncQueueProcessing } from '../../core/lib/react-query';
 import { syncStore, SYNC_STORE_CHANGED_EVENT } from '../../core/lib/sync-store';
 import { OfflineOutboxDrawer } from './OfflineOutboxDrawer';
 import { cn } from '../../core/utils';
+
+const SyncStatusModal = lazy(() => import('../components/SyncStatusModal'));
 
 type SyncDisplayStatus = 'connected' | 'connecting' | 'disconnected' | 'local_failover' | 'syncing';
 
@@ -65,16 +67,25 @@ const getStatusConfig = (
   }
 };
 
-const useSyncStorePendingCount = (): number => {
-  const [syncStorePending, setSyncStorePending] = useState(0);
+const useSyncStoreCounts = (): { pendingCount: number; deadLetterCount: number } => {
+  const [counts, setCounts] = useState({ pendingCount: 0, deadLetterCount: 0 });
 
   useEffect(() => {
     let active = true;
     const refresh = (): void => {
-      syncStore
-        .getPending()
-        .then(items => {
-          if (active) setSyncStorePending(items.length);
+      const pendingPromise = syncStore.getPending();
+      const deadPromise =
+        typeof syncStore.getDeadLetter === 'function'
+          ? syncStore.getDeadLetter()
+          : Promise.resolve([]);
+      Promise.all([pendingPromise, deadPromise])
+        .then(([pendingItems, deadItems]) => {
+          if (active) {
+            setCounts({
+              pendingCount: pendingItems.length,
+              deadLetterCount: deadItems.length,
+            });
+          }
         })
         .catch(() => undefined);
     };
@@ -95,7 +106,7 @@ const useSyncStorePendingCount = (): number => {
     };
   }, []);
 
-  return syncStorePending;
+  return counts;
 };
 
 const PendingSyncBadge: React.FC<{
@@ -161,7 +172,7 @@ const RealtimeStatusIndicator = (): ReactElement => {
   const edgePendingOutbox = useConnectionStore(s => s.pendingOutboxCount);
   const lastMirrorSyncAt = useConnectionStore(s => s.lastMirrorSyncAt);
 
-  const syncStorePending = useSyncStorePendingCount();
+  const { pendingCount: syncStorePending, deadLetterCount } = useSyncStoreCounts();
   const [isSyncing, setIsSyncing] = useState(false);
 
   useEffect(() => {
@@ -171,6 +182,7 @@ const RealtimeStatusIndicator = (): ReactElement => {
   const pendingCount = Math.max(syncStorePending, edgePendingOutbox);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
 
   const displayStatus = resolveDisplayStatus(connectionMode, realtimeStatus);
   const code = edgeBranchCode ?? 'B1';
@@ -220,6 +232,20 @@ const RealtimeStatusIndicator = (): ReactElement => {
             setDrawerOpen(true);
           }}
         />
+
+        {deadLetterCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setSyncModalOpen(true);
+            }}
+            className="animate-in fade-in flex select-none items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-700 hover:bg-rose-500/20 dark:text-rose-400"
+            title={`يوجد ${String(deadLetterCount)} عملية متعذرة تحتاج مراجعة — انقر لفتح مركز المزامنة`}
+          >
+            <AlertTriangle size={10} className="shrink-0" />
+            <span>{String(deadLetterCount)} متعذرة</span>
+          </button>
+        )}
       </div>
 
       <OfflineOutboxDrawer
@@ -228,6 +254,17 @@ const RealtimeStatusIndicator = (): ReactElement => {
           setDrawerOpen(false);
         }}
       />
+
+      {syncModalOpen && (
+        <Suspense fallback={null}>
+          <SyncStatusModal
+            isOpen={syncModalOpen}
+            onClose={() => {
+              setSyncModalOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 };

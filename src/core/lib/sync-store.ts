@@ -22,10 +22,28 @@ export interface DeadLetterMutation extends PendingMutation {
 const STORAGE_KEY = 'alzhra-pending-sync';
 export const DEAD_LETTER_STORAGE_KEY = 'alzhra-sync-dead-letter';
 export const SYNC_STORE_CHANGED_EVENT = 'alzhra-sync-store-changed';
+export const SYNC_MANUAL_TRIGGER_EVENT = 'alzhra-sync-manual-trigger';
+
+export interface SyncQueueSummary {
+  pendingCount: number;
+  deadLetterCount: number;
+}
+
+export interface SyncDiagnosticsSnapshot {
+  exportedAt: string;
+  pending: PendingMutation[];
+  deadLetter: DeadLetterMutation[];
+}
 
 function notifySyncStoreChanged(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(SYNC_STORE_CHANGED_EVENT));
+  }
+}
+
+export function requestManualSync(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SYNC_MANUAL_TRIGGER_EVENT));
   }
 }
 
@@ -188,6 +206,61 @@ export const syncStore = {
       return val.filter(item => item.id !== id);
     });
     notifySyncStoreChanged();
+  },
+
+  async getSummary(): Promise<SyncQueueSummary> {
+    const [pending, deadLetter] = await Promise.all([
+      this.getPending(),
+      this.getDeadLetter(),
+    ]);
+    return {
+      pendingCount: pending.length,
+      deadLetterCount: deadLetter.length,
+    };
+  },
+
+  async retryAllDeadLetter(): Promise<number> {
+    let itemsToRestore: DeadLetterMutation[] = [];
+    await update(DEAD_LETTER_STORAGE_KEY, (val: DeadLetterMutation[] | undefined) => {
+      itemsToRestore = val ?? [];
+      return [];
+    });
+
+    if (itemsToRestore.length === 0) return 0;
+
+    const now = Date.now();
+    await update(STORAGE_KEY, (val: PendingMutation[] | undefined) => {
+      const existing = val ?? [];
+      const existingIds = new Set(existing.map(m => m.id));
+      const restored: PendingMutation[] = itemsToRestore
+        .filter(item => !existingIds.has(item.id))
+        .map(({ archivedAt: _archivedAt, reason: _reason, ...rest }, idx) => ({
+          ...rest,
+          retryCount: 0,
+          timestamp: now + idx,
+        }));
+      return [...existing, ...restored];
+    });
+
+    notifySyncStoreChanged();
+    return itemsToRestore.length;
+  },
+
+  async clearDeadLetter(): Promise<void> {
+    await del(DEAD_LETTER_STORAGE_KEY);
+    notifySyncStoreChanged();
+  },
+
+  async exportDiagnostics(): Promise<SyncDiagnosticsSnapshot> {
+    const [pending, deadLetter] = await Promise.all([
+      this.getPending(),
+      this.getDeadLetter(),
+    ]);
+    return {
+      exportedAt: new Date().toISOString(),
+      pending,
+      deadLetter,
+    };
   },
 
   /**

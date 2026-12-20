@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import type { Party, PartyType } from '../../types';
 import { type StatementMovement, partiesService } from '../../service';
 import type { StatementPartyScope } from '../../hooks/useStatementController';
@@ -38,7 +38,9 @@ import { useAuthStore } from '../../../auth/store';
 import { useCompany } from '../../../settings/hooks';
 import { useFeedbackStore } from '../../../feedback/store';
 import { SmartPartySelect } from '../SmartPartySelect';
-import { StatementWhatsAppModal } from './StatementWhatsAppModal';
+const StatementWhatsAppModal = lazy(() =>
+  import('./StatementWhatsAppModal').then(m => ({ default: m.StatementWhatsAppModal }))
+);
 
 interface StatementControlsProps {
   partyType: PartyType;
@@ -591,28 +593,30 @@ export const StatementControls: React.FC<StatementControlsProps> = ({
       </div>
 
       {selectedParty && isWhatsAppModalOpen && (
-        <StatementWhatsAppModal
-          isOpen={isWhatsAppModalOpen}
-          onClose={() => setIsWhatsAppModalOpen(false)}
-          party={selectedParty}
-          partyType={exportPartyType}
-          movements={chronologicalStatement}
-          startDate={startDate}
-          endDate={endDate}
-          company={{
-            name_ar: companyNameAr,
-            address: settingsCompany?.address || '',
-            phone: settingsCompany?.phone || '',
-            tax_number: settingsCompany?.tax_number || '',
-            logo_url: settingsCompany?.logo_url || '',
-            bank_name:
-              (settingsCompany as { bank_name?: string } | null | undefined)?.bank_name || '',
-            bank_account_iban:
-              (settingsCompany as { bank_account_iban?: string } | null | undefined)
-                ?.bank_account_iban || '',
-          }}
-          companyNameAr={companyNameAr}
-        />
+        <Suspense fallback={null}>
+          <StatementWhatsAppModal
+            isOpen={isWhatsAppModalOpen}
+            onClose={() => setIsWhatsAppModalOpen(false)}
+            party={selectedParty}
+            partyType={exportPartyType}
+            movements={chronologicalStatement}
+            startDate={startDate}
+            endDate={endDate}
+            company={{
+              name_ar: companyNameAr,
+              address: settingsCompany?.address || '',
+              phone: settingsCompany?.phone || '',
+              tax_number: settingsCompany?.tax_number || '',
+              logo_url: settingsCompany?.logo_url || '',
+              bank_name:
+                (settingsCompany as { bank_name?: string } | null | undefined)?.bank_name || '',
+              bank_account_iban:
+                (settingsCompany as { bank_account_iban?: string } | null | undefined)
+                  ?.bank_account_iban || '',
+            }}
+            companyNameAr={companyNameAr}
+          />
+        </Suspense>
       )}
 
       {selectedParty && isExportingPdf && (

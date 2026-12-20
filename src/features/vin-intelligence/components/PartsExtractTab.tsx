@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { getArabicVehicleName, formatVehicleYears } from '../utils/smartPartNamer';
 import { usePartInspection } from '../hooks/usePartInspection';
 import { usePartsExtractDraft } from '../hooks/usePartsExtractDraft';
@@ -8,13 +8,17 @@ import { useGridInventoryCheck } from '../hooks/grid/useGridInventoryCheck';
 import { usePartsExportImport } from '../hooks/usePartsExportImport';
 import { NoVehicleSelectedState } from './extract/NoVehicleSelectedState';
 import { PartsAddedSuccessAlert } from './extract/PartsAddedSuccessAlert';
-import { PartIntelligenceModal } from './PartIntelligenceModal';
+const PartIntelligenceModal = lazy(() =>
+  import('./PartIntelligenceModal').then(m => ({ default: m.PartIntelligenceModal }))
+);
+const CreateQuotationModal = lazy(
+  () => import('../../sales/components/quotations/CreateQuotationModal')
+);
 import { PartsGridTable } from './PartsGridTable';
 import { QUICK_PARTS_TEMPLATES } from './QuickPartsToolbar';
 import { BulkPartsPasteDropzone } from './extract/BulkPartsPasteDropzone';
 import { ExtractCommandBar } from './extract/ExtractCommandBar';
 import { useFeedbackStore } from '../../feedback/store';
-import CreateQuotationModal from '../../sales/components/quotations/CreateQuotationModal';
 import type { ItemRow } from '../../sales/hooks/useQuotationForm';
 import type { ExtractedPart, VehicleInfo } from '../types';
 
@@ -255,29 +259,35 @@ export const PartsExtractTab: React.FC<PartsExtractTabProps> = ({
         newSelectedCount={newSelectedCount}
       />
 
-      <PartIntelligenceModal
-        isOpen={isIntelligenceOpen}
-        onClose={() => {
-          setIsIntelligenceOpen(false);
-        }}
-        intelligence={activeIntelligence}
-        isLoading={isIntelligenceLoading}
-        onAddAlternativeToGrid={handleAddAlternativeToGrid}
-        onAddAllAlternativesToGrid={handleAddAllAlternativesToGrid}
-      />
+      {isIntelligenceOpen && (
+        <Suspense fallback={null}>
+          <PartIntelligenceModal
+            isOpen={isIntelligenceOpen}
+            onClose={() => {
+              setIsIntelligenceOpen(false);
+            }}
+            intelligence={activeIntelligence}
+            isLoading={isIntelligenceLoading}
+            onAddAlternativeToGrid={handleAddAlternativeToGrid}
+            onAddAllAlternativesToGrid={handleAddAllAlternativesToGrid}
+          />
+        </Suspense>
+      )}
 
       {isQuotationModalOpen && (
-        <CreateQuotationModal
-          onClose={() => {
-            setIsQuotationModalOpen(false);
-          }}
-          onSuccess={() => {
-            showToast('تم إنشاء وحفظ عرض السعر بنجاح! 📄', 'success');
-            setIsQuotationModalOpen(false);
-          }}
-          initialItems={quotationInitialItems}
-          initialNotes={`عرض سعر قطع غيار سيارة: ${makeAr} ${modelAr} ${years}`}
-        />
+        <Suspense fallback={null}>
+          <CreateQuotationModal
+            onClose={() => {
+              setIsQuotationModalOpen(false);
+            }}
+            onSuccess={() => {
+              showToast('تم إنشاء وحفظ عرض السعر بنجاح! 📄', 'success');
+              setIsQuotationModalOpen(false);
+            }}
+            initialItems={quotationInitialItems}
+            initialNotes={`عرض سعر قطع غيار سيارة: ${makeAr} ${modelAr} ${years}`}
+          />
+        </Suspense>
       )}
     </div>
   );

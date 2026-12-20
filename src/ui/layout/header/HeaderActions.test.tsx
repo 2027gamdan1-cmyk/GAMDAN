@@ -51,7 +51,11 @@ vi.mock('../../../lib/hooks/useNetworkStatus', () => ({
 }));
 
 vi.mock('../../../core/lib/sync-store', () => ({
-  syncStore: { getPending: () => Promise.resolve([]) },
+  SYNC_STORE_CHANGED_EVENT: 'alzhra-sync-store-changed',
+  syncStore: {
+    getPending: () => Promise.resolve([]),
+    getDeadLetter: () => Promise.resolve([]),
+  },
 }));
 
 vi.mock('../../../features/auth/hooks', () => ({

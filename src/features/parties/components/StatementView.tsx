@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Building2, LayoutList } from 'lucide-react';
 import { useStatementController } from '../hooks/useStatementController';
 import { useStatementBatchDetails } from '../hooks/useStatementBatchDetails';
@@ -6,15 +6,30 @@ import type { PartyType } from '../types';
 import FullscreenContainer from '../../../ui/base/FullscreenContainer';
 import { cn } from '../../../core/utils';
 import { StatementControls } from './statement/StatementControls';
-import { StatementDocumentModals } from './statement/StatementDocumentModals';
-import { StatementMovementsTable } from './statement/StatementMovementsTable';
-import { StatementExcelView } from './statement/StatementExcelView';
 import { StatementPrintSheet } from './statement/StatementPrintSheet';
 import { StatementSelectedActionsBar } from './statement/StatementSelectedActionsBar';
-import { StatementSummaryCards } from './statement/StatementSummaryCards';
 import { StatementToolbar } from './statement/StatementToolbar';
-import { StatementBulkInvoiceModal } from './statement/StatementBulkInvoiceModal';
-import { RentTrackerView } from './statement/RentTrackerView';
+
+const StatementExcelView = lazy(() =>
+  import('./statement/StatementExcelView').then(m => ({ default: m.StatementExcelView }))
+);
+const StatementMovementsTable = lazy(() =>
+  import('./statement/StatementMovementsTable').then(m => ({ default: m.StatementMovementsTable }))
+);
+const StatementSummaryCards = lazy(() =>
+  import('./statement/StatementSummaryCards').then(m => ({ default: m.StatementSummaryCards }))
+);
+const RentTrackerView = lazy(() =>
+  import('./statement/RentTrackerView').then(m => ({ default: m.RentTrackerView }))
+);
+const StatementDocumentModals = lazy(() =>
+  import('./statement/StatementDocumentModals').then(m => ({ default: m.StatementDocumentModals }))
+);
+const StatementBulkInvoiceModal = lazy(() =>
+  import('./statement/StatementBulkInvoiceModal').then(m => ({
+    default: m.StatementBulkInvoiceModal,
+  }))
+);
 
 interface StatementViewProps {
   partyType: PartyType;
@@ -236,7 +251,15 @@ const StatementView: React.FC<StatementViewProps> = ({
               )}
 
               {isRentParty && activeTab === 'rent' ? (
-                <RentTrackerView movements={movements} />
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center p-8 text-xs font-bold text-slate-400">
+                      جاري تحميل العرض...
+                    </div>
+                  }
+                >
+                  <RentTrackerView movements={movements} />
+                </Suspense>
               ) : (
                 <>
                   {/* الهيدر يظهر فقط في الطباعة وتصدير PDF/الملفات وواتساب (مخفي في الواجهة الأمامية) */}
@@ -284,53 +307,35 @@ const StatementView: React.FC<StatementViewProps> = ({
                       onDisplayModeChange={setStatementDisplayMode}
                     />
 
-                    {statementDisplayMode === 'excel' ? (
-                      <StatementExcelView
-                        filteredMovements={filteredMovements}
-                        allMovements={movements}
-                        selectedRowIds={selectedRowIds}
-                        expandedRowIds={expandedRowIds}
-                        rowColors={rowColors}
-                        activeColorPickerRowId={activeColorPickerRowId}
-                        partyName={selectedParty?.name || ''}
-                        partyPhone={selectedParty?.phone ?? undefined}
-                        partyCode={
-                          selectedParty?.id ? selectedParty.id.slice(0, 8).toUpperCase() : undefined
-                        }
-                        partyType={effectivePartyType}
-                        startDate={startDate}
-                        endDate={endDate}
-                        selectedCurrency={selectedCurrency}
-                        isAllSelected={isAllSelected}
-                        isNewestFirst
-                        isFullscreen={isFullscreen}
-                        showInlineDetails={showInlineDetails}
-                        onToggleShowInlineDetails={() => setShowInlineDetails(!showInlineDetails)}
-                        batchDetailsMap={batchDetailsMap}
-                        isBatchDetailsLoading={isBatchDetailsLoading}
-                        onToggleSelectAll={handleToggleSelectAll}
-                        onToggleRowSelection={handleToggleRowSelection}
-                        onToggleRowExpand={handleToggleRowExpand}
-                        onOpenColorPicker={setActiveColorPickerRowId}
-                        onApplyColorToSingleRow={handleApplyColorToSingleRow}
-                        onPrintSingleTransaction={handlePrintSingleTransaction}
-                        onOpenInvoiceModal={setActiveInvoiceId}
-                        onEditInvoice={setEditingInvoiceId}
-                        onOpenBondModal={handleOpenBondModal}
-                      />
-                    ) : (
-                      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-                        <StatementMovementsTable
+                    <Suspense
+                      fallback={
+                        <div className="flex flex-1 items-center justify-center p-8 text-xs font-bold text-slate-400">
+                          جاري تحميل العرض...
+                        </div>
+                      }
+                    >
+                      {statementDisplayMode === 'excel' ? (
+                        <StatementExcelView
                           filteredMovements={filteredMovements}
+                          allMovements={movements}
                           selectedRowIds={selectedRowIds}
                           expandedRowIds={expandedRowIds}
                           rowColors={rowColors}
                           activeColorPickerRowId={activeColorPickerRowId}
-                          isPrintingSelectedOnly={isPrintingSelectedOnly}
                           partyName={selectedParty?.name || ''}
+                          partyPhone={selectedParty?.phone ?? undefined}
+                          partyCode={
+                            selectedParty?.id ? selectedParty.id.slice(0, 8).toUpperCase() : undefined
+                          }
                           partyType={effectivePartyType}
+                          startDate={startDate}
+                          endDate={endDate}
+                          selectedCurrency={selectedCurrency}
                           isAllSelected={isAllSelected}
+                          isNewestFirst
+                          isFullscreen={isFullscreen}
                           showInlineDetails={showInlineDetails}
+                          onToggleShowInlineDetails={() => setShowInlineDetails(!showInlineDetails)}
                           batchDetailsMap={batchDetailsMap}
                           isBatchDetailsLoading={isBatchDetailsLoading}
                           onToggleSelectAll={handleToggleSelectAll}
@@ -343,15 +348,41 @@ const StatementView: React.FC<StatementViewProps> = ({
                           onEditInvoice={setEditingInvoiceId}
                           onOpenBondModal={handleOpenBondModal}
                         />
-                        <StatementSummaryCards
-                          movements={filteredMovements}
-                          allMovements={movements}
-                          partyType={effectivePartyType}
-                          activeCurrency={selectedCurrency}
-                          isNewestFirst
-                        />
-                      </div>
-                    )}
+                      ) : (
+                        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
+                          <StatementMovementsTable
+                            filteredMovements={filteredMovements}
+                            selectedRowIds={selectedRowIds}
+                            expandedRowIds={expandedRowIds}
+                            rowColors={rowColors}
+                            activeColorPickerRowId={activeColorPickerRowId}
+                            isPrintingSelectedOnly={isPrintingSelectedOnly}
+                            partyName={selectedParty?.name || ''}
+                            partyType={effectivePartyType}
+                            isAllSelected={isAllSelected}
+                            showInlineDetails={showInlineDetails}
+                            batchDetailsMap={batchDetailsMap}
+                            isBatchDetailsLoading={isBatchDetailsLoading}
+                            onToggleSelectAll={handleToggleSelectAll}
+                            onToggleRowSelection={handleToggleRowSelection}
+                            onToggleRowExpand={handleToggleRowExpand}
+                            onOpenColorPicker={setActiveColorPickerRowId}
+                            onApplyColorToSingleRow={handleApplyColorToSingleRow}
+                            onPrintSingleTransaction={handlePrintSingleTransaction}
+                            onOpenInvoiceModal={setActiveInvoiceId}
+                            onEditInvoice={setEditingInvoiceId}
+                            onOpenBondModal={handleOpenBondModal}
+                          />
+                          <StatementSummaryCards
+                            movements={filteredMovements}
+                            allMovements={movements}
+                            partyType={effectivePartyType}
+                            activeCurrency={selectedCurrency}
+                            isNewestFirst
+                          />
+                        </div>
+                      )}
+                    </Suspense>
                   </div>
                 </>
               )}
@@ -384,24 +415,32 @@ const StatementView: React.FC<StatementViewProps> = ({
           </div>
         )}
 
-        <StatementDocumentModals
-          activeInvoiceId={activeInvoiceId}
-          onCloseInvoiceModal={handleCloseInvoiceModal}
-          editingInvoiceId={editingInvoiceId}
-          onCloseEditInvoiceModal={() => setEditingInvoiceId(null)}
-          activeBond={activeBond}
-          isBondModalOpen={isBondModalOpen}
-          onCloseBondModal={handleCloseBondModal}
-        />
+        {Boolean(activeInvoiceId || editingInvoiceId || (activeBond && isBondModalOpen)) && (
+          <Suspense fallback={null}>
+            <StatementDocumentModals
+              activeInvoiceId={activeInvoiceId}
+              onCloseInvoiceModal={handleCloseInvoiceModal}
+              editingInvoiceId={editingInvoiceId}
+              onCloseEditInvoiceModal={() => setEditingInvoiceId(null)}
+              activeBond={activeBond}
+              isBondModalOpen={isBondModalOpen}
+              onCloseBondModal={handleCloseBondModal}
+            />
+          </Suspense>
+        )}
 
-        <StatementBulkInvoiceModal
-          isOpen={Boolean(bulkModalMode)}
-          mode={bulkModalMode}
-          partyName={selectedParty?.name || ''}
-          selectedInvoices={selectedEditableSalesInvoices}
-          onClose={() => setBulkModalMode(null)}
-          onSuccess={handleClearSelection}
-        />
+        {Boolean(bulkModalMode) && (
+          <Suspense fallback={null}>
+            <StatementBulkInvoiceModal
+              isOpen={Boolean(bulkModalMode)}
+              mode={bulkModalMode}
+              partyName={selectedParty?.name || ''}
+              selectedInvoices={selectedEditableSalesInvoices}
+              onClose={() => setBulkModalMode(null)}
+              onSuccess={handleClearSelection}
+            />
+          </Suspense>
+        )}
       </div>
     </FullscreenContainer>
   );

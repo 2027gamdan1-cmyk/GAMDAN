@@ -1,10 +1,15 @@
 /* eslint-disable max-lines-per-function -- React component composing five presentational units + modals; the 50-line ceiling is not applicable to a component boundary. */
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Car } from 'lucide-react';
 import { ConfirmModal } from '../../../ui/base/ConfirmModal';
-import { ManualVinModal } from './ManualVinModal';
 import { VehicleProfileCard } from './VehicleProfileCard';
-import { PartIntelligenceModal } from './PartIntelligenceModal';
+
+const ManualVinModal = lazy(() =>
+  import('./ManualVinModal').then(m => ({ default: m.ManualVinModal }))
+);
+const PartIntelligenceModal = lazy(() =>
+  import('./PartIntelligenceModal').then(m => ({ default: m.PartIntelligenceModal }))
+);
 import { VinsTabHeader } from './vins/VinsTabHeader';
 import { EmptyVinsState } from './vins/EmptyVinsState';
 import { VinsListSidebar } from './vins/VinsListSidebar';
@@ -193,25 +198,33 @@ export const VinsTab: React.FC<VinsTabProps> = ({
         </div>
       )}
 
-      <PartIntelligenceModal
-        isOpen={isIntelligenceOpen}
-        onClose={() => {
-          setIsIntelligenceOpen(false);
-        }}
-        intelligence={activeIntelligence}
-        isLoading={isIntelligenceLoading}
-        onAddAlternativeToGrid={partsActions.handleAddAlternativeToParts}
-        onAddAllAlternativesToGrid={partsActions.handleAddAllAlternativesToParts}
-      />
+      {isIntelligenceOpen && (
+        <Suspense fallback={null}>
+          <PartIntelligenceModal
+            isOpen={isIntelligenceOpen}
+            onClose={() => {
+              setIsIntelligenceOpen(false);
+            }}
+            intelligence={activeIntelligence}
+            isLoading={isIntelligenceLoading}
+            onAddAlternativeToGrid={partsActions.handleAddAlternativeToParts}
+            onAddAllAlternativesToGrid={partsActions.handleAddAllAlternativesToParts}
+          />
+        </Suspense>
+      )}
 
-      <ManualVinModal
-        isOpen={vinsState.isManualModalOpen}
-        onClose={() => {
-          vinsState.setIsManualModalOpen(false);
-        }}
-        onSave={handleSaveManualModal}
-        onSaveAndExtract={handleSaveAndExtractModal}
-      />
+      {vinsState.isManualModalOpen && (
+        <Suspense fallback={null}>
+          <ManualVinModal
+            isOpen={vinsState.isManualModalOpen}
+            onClose={() => {
+              vinsState.setIsManualModalOpen(false);
+            }}
+            onSave={handleSaveManualModal}
+            onSaveAndExtract={handleSaveAndExtractModal}
+          />
+        </Suspense>
+      )}
 
       <ConfirmModal
         isOpen={Boolean(vinsState.deleteConfirmVin)}

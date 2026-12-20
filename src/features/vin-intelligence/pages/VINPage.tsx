@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ScanLine, PackageSearch, PackagePlus, Bookmark, Car, RotateCcw } from 'lucide-react';
 import MicroHeader from '../../../ui/base/MicroHeader';
@@ -7,13 +7,18 @@ import { useTranslation } from '../../../lib/hooks/useTranslation';
 import { useAuthStore } from '../../auth/store';
 import { useVinIntelligence } from '../hooks/useVinIntelligence';
 import { VinDecodeTab } from '../components/VinDecodeTab';
-import { InventoryMatchTab } from '../components/InventoryMatchTab';
-import { PartsExtractTab } from '../components/PartsExtractTab';
-import { VinsTab } from '../components/VinsTab';
 import { safeParseVehicleInfo } from '../utils/vehicleGuard';
 import { getArabicVehicleName, formatVehicleYears } from '../utils/smartPartNamer';
 import { validateVin } from '../utils/vinValidator';
 import type { VinDecodeMode } from '../types';
+
+const InventoryMatchTab = lazy(() =>
+  import('../components/InventoryMatchTab').then(m => ({ default: m.InventoryMatchTab }))
+);
+const PartsExtractTab = lazy(() =>
+  import('../components/PartsExtractTab').then(m => ({ default: m.PartsExtractTab }))
+);
+const VinsTab = lazy(() => import('../components/VinsTab').then(m => ({ default: m.VinsTab })));
 
 /* eslint-disable max-lines-per-function, complexity -- page composing four feature tabs; the ceilings are not applicable to a page boundary. */
 const VINPage: React.FC = () => {
@@ -126,97 +131,105 @@ const VINPage: React.FC = () => {
       <div className="relative z-20 flex flex-1 flex-col overflow-hidden">
         <div className="custom-scrollbar flex-1 overflow-y-auto px-3 pb-24 pt-4 md:px-6 md:pt-5">
           <div className="mx-auto max-w-7xl">
-          {activeTab === 'decode' && (
-            <VinDecodeTab
-              isDecoding={vin.isDecoding}
-              error={vin.decodeError}
-              result={vin.result}
-              history={vin.savedVins}
-              {...(queryVin !== '' ? { initialVin: queryVin } : {})}
-              onDecode={handleDecode}
-              onSetManualVehicle={vin.setManualVehicle}
-              onUpdateVehicle={vin.updateVehicle}
-              onSave={() => {
-                void handleSave();
-              }}
-              onNavigateToExtract={() => {
-                setActiveTab('extract');
-              }}
-              onNavigateToInventory={() => {
-                setActiveTab('inventory');
-              }}
-              isSaving={vin.isSaving}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-16 text-xs font-bold text-slate-400">
+                جاري تحميل القسم...
+              </div>
+            }
+          >
+            {activeTab === 'decode' && (
+              <VinDecodeTab
+                isDecoding={vin.isDecoding}
+                error={vin.decodeError}
+                result={vin.result}
+                history={vin.savedVins}
+                {...(queryVin !== '' ? { initialVin: queryVin } : {})}
+                onDecode={handleDecode}
+                onSetManualVehicle={vin.setManualVehicle}
+                onUpdateVehicle={vin.updateVehicle}
+                onSave={() => {
+                  void handleSave();
+                }}
+                onNavigateToExtract={() => {
+                  setActiveTab('extract');
+                }}
+                onNavigateToInventory={() => {
+                  setActiveTab('inventory');
+                }}
+                isSaving={vin.isSaving}
+              />
+            )}
 
-          {activeTab === 'inventory' && (
-            <InventoryMatchTab
-              hasVehicle={!!vin.vehicle}
-              matchingProducts={vin.matchingProducts}
-              isMatching={vin.isMatching}
-              linkedProducts={vin.linkedProducts}
-              isLinkedLoading={vin.isLinkedLoading}
-              isLinking={vin.isLinking}
-              onLink={productId => {
-                void vin.linkProduct({ productId }).catch(() => undefined);
-              }}
-              onUnlink={id => {
-                void vin.unlinkProduct(id).catch(() => undefined);
-              }}
-              onNavigateToExtract={() => {
-                setActiveTab('extract');
-              }}
-              onNavigateToDecode={() => {
-                setActiveTab('decode');
-              }}
-            />
-          )}
+            {activeTab === 'inventory' && (
+              <InventoryMatchTab
+                hasVehicle={!!vin.vehicle}
+                matchingProducts={vin.matchingProducts}
+                isMatching={vin.isMatching}
+                linkedProducts={vin.linkedProducts}
+                isLinkedLoading={vin.isLinkedLoading}
+                isLinking={vin.isLinking}
+                onLink={productId => {
+                  void vin.linkProduct({ productId }).catch(() => undefined);
+                }}
+                onUnlink={id => {
+                  void vin.unlinkProduct(id).catch(() => undefined);
+                }}
+                onNavigateToExtract={() => {
+                  setActiveTab('extract');
+                }}
+                onNavigateToDecode={() => {
+                  setActiveTab('decode');
+                }}
+              />
+            )}
 
-          {activeTab === 'extract' && (
-            <PartsExtractTab
-              hasVehicle={!!vin.vehicle}
-              {...(user?.company_id !== undefined ? { companyId: user.company_id } : {})}
-              vehicle={vin.vehicle}
-              onSearchPart={vin.searchPartByNumber}
-              isSearching={vin.isSearching}
-              onAdd={parts =>
-                vin.vehicle
-                  ? vin.addToInventory({ vehicle: vin.vehicle, parts })
-                  : Promise.resolve(0)
-              }
-              onNavigateToInventory={() => {
-                setActiveTab('inventory');
-              }}
-              onNavigateToDecode={() => {
-                setActiveTab('decode');
-              }}
-              isAdding={vin.isAdding}
-              canAdd={canAddToInventory}
-            />
-          )}
-
-          {activeTab === 'vin' && (
-            <VinsTab
-              savedVins={vin.savedVins}
-              isLoading={vin.isSavedVinsLoading}
-              onLoadParts={vin.loadLinkedProducts}
-              onSearchPart={vin.searchPartByNumber}
-              isSearching={vin.isSearching}
-              onAddParts={(vehicle, parts) => vin.addToInventory({ vehicle, parts })}
-              onOpenInExtract={v => {
-                const info = safeParseVehicleInfo(v.decoded);
-                if (info != null) {
-                  void vin.setManualVehicle(info, v.vin).then(() => {
-                    setActiveTab('extract');
-                  });
+            {activeTab === 'extract' && (
+              <PartsExtractTab
+                hasVehicle={!!vin.vehicle}
+                {...(user?.company_id !== undefined ? { companyId: user.company_id } : {})}
+                vehicle={vin.vehicle}
+                onSearchPart={vin.searchPartByNumber}
+                isSearching={vin.isSearching}
+                onAdd={parts =>
+                  vin.vehicle
+                    ? vin.addToInventory({ vehicle: vin.vehicle, parts })
+                    : Promise.resolve(0)
                 }
-              }}
-              onSaveManualVehicle={vin.saveManualVehicle}
-              onDeleteSavedVin={vin.deleteSavedVin}
-              isAdding={vin.isAdding}
-              canAdd={canAddToInventory}
-            />
-          )}
+                onNavigateToInventory={() => {
+                  setActiveTab('inventory');
+                }}
+                onNavigateToDecode={() => {
+                  setActiveTab('decode');
+                }}
+                isAdding={vin.isAdding}
+                canAdd={canAddToInventory}
+              />
+            )}
+
+            {activeTab === 'vin' && (
+              <VinsTab
+                savedVins={vin.savedVins}
+                isLoading={vin.isSavedVinsLoading}
+                onLoadParts={vin.loadLinkedProducts}
+                onSearchPart={vin.searchPartByNumber}
+                isSearching={vin.isSearching}
+                onAddParts={(vehicle, parts) => vin.addToInventory({ vehicle, parts })}
+                onOpenInExtract={v => {
+                  const info = safeParseVehicleInfo(v.decoded);
+                  if (info != null) {
+                    void vin.setManualVehicle(info, v.vin).then(() => {
+                      setActiveTab('extract');
+                    });
+                  }
+                }}
+                onSaveManualVehicle={vin.saveManualVehicle}
+                onDeleteSavedVin={vin.deleteSavedVin}
+                isAdding={vin.isAdding}
+                canAdd={canAddToInventory}
+              />
+            )}
+          </Suspense>
           </div>
         </div>
       </div>

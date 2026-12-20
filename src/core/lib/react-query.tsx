@@ -15,7 +15,11 @@ import {
   QUERY_PERSIST_BUSTER,
 } from '../../lib/queryClient';
 import { useNetworkStatus } from '../../lib/hooks/useNetworkStatus';
-import { syncStore, SYNC_STORE_CHANGED_EVENT } from './sync-store';
+import {
+  syncStore,
+  SYNC_STORE_CHANGED_EVENT,
+  SYNC_MANUAL_TRIGGER_EVENT,
+} from './sync-store';
 import { logger } from '../utils/logger';
 import { invalidateByPreset } from '../../lib/invalidation';
 
@@ -325,9 +329,23 @@ const useSyncQueue = (queryClient: QueryClient): void => {
         needsRerunRef.current = true;
       }
     };
+    const handleManualTrigger = (): void => {
+      if (retryTimerRef.current !== null) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (!isOnlineRef.current) return;
+      if (isProcessingRef.current) {
+        needsRerunRef.current = true;
+      } else {
+        void processQueue();
+      }
+    };
     window.addEventListener(SYNC_STORE_CHANGED_EVENT, handleStoreChanged);
+    window.addEventListener(SYNC_MANUAL_TRIGGER_EVENT, handleManualTrigger);
     return () => {
       window.removeEventListener(SYNC_STORE_CHANGED_EVENT, handleStoreChanged);
+      window.removeEventListener(SYNC_MANUAL_TRIGGER_EVENT, handleManualTrigger);
       if (retryTimerRef.current !== null) {
         clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;

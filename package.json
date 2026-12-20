@@ -28,6 +28,7 @@
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:typed-rpcs": "node scripts/check-typed-rpcs.mjs",
     "check:sql-overloads": "node scripts/check-sql-overloads.mjs",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:db:health": "node scripts/check-database-health.mjs",
     "check:lint-total": "node scripts/check-lint-total.mjs",
     "type-check": "tsc --noEmit",

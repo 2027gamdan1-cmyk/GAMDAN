@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useRef, useEffect, useMemo } from 'react';
 import {
   Bell,
   Moon,
@@ -20,17 +20,22 @@ import { useI18nStore } from '../../../lib/i18nStore';
 import { useTranslation } from '../../../lib/hooks/useTranslation';
 import { useNotificationStore, useSoundStore } from '../../../features/notifications/store';
 import { useChatStore } from '../../../features/chat/stores/chatStore';
-import NotificationDropdown from '../../../features/notifications/components/NotificationDropdown';
 import { useNetworkStatus } from '../../../lib/hooks/useNetworkStatus';
 import { cn } from '../../../core/utils';
-import { syncStore } from '../../../core/lib/sync-store';
+import { syncStore, SYNC_STORE_CHANGED_EVENT } from '../../../core/lib/sync-store';
 import { RefreshCw } from 'lucide-react';
-import SyncStatusModal from '../../components/SyncStatusModal';
-import LogoutConfirmModal from '../../../features/auth/components/LogoutConfirmModal';
 import { useLogout, useIsSuperAdmin } from '../../../features/auth/hooks';
 import { ROUTES } from '../../../core/routes/paths';
 import { AccompanyingInfoToggle } from '../../../features/accompanying-info/components/AccompanyingInfoToggle';
 import { useAccompanyingInfoStore } from '../../../features/accompanying-info/store/accompanyingInfoStore';
+
+const NotificationDropdown = lazy(
+  () => import('../../../features/notifications/components/NotificationDropdown')
+);
+const SyncStatusModal = lazy(() => import('../../components/SyncStatusModal'));
+const LogoutConfirmModal = lazy(
+  () => import('../../../features/auth/components/LogoutConfirmModal')
+);
 
 const HeaderActions: React.FC = () => {
   const navigate = useNavigate();
@@ -43,6 +48,7 @@ const HeaderActions: React.FC = () => {
   const { t } = useTranslation();
   const status = useNetworkStatus();
   const [pendingCount, setPendingCount] = useState(0);
+  const [deadLetterCount, setDeadLetterCount] = useState(0);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const { logout: performLogout, isLoggingOut } = useLogout();
@@ -57,17 +63,38 @@ const HeaderActions: React.FC = () => {
     state.channels.reduce((sum, channel) => sum + (channel.unread_count ?? 0), 0)
   );
 
-  // Poll for pending sync count (skipped when tab is hidden)
+  // Event-driven sync & dead-letter counters (zero polling)
   useEffect(() => {
-    const checkPending = async () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      const pending = await syncStore.getPending();
-      setPendingCount(pending.length);
+    let active = true;
+    const refreshSyncCounts = async (): Promise<void> => {
+      try {
+        const pending = await syncStore.getPending();
+        const dead =
+          typeof syncStore.getDeadLetter === 'function' ? await syncStore.getDeadLetter() : [];
+        if (active) {
+          setPendingCount(pending.length);
+          setDeadLetterCount(dead.length);
+        }
+      } catch {
+        // ignore transient IndexedDB errors
+      }
     };
-    void checkPending();
-    const interval = setInterval(() => void checkPending(), 60000);
+    const handleRefresh = (): void => {
+      void refreshSyncCounts();
+    };
+    const handleVisibility = (): void => {
+      if (document.visibilityState === 'visible') handleRefresh();
+    };
+    const eventName = SYNC_STORE_CHANGED_EVENT ?? 'alzhra-sync-store-changed';
+    handleRefresh();
+    window.addEventListener(eventName, handleRefresh);
+    window.addEventListener('online', handleRefresh);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      clearInterval(interval);
+      active = false;
+      window.removeEventListener(eventName, handleRefresh);
+      window.removeEventListener('online', handleRefresh);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -169,34 +196,54 @@ const HeaderActions: React.FC = () => {
         )}
       </button>
 
-      {/* Sync Status Button */}
-      {pendingCount > 0 && (
+      {/* Sync Status Button (Pending or Dead-Letter) */}
+      {(pendingCount > 0 || deadLetterCount > 0) && (
         <button
+          type="button"
           onClick={() => {
             setIsSyncModalOpen(true);
           }}
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-600 transition-all hover:bg-amber-100 active:scale-95 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400 dark:hover:bg-amber-900/30 md:h-8 md:w-8"
-          title={`${pendingCount} عمليات بانتظار المزامنة`}
+          className={cn(
+            'relative flex h-9 w-9 items-center justify-center rounded-lg border transition-all active:scale-95 md:h-8 md:w-8',
+            deadLetterCount > 0
+              ? 'border-rose-300 bg-rose-50 text-rose-600 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-900/25 dark:text-rose-400 dark:hover:bg-rose-900/35'
+              : 'border-amber-200 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400 dark:hover:bg-amber-900/30'
+          )}
+          title={
+            deadLetterCount > 0
+              ? `${deadLetterCount} عمليات متعذرة تحتاج مراجعة${pendingCount > 0 ? ` و${pendingCount} بانتظار المزامنة` : ''}`
+              : `${pendingCount} عمليات بانتظار المزامنة`
+          }
+          aria-label={
+            deadLetterCount > 0
+              ? `مركز المزامنة: ${deadLetterCount} عمليات متعذرة`
+              : `مركز المزامنة: ${pendingCount} عمليات معلقة`
+          }
         >
           <RefreshCw size={14} className={cn(pendingCount > 0 && 'animate-spin-slow')} />
           <span
             className={cn(
-              'absolute -top-1.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full border-2 border-[var(--app-surface)] bg-amber-600 text-[10px] font-black text-white shadow-sm',
+              'absolute -top-1.5 flex h-[14px] min-w-[14px] items-center justify-center rounded-full border-2 border-[var(--app-surface)] px-0.5 text-[10px] font-black text-white shadow-sm',
+              deadLetterCount > 0 ? 'bg-rose-600' : 'bg-amber-600',
               dir === 'rtl' ? '-left-1.5' : '-right-1.5'
             )}
           >
-            {pendingCount}
+            {deadLetterCount > 0 ? deadLetterCount : pendingCount}
           </span>
         </button>
       )}
 
-      {/* Sync Modal */}
-      <SyncStatusModal
-        isOpen={isSyncModalOpen}
-        onClose={() => {
-          setIsSyncModalOpen(false);
-        }}
-      />
+      {/* Sync Modal (lazy-mounted on demand) */}
+      {isSyncModalOpen && (
+        <Suspense fallback={null}>
+          <SyncStatusModal
+            isOpen={isSyncModalOpen}
+            onClose={() => {
+              setIsSyncModalOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Accompanying Information / Live Companion Info Button (Desktop & Tablet; toggleable via Profile menu on Mobile) */}
       <div className="hidden md:block">
@@ -259,12 +306,16 @@ const HeaderActions: React.FC = () => {
             </span>
           )}
         </button>
-        <NotificationDropdown
-          isOpen={isNotifOpen}
-          onClose={() => {
-            setIsNotifOpen(false);
-          }}
-        />
+        {isNotifOpen && (
+          <Suspense fallback={null}>
+            <NotificationDropdown
+              isOpen={isNotifOpen}
+              onClose={() => {
+                setIsNotifOpen(false);
+              }}
+            />
+          </Suspense>
+        )}
       </div>
 
       {/* User Profile Dropdown */}
@@ -395,15 +446,19 @@ const HeaderActions: React.FC = () => {
         )}
       </div>
 
-      {/* Logout Confirmation Modal */}
-      <LogoutConfirmModal
-        isOpen={isLogoutModalOpen}
-        onClose={() => {
-          setIsLogoutModalOpen(false);
-        }}
-        onConfirm={performLogout}
-        isLoading={isLoggingOut}
-      />
+      {/* Logout Confirmation Modal (lazy-mounted on demand) */}
+      {isLogoutModalOpen && (
+        <Suspense fallback={null}>
+          <LogoutConfirmModal
+            isOpen={isLogoutModalOpen}
+            onClose={() => {
+              setIsLogoutModalOpen(false);
+            }}
+            onConfirm={performLogout}
+            isLoading={isLoggingOut}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
