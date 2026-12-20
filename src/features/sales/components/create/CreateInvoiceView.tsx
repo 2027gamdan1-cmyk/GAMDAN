@@ -210,6 +210,9 @@ const CreateInvoiceView: React.FC<CreateInvoiceViewProps> = ({ onSuccess }) => {
         onConfirm={() => {
           executeSave(targetStatus);
         }}
+        onConfirmAndWhatsApp={() => {
+          executeSave(targetStatus, { sendWhatsApp: true });
+        }}
         isSubmitting={isPending}
         mode="sale"
         invoiceNumber={nextInvoiceNumber ?? undefined}

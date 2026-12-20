@@ -1,5 +1,5 @@
 import type React from 'react';
-import { Keyboard, Save } from 'lucide-react';
+import { Keyboard, MessageCircle, Save } from 'lucide-react';
 import type { BondType } from '../types';
 import Button from '../../../ui/base/Button';
 
@@ -8,6 +8,8 @@ interface BondModalFooterProps {
   loading: boolean;
   onCancel: () => void;
   onSave: React.MouseEventHandler<HTMLButtonElement>;
+  showWhatsAppSave?: boolean | undefined;
+  onSaveAndWhatsApp?: React.MouseEventHandler<HTMLButtonElement> | undefined;
 }
 
 export function BondModalFooter({
@@ -15,6 +17,8 @@ export function BondModalFooter({
   loading,
   onCancel,
   onSave,
+  showWhatsAppSave = false,
+  onSaveAndWhatsApp,
 }: BondModalFooterProps): React.ReactElement {
   return (
     <div className="flex w-full items-center justify-between gap-2.5 p-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] sm:gap-3">
@@ -34,14 +38,26 @@ export function BondModalFooter({
         </span>
       </div>
 
-      <div className="flex w-full items-center gap-2.5 sm:gap-3 lg:w-auto">
+      <div className="flex w-full flex-wrap items-center gap-2 sm:gap-2.5 lg:w-auto lg:flex-nowrap">
         <Button
           onClick={onCancel}
           variant="outline"
-          className="min-h-[44px] flex-1 px-4 py-2.5 text-xs font-bold uppercase transition-all hover:bg-gray-100 dark:hover:bg-slate-800 sm:px-6 sm:py-3 lg:flex-none"
+          className="min-h-[44px] flex-1 px-4 py-2.5 text-xs font-bold uppercase transition-all hover:bg-gray-100 dark:hover:bg-slate-800 sm:px-5 sm:py-3 lg:flex-none"
         >
           إلغاء
         </Button>
+        {showWhatsAppSave && onSaveAndWhatsApp && (
+          <Button
+            onClick={onSaveAndWhatsApp}
+            isLoading={loading}
+            disabled={loading}
+            variant="outline"
+            className="min-h-[44px] flex-1 border-emerald-500/40 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700 transition-all hover:bg-emerald-600 hover:text-white dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white sm:px-5 sm:py-3 lg:flex-none"
+            leftIcon={<MessageCircle size={17} />}
+          >
+            حفظ وإرسال واتساب
+          </Button>
+        )}
         <Button
           onClick={onSave}
           isLoading={loading}

@@ -10,6 +10,12 @@ import FollowUpTable from '../components/FollowUpTable';
 import DebtQueryError from '../components/DebtQueryError';
 import CreateBondModal from '../../bonds/components/CreateBondModal';
 import { useBondMutation } from '../../bonds/hooks';
+import { dispatchBondWhatsApp } from '../../bonds/utils/dispatchBondWhatsApp';
+import { useAuthStore } from '../../auth/store';
+import { useCompany } from '../../settings/hooks';
+import { useInvoiceSettings } from '../../settings/settingsStore';
+import { debtMessagingApi } from '../api/debtMessagingApi';
+import { logger } from '../../../core/utils/logger';
 import { bucketForDays, getAgingMeta, isAgingKey } from '../lib/aging';
 import { buildCollectionSheetCsv, collectionSheetFileName } from '../lib/collectionSheet';
 import type { FollowUpDashboardRow, FollowUpTab } from '../types';
@@ -37,6 +43,11 @@ const FollowUpPage: React.FC = () => {
   const [collectRow, setCollectRow] = useState<FollowUpDashboardRow | null>(null);
   const queryClient = useQueryClient();
   const { mutate: createBond, isPending: isCreatingBond } = useBondMutation();
+  const companyId = useAuthStore(s => s.user?.company_id);
+  const { data: settingsCompany } = useCompany();
+  const invoiceSettings = useInvoiceSettings();
+  const waHeader =
+    invoiceSettings.company_name_ar || settingsCompany?.name_ar || 'النظاري لقطع الغيار';
 
   const collectPrefill = useMemo(
     () =>
@@ -350,6 +361,46 @@ const FollowUpPage: React.FC = () => {
               onSuccess: () => {
                 setCollectRow(null);
                 void queryClient.invalidateQueries({ queryKey: ['debts'] });
+              },
+            });
+          }}
+          onSubmitAndWhatsApp={(data, meta, preOpenedWindow) => {
+            const targetPartyId = collectRow.party_id;
+            const targetPhone = meta.partyPhone ?? collectRow.party_phone ?? undefined;
+            createBond(data, {
+              onSuccess: result => {
+                setCollectRow(null);
+                void queryClient.invalidateQueries({ queryKey: ['debts'] });
+                void (async () => {
+                  const dispatched = await dispatchBondWhatsApp({
+                    formData: data,
+                    result,
+                    meta: { ...meta, partyPhone: targetPhone },
+                    companyId,
+                    waHeader,
+                    preOpenedWindow,
+                  });
+                  if (companyId && targetPartyId) {
+                    try {
+                      await debtMessagingApi.recordReminder({
+                        companyId,
+                        partyId: targetPartyId,
+                        messageText: dispatched.messageText,
+                        channel: 'whatsapp',
+                        recipient: dispatched.phone ?? null,
+                        relatedEntityType: 'payment',
+                      });
+                      void queryClient.invalidateQueries({ queryKey: ['debts'] });
+                    } catch (logErr) {
+                      logger.warn('FollowUpPage', 'Failed to log post-save bond WhatsApp', logErr);
+                    }
+                  }
+                })();
+              },
+              onError: () => {
+                if (preOpenedWindow && !preOpenedWindow.closed) {
+                  preOpenedWindow.close();
+                }
               },
             });
           }}

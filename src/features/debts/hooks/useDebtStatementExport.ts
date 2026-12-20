@@ -22,12 +22,12 @@ import {
   buildCompanyDoc,
   buildExportOptions,
   toStatementEntries,
+  type StatementExportPartyTarget,
 } from '../services/debtStatementExport';
-import type { FollowUpDashboardRow } from '../types';
 
 export interface DebtStatementExport {
-  /** يصدّر كشف حساب الطرف في صف المتابعة (Excel) ويملك التنبيهات والخطأ. */
-  exportStatement: (row: FollowUpDashboardRow) => Promise<void>;
+  /** يصدّر كشف حساب الطرف في صف المتابعة أو صندوق الرسائل (Excel) ويملك التنبيهات والخطأ. */
+  exportStatement: (row: StatementExportPartyTarget) => Promise<void>;
   /** معرّف الطرف الجاري تصديره — يمنع النقر المزدوج على أزرار الصف. */
   exportingPartyId: string | null;
 }
@@ -38,7 +38,7 @@ export const useDebtStatementExport = (): DebtStatementExport => {
   const [exportingPartyId, setExportingPartyId] = useState<string | null>(null);
 
   const exportStatement = useCallback(
-    async (row: FollowUpDashboardRow): Promise<void> => {
+    async (row: StatementExportPartyTarget): Promise<void> => {
       try {
         setExportingPartyId(row.party_id);
         showToast('جاري إنشاء وتنسيق كشف الحساب الاحترافي (Excel)...', 'info');

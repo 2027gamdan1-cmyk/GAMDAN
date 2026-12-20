@@ -11,7 +11,6 @@ import type {
   StatementExportOptions,
 } from '../../parties/utils/statementExcelExporter';
 import type { StatementMovement } from '../../parties/service';
-import type { FollowUpDashboardRow } from '../types';
 
 import { DEFAULT_COMPANY_NAME_AR } from '@/core/branding';
 /** أعمدة ترويسة اختيارية غير موجودة في النوع المولَّد لجدول `companies`. */
@@ -61,11 +60,20 @@ export const toStatementEntries = (movements: readonly StatementMovement[]): Sta
     currency: movement.currency,
   }));
 
+/** Minimal party descriptor needed to export a dual-currency Excel statement. */
+export interface StatementExportPartyTarget {
+  party_id: string;
+  party_name: string;
+  party_phone: string | null;
+  currency_code: string;
+  category: string;
+}
+
 /**
- * خيارات المصدِّر من صف المتابعة: النوع عميل دائماً (لوحة الديون للمدينين)،
+ * خيارات المصدِّر من صف المتابعة أو سجل الرسائل: النوع عميل دائماً (لوحة الديون للمدينين)،
  * ورقم الهاتف يُمرَّر فقط عند وجوده حتى لا تُكتب خصائص undefined صراحةً.
  */
-export const buildExportOptions = (row: FollowUpDashboardRow): StatementExportOptions => {
+export const buildExportOptions = (row: StatementExportPartyTarget): StatementExportOptions => {
   const phone = row.party_phone;
   return {
     currencyCode: row.currency_code,

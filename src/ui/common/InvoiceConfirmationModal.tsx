@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { CheckCircle2, X, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, MessageCircle, X, ShieldCheck } from 'lucide-react';
 import { getDefaultExchangeOperator } from '../../core/utils/currencyUtils';
 import Spinner from '../base/Spinner';
 import { ConfirmationMetadataCards } from './confirmation/ConfirmationMetadataCards';
@@ -14,6 +14,7 @@ export interface InvoiceConfirmationModalProps {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  onConfirmAndWhatsApp?: (() => void) | undefined;
   isSubmitting?: boolean | undefined;
   mode: 'sale' | 'purchase';
   invoiceNumber?: string | undefined;
@@ -38,6 +39,7 @@ export const InvoiceConfirmationModal: React.FC<InvoiceConfirmationModalProps> =
   isOpen,
   onClose,
   onConfirm,
+  onConfirmAndWhatsApp,
   isSubmitting = false,
   mode,
   invoiceNumber,
@@ -188,7 +190,7 @@ export const InvoiceConfirmationModal: React.FC<InvoiceConfirmationModalProps> =
         </div>
 
         {/* أزرار الإجراءات السفلية */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-200/80 bg-slate-100/60 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-950/40">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200/80 bg-slate-100/60 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-950/40">
           <button
             type="button"
             disabled={isSubmitting}
@@ -197,6 +199,18 @@ export const InvoiceConfirmationModal: React.FC<InvoiceConfirmationModalProps> =
           >
             تعديل الفاتورة
           </button>
+
+          {isSale && onConfirmAndWhatsApp && (
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={onConfirmAndWhatsApp}
+              className="active:scale-98 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-50 px-4 py-2 text-xs font-black text-emerald-700 transition-all hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
+            >
+              <MessageCircle size={15} />
+              <span>تأكيد وحفظ + واتساب</span>
+            </button>
+          )}
 
           <button
             type="button"

@@ -467,7 +467,24 @@ export const shareMultipleFilesViaWhatsApp = async ({
   return 'download_and_wa';
 };
 
-/** Opens WhatsApp with a prefilled formatted text message. */
-export const shareTextViaWhatsApp = (text: string, phone?: string): void => {
-  window.open(buildWaLink(text, phone), '_blank', 'noopener,noreferrer');
+/** Opens WhatsApp with a prefilled formatted text message (supports a pre-opened popup window). */
+export const shareTextViaWhatsApp = (
+  text: string,
+  phone?: string,
+  preOpenedWindow?: Window | null
+): void => {
+  navigateToWhatsApp(buildWaLink(text, phone), preOpenedWindow);
+};
+
+/**
+ * Synchronously opens a blank tab during a user click gesture so async save operations
+ * can route to WhatsApp afterward without being blocked by desktop popup blockers.
+ */
+export const openWhatsAppDraftWindow = (): Window | null => {
+  if (typeof window === 'undefined' || isMobileShareDevice()) return null;
+  try {
+    return window.open('about:blank', '_blank', 'noopener,noreferrer');
+  } catch {
+    return null;
+  }
 };

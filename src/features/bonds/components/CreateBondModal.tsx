@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Calendar, FileText, Maximize2, Minimize2, Tag, DollarSign, ChevronDown, ChevronUp } from 'lucide-react';
 import type { BondFormData, BondType } from '../types';
 import { useBondForm, type BondPrefill } from '../hooks/useBondForm';
+import type { BondPostSaveMeta } from '../utils/bondPostSaveWhatsApp';
+import { openWhatsAppDraftWindow } from '../../../core/utils/shareUtils';
 
 import Modal from '../../../ui/base/Modal';
 import { BondModalFooter } from './BondModalFooter';
@@ -19,6 +21,10 @@ interface CreateBondModalProps {
   onClose: () => void;
   type: BondType;
   onSubmit: (data: BondFormData) => void;
+  /** Optional handler invoked when the user clicks «حفظ وإرسال واتساب». */
+  onSubmitAndWhatsApp?:
+    | ((data: BondFormData, meta: BondPostSaveMeta, preOpenedWindow: Window | null) => void)
+    | undefined;
   isSubmitting: boolean;
   defaultAccountId?: string | null;
   /** تعبئة مسبقة (منظومة الديون): طرف/مبلغ/عملة/فاتورة — كائن ثابت الهوية. */
@@ -31,6 +37,7 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
   onClose,
   type,
   onSubmit,
+  onSubmitAndWhatsApp,
   isSubmitting,
   defaultAccountId,
   prefill,
@@ -38,8 +45,25 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(true);
   const [showCommission, setShowCommission] = useState(false);
   const [showMobileInsights, setShowMobileInsights] = useState(false);
+  const pendingWhatsAppRef = useRef<{ meta: BondPostSaveMeta; popup: Window | null } | null>(null);
 
-  const bond = useBondForm(isOpen, type, defaultAccountId, onSubmit, prefill);
+  const handleFormSubmit = useCallback(
+    (data: BondFormData) => {
+      const pending = pendingWhatsAppRef.current;
+      pendingWhatsAppRef.current = null;
+      if (pending && onSubmitAndWhatsApp) {
+        onSubmitAndWhatsApp(data, pending.meta, pending.popup);
+        return;
+      }
+      if (pending?.popup && !pending.popup.closed) {
+        pending.popup.close();
+      }
+      onSubmit(data);
+    },
+    [onSubmit, onSubmitAndWhatsApp]
+  );
+
+  const bond = useBondForm(isOpen, type, defaultAccountId, handleFormSubmit, prefill);
   const {
     register,
     handleSubmit,
@@ -96,14 +120,49 @@ const CreateBondModal: React.FC<CreateBondModalProps> = ({
     handleCurrencyQuickSwitch,
   } = bond;
 
+  const canSaveAndWhatsApp = Boolean(
+    onSubmitAndWhatsApp && type !== 'transfer' && counterpartyType === 'party'
+  );
+
+  const handleSaveAndWhatsApp = () => {
+    const popup = openWhatsAppDraftWindow();
+    const meta: BondPostSaveMeta = {
+      partyName: selectedParty?.name,
+      partyPhone: selectedParty?.phone ?? undefined,
+      accountName: selectedCashAccount?.name,
+      counterpartyAccountName: selectedCounterpartyAccount?.name,
+    };
+    pendingWhatsAppRef.current = { meta, popup };
+    void handleSubmit(
+      validData => {
+        onValidSubmit(validData);
+        if (pendingWhatsAppRef.current) {
+          if (pendingWhatsAppRef.current.popup && !pendingWhatsAppRef.current.popup.closed) {
+            pendingWhatsAppRef.current.popup.close();
+          }
+          pendingWhatsAppRef.current = null;
+        }
+      },
+      () => {
+        if (popup && !popup.closed) {
+          popup.close();
+        }
+        pendingWhatsAppRef.current = null;
+      }
+    )();
+  };
+
   const footer = (
     <BondModalFooter
       type={type}
       loading={isSubmitting}
       onCancel={onClose}
       onSave={() => {
+        pendingWhatsAppRef.current = null;
         void handleSubmit(onValidSubmit)();
       }}
+      showWhatsAppSave={canSaveAndWhatsApp}
+      onSaveAndWhatsApp={handleSaveAndWhatsApp}
     />
   );
 

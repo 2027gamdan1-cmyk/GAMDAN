@@ -1,68 +1,89 @@
-import React, { useState } from 'react';
-import { MessageSquareWarning, Copy, Send } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { MessageSquareWarning, Copy, Send, FileSpreadsheet } from 'lucide-react';
 import { useDebtMessageLog, useDebtFailedMessagesCount } from '../hooks/useDebtQueries';
+import { useDebtStatementExport } from '../hooks/useDebtStatementExport';
+import { useFeedbackStore } from '../../feedback/store';
 import { MESSAGE_STATUS_META } from '../lib/constants';
 import { shareTextViaWhatsApp } from '@/core/utils/shareUtils';
 import { resolveWhatsAppPhone } from '@/core/utils/whatsapp';
 import StatusBadge from '../components/StatusBadge';
 import DebtQueryError from '../components/DebtQueryError';
+import { OutboxToolbar } from '../components/outbox/OutboxToolbar';
 import MobileCardList, { MobileCardRow } from '../../../ui/base/MobileCardList';
-
-const STATUS_FILTERS: Array<{ value: string; label: string }> = [
-  { value: '', label: 'الكل' },
-  { value: 'sent', label: 'مرسلة' },
-  { value: 'failed', label: 'رسائل فاشلة' },
-  { value: 'cancelled', label: 'ملغاة' },
-];
 
 /** إعادة إرسال رسالة عبر واتساب — يفتح محادثة المستلم مباشرة على الهاتف والكمبيوتر. */
 const openWhatsAppResend = (recipient: string, text: string): void => {
   shareTextViaWhatsApp(text, resolveWhatsAppPhone(recipient));
 };
 
-/** نسخ نص الرسالة إلى الحافظة (لا يُعطّل تفاعل الواجهة عند رفض الإذن). */
-const copyMessageText = (text: string): void => {
-  void navigator.clipboard.writeText(text);
+const isTodayIso = (isoDate: string): boolean => {
+  const d = new Date(isoDate);
+  const now = new Date();
+  return (
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate()
+  );
 };
 
 const OutboxPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('');
+  const [channelFilter, setChannelFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const { showToast } = useFeedbackStore();
+  const { exportStatement, exportingPartyId } = useDebtStatementExport();
   const { data: messages, isLoading, isError, refetch } = useDebtMessageLog(
     statusFilter || undefined
   );
   // العدّ من الخادم (HEAD count) — لا يُشتق من الصفحة المحمّلة (حد 200) ولا من الفلتر الحالي.
   const { data: failedCount = 0 } = useDebtFailedMessagesCount();
 
-  // The query already filters by status server-side; keep a null-safe alias.
-  const filtered = messages ?? [];
+  const allLoaded = useMemo(() => messages ?? [], [messages]);
+
+  const todayCount = useMemo(
+    () => allLoaded.filter(m => isTodayIso(m.created_at)).length,
+    [allLoaded]
+  );
+
+  const filtered = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    return allLoaded.filter(m => {
+      if (channelFilter !== '' && m.channel.toLowerCase() !== channelFilter.toLowerCase()) {
+        return false;
+      }
+      if (term === '') return true;
+      return (
+        (m.parties?.name ?? '').toLowerCase().includes(term) ||
+        (m.recipient ?? '').toLowerCase().includes(term) ||
+        m.message_text.toLowerCase().includes(term)
+      );
+    });
+  }, [allLoaded, channelFilter, searchTerm]);
+
+  const handleCopy = (text: string): void => {
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        showToast('تم نسخ نص الرسالة بنجاح', 'success');
+      })
+      .catch(() => {
+        showToast('تعذر نسخ الرسالة — تحقق من إذن الحافظة', 'warning');
+      });
+  };
 
   return (
     <div className="space-y-4 max-md:space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_FILTERS.map(f => (
-            <button
-              key={f.value}
-              onClick={() => {
-                setStatusFilter(f.value);
-              }}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all max-md:px-2 ${
-                statusFilter === f.value
-                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
-                  : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)]'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-        <span
-          className="text-[10px] font-bold text-[var(--app-text-secondary)]"
-          title="إجمالي الرسائل الفاشلة في سجل المنشأة (لا يتأثر بفلتر الحالة المعروض)"
-        >
-          {failedCount} فاشلة
-        </span>
-      </div>
+      <OutboxToolbar
+        statusFilter={statusFilter}
+        onStatusFilterChange={setStatusFilter}
+        channelFilter={channelFilter}
+        onChannelFilterChange={setChannelFilter}
+        searchTerm={searchTerm}
+        onSearchTermChange={setSearchTerm}
+        failedCount={failedCount}
+        visibleCount={filtered.length}
+        todayCount={todayCount}
+      />
 
       {isLoading ? (
         <div className="p-16 text-center text-sm text-[var(--app-text-secondary)] max-md:p-8">
@@ -75,7 +96,7 @@ const OutboxPage: React.FC = () => {
         />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-[var(--app-border)] p-14 text-center text-sm text-[var(--app-text-secondary)] max-md:p-6">
-          لا توجد رسائل في هذا التصنيف
+          لا توجد رسائل تطابق خيارات التصفية الحالية
         </div>
       ) : (
         <div className="table-scroll-viewport hidden overflow-x-auto rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] shadow-sm md:block">
@@ -93,6 +114,7 @@ const OutboxPage: React.FC = () => {
             <tbody className="divide-y divide-[var(--app-border)]">
               {filtered.map(m => {
                 const meta = MESSAGE_STATUS_META[m.status] ?? MESSAGE_STATUS_META.sent;
+                const isExporting = exportingPartyId === m.party_id;
                 return (
                   <tr key={m.id} className="transition-colors hover:bg-[var(--app-surface-hover)]">
                     <td className="px-4 py-3 max-md:px-2 max-md:py-2">
@@ -135,20 +157,35 @@ const OutboxPage: React.FC = () => {
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => {
-                            copyMessageText(m.message_text);
-                          }}
+                          onClick={() => handleCopy(m.message_text)}
                           title="نسخ نص الرسالة"
                           className="rounded-lg bg-gray-100 p-1.5 text-gray-600 transition-colors hover:bg-gray-200 dark:bg-slate-800 dark:text-slate-300"
                         >
                           <Copy size={13} />
                         </button>
+                        {m.party_id !== null && m.party_id !== '' && (
+                          <button
+                            type="button"
+                            disabled={isExporting}
+                            onClick={() => {
+                              void exportStatement({
+                                party_id: m.party_id ?? '',
+                                party_name: m.parties?.name ?? 'العميل',
+                                party_phone: m.parties?.phone ?? m.recipient ?? null,
+                                currency_code: 'SAR',
+                                category: 'active',
+                              });
+                            }}
+                            title="تصدير كشف حساب مزدوج العملة (SAR / YER)"
+                            className="rounded-lg bg-blue-50 p-1.5 text-blue-600 transition-colors hover:bg-blue-600 hover:text-white disabled:opacity-50 dark:bg-blue-950/30 dark:text-blue-300"
+                          >
+                            <FileSpreadsheet size={13} />
+                          </button>
+                        )}
                         {m.recipient !== null && m.recipient !== '' && (
                           <button
                             type="button"
-                            onClick={() => {
-                              openWhatsAppResend(m.recipient ?? '', m.message_text);
-                            }}
+                            onClick={() => openWhatsAppResend(m.recipient ?? '', m.message_text)}
                             title="إعادة إرسال عبر واتساب"
                             className="rounded-lg bg-green-50 p-1.5 text-green-600 transition-colors hover:bg-green-600 hover:text-white dark:bg-green-950/30"
                           >
@@ -169,6 +206,7 @@ const OutboxPage: React.FC = () => {
       <MobileCardList>
         {filtered.map(m => {
           const meta = MESSAGE_STATUS_META[m.status] ?? MESSAGE_STATUS_META.sent;
+          const isExporting = exportingPartyId === m.party_id;
           return (
             <MobileCardRow
               key={m.id}
@@ -201,20 +239,35 @@ const OutboxPage: React.FC = () => {
                   <span className="flex-1" />
                   <button
                     type="button"
-                    onClick={() => {
-                      copyMessageText(m.message_text);
-                    }}
+                    onClick={() => handleCopy(m.message_text)}
                     title="نسخ نص الرسالة"
                     className="rounded-lg bg-gray-100 p-2 text-gray-600 transition-colors hover:bg-gray-200 active:scale-90 dark:bg-slate-800 dark:text-slate-300"
                   >
                     <Copy size={14} />
                   </button>
+                  {m.party_id !== null && m.party_id !== '' && (
+                    <button
+                      type="button"
+                      disabled={isExporting}
+                      onClick={() => {
+                        void exportStatement({
+                          party_id: m.party_id ?? '',
+                          party_name: m.parties?.name ?? 'العميل',
+                          party_phone: m.parties?.phone ?? m.recipient ?? null,
+                          currency_code: 'SAR',
+                          category: 'active',
+                        });
+                      }}
+                      title="تصدير كشف حساب مزدوج العملة (SAR / YER)"
+                      className="rounded-lg bg-blue-50 p-2 text-blue-600 transition-colors hover:bg-blue-600 hover:text-white active:scale-90 disabled:opacity-50 dark:bg-blue-950/30 dark:text-blue-300"
+                    >
+                      <FileSpreadsheet size={14} />
+                    </button>
+                  )}
                   {m.recipient !== null && m.recipient !== '' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        openWhatsAppResend(m.recipient ?? '', m.message_text);
-                      }}
+                      onClick={() => openWhatsAppResend(m.recipient ?? '', m.message_text)}
                       title="إعادة إرسال عبر واتساب"
                       className="rounded-lg bg-green-50 p-2 text-green-600 transition-colors hover:bg-green-600 hover:text-white active:scale-90 dark:bg-green-950/30"
                     >

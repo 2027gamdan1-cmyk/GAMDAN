@@ -41,7 +41,7 @@ describe('purchasesApi.createSupplierPayment — treasury account resolution', (
     expect(mockRpc).toHaveBeenCalledTimes(1);
     const [, params] = mockRpc.mock.calls[0] as unknown as [string, Record<string, unknown>];
     expect(params.p_cash_account_id).toBe('acc-explicit');
-    expect(params.p_bond_type).toBe('payment');
+    expect(params.p_bond_type).toBe('disbursement');
     expect(params.p_counterparty_id).toBe('supplier-1');
     expect(result).toEqual({ data: { bond_id: 'bond-1' }, error: null });
   });

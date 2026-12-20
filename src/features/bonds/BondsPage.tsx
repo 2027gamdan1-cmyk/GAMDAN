@@ -27,6 +27,10 @@ import { useBondsFilter } from './hooks/useBondsFilter';
 import { useBondsTotals } from './hooks/useBondsTotals';
 import { useTranslation } from '../../lib/hooks/useTranslation';
 import { useAIPrefillStore } from '../ai/store';
+import { useAuthStore } from '../auth/store';
+import { useInvoiceSettings } from '../settings/settingsStore';
+import { useCompany } from '../settings/hooks';
+import { dispatchBondWhatsApp } from './utils/dispatchBondWhatsApp';
 import { cn } from '../../core/utils';
 
 const CreateBondModal = lazy(() => import('./components/CreateBondModal'));
@@ -131,6 +135,11 @@ const BondsPage: React.FC = () => {
   const { mutate: createBond, isPending: isCreating } = useBondMutation();
   const { createJournal, isCreating: isCreatingJournal } = useJournalMutation();
   const { data: serverAnalytics } = useBondsAnalytics();
+  const companyId = useAuthStore(s => s.user?.company_id);
+  const { data: settingsCompany } = useCompany();
+  const invoiceSettings = useInvoiceSettings();
+  const waHeader =
+    invoiceSettings.company_name_ar || settingsCompany?.name_ar || 'النظاري لقطع الغيار';
 
   const handleCreateJournal = (data: JournalEntryFormData) => {
     if (isCreatingJournal) return;
@@ -501,6 +510,26 @@ const BondsPage: React.FC = () => {
             onSubmit={data => {
               createBond(data, {
                 onSuccess: () => setIsModalOpen(false),
+              });
+            }}
+            onSubmitAndWhatsApp={(data, meta, preOpenedWindow) => {
+              createBond(data, {
+                onSuccess: result => {
+                  setIsModalOpen(false);
+                  void dispatchBondWhatsApp({
+                    formData: data,
+                    result,
+                    meta,
+                    companyId,
+                    waHeader,
+                    preOpenedWindow,
+                  });
+                },
+                onError: () => {
+                  if (preOpenedWindow && !preOpenedWindow.closed) {
+                    preOpenedWindow.close();
+                  }
+                },
               });
             }}
             isSubmitting={isCreating}

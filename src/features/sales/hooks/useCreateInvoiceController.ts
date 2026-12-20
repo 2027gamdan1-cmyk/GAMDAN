@@ -16,6 +16,8 @@ import { createIdempotencyKey } from '../../../core/utils/idempotency';
 import { REPLAY_NOTICE_MESSAGE } from '../../../core/utils/idempotentReplay';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
 import { parseError } from '../../../core/utils/errorUtils';
+import { buildQuickInvoiceWhatsAppMessage } from '../../../core/utils/postSaveWhatsApp';
+import { openWhatsAppDraftWindow, shareTextViaWhatsApp } from '../../../core/utils/shareUtils';
 import { usePaymentAccounts } from '../../accounting/hooks/index';
 import { useWarehouses } from '../../inventory/hooks/useInventoryManagement';
 import { useInvoiceNavigation } from './useInvoiceNavigation';
@@ -424,8 +426,28 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
     }
   };
 
-  const executeSave = (statusToSave: InvoiceStatus) => {
+  const executeSave = (statusToSave: InvoiceStatus, options?: { sendWhatsApp?: boolean }) => {
     if (isPending) return;
+    const sendWhatsApp = Boolean(options?.sendWhatsApp);
+    const waPopup = sendWhatsApp ? openWhatsAppDraftWindow() : null;
+    const invoiceSnapshot = sendWhatsApp
+      ? {
+          companyHeader:
+            typeof comp?.name_ar === 'string' && comp.name_ar.trim() !== ''
+              ? comp.name_ar
+              : 'النظاري لقطع الغيار',
+          partyName: selectedCustomer?.name || 'عميل نقدي',
+          partyPhone: selectedCustomer?.phone || '',
+          issueDate: issueDate || formatLocalDate(),
+          paymentMethod: invoiceType,
+          currency: currency || 'SAR',
+          totalAmount: summary.totalAmount,
+          paidAmount: invoiceType === 'credit' ? paidAmount || 0 : summary.totalAmount,
+          notes: notes.trim() || undefined,
+          fallbackNumber: nextInvoiceNumber || '—',
+        }
+      : null;
+
     const validItems = items.filter(
       item => item.productId && item.name && item.quantity > 0 && item.price > 0
     );
@@ -476,6 +498,24 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
           if (savedRes?.invoice_number) {
             setLastSavedInvoiceNumber(savedRes.invoice_number);
           }
+          if (invoiceSnapshot) {
+            const waText = buildQuickInvoiceWhatsAppMessage({
+              companyHeader: invoiceSnapshot.companyHeader,
+              partyName: invoiceSnapshot.partyName,
+              invoiceNumber: savedRes?.invoice_number || invoiceSnapshot.fallbackNumber,
+              issueDate: invoiceSnapshot.issueDate,
+              paymentMethod: invoiceSnapshot.paymentMethod,
+              currency: invoiceSnapshot.currency,
+              totalAmount: invoiceSnapshot.totalAmount,
+              paidAmount: invoiceSnapshot.paidAmount,
+              notes: invoiceSnapshot.notes,
+            });
+            shareTextViaWhatsApp(
+              waText,
+              invoiceSnapshot.partyPhone || undefined,
+              waPopup
+            );
+          }
           const openStore = useOpenInvoicesStore.getState();
           const savedDraftId = openStore.activeDraftId;
           const hadOtherOpenDrafts = openStore.drafts.length > 1;
@@ -509,6 +549,11 @@ export const useCreateInvoiceController = (onSuccess: () => void) => {
 
           resetCart();
           onSuccess();
+        },
+        onError: () => {
+          if (waPopup && !waPopup.closed) {
+            waPopup.close();
+          }
         },
       }
     );

@@ -154,10 +154,18 @@ const HeroSection: React.FC<HeroSectionProps> = ({ scrollToRegister, scrollToFea
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.5, ease: 'easeOut' }}
-            className="relative order-2 min-h-[280px] lg:order-1 lg:min-h-[460px]"
+            className="relative order-2 flex flex-col justify-between overflow-hidden rounded-2xl border border-blue-200/60 bg-white/30 p-3 backdrop-blur-[2px] dark:border-blue-400/10 dark:bg-slate-900/30 sm:p-5 lg:order-1"
           >
-            <div className="absolute inset-2 rounded-xl border border-blue-200/60 bg-white/20 backdrop-blur-[2px] dark:border-blue-400/10 dark:bg-slate-900/20 sm:inset-6" />
-            <div className="absolute inset-0 z-10 flex items-center justify-center p-2 sm:p-4">
+            <div className="relative flex items-center justify-center px-2 py-12 sm:px-4 sm:py-14">
+              <div className="absolute left-0 top-0 z-20 rounded-lg border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:p-2.5">
+                <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <Gauge size={11} className="text-blue-500" /> دقة المطابقة
+                </div>
+                <div className="text-sm font-black text-slate-950 dark:text-white sm:text-base">
+                  98.4%
+                </div>
+              </div>
+
               <img
                 src="/assets/hero-3d-parts-card.jpg"
                 alt="قطع غيار سيارات ثلاثية الأبعاد"
@@ -165,32 +173,25 @@ const HeroSection: React.FC<HeroSectionProps> = ({ scrollToRegister, scrollToFea
                 height={500}
                 fetchPriority="high"
                 decoding="async"
-                className="h-auto w-full max-w-[460px] object-contain drop-shadow-md"
+                className="relative z-10 mx-auto h-48 w-auto max-w-full rounded-xl object-contain drop-shadow-md sm:h-64 lg:h-80"
               />
-            </div>
 
-            <div className="absolute left-0 top-4 z-20 rounded-lg border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:left-2 sm:top-8 sm:p-2.5">
-              <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                <Gauge size={11} className="text-blue-500" /> دقة المطابقة
-              </div>
-              <div className="text-sm font-black text-slate-950 dark:text-white sm:text-base">
-                98.4%
-              </div>
-            </div>
-
-            <div className="absolute bottom-6 right-0 z-20 rounded-lg border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:bottom-10 sm:right-2 sm:p-2.5">
-              <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                <Truck size={11} className="text-emerald-500" /> طلبات التوريد
-              </div>
-              <div className="flex items-end gap-1">
-                <span className="text-sm font-black text-slate-950 dark:text-white sm:text-base">
-                  24
-                </span>
-                <span className="pb-0.5 text-[10px] font-medium text-slate-500">طلباً متوقعاً</span>
+              <div className="absolute bottom-0 right-0 z-20 rounded-lg border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 sm:p-2.5">
+                <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  <Truck size={11} className="text-emerald-500" /> طلبات التوريد
+                </div>
+                <div className="flex items-end gap-1">
+                  <span className="text-sm font-black text-slate-950 dark:text-white sm:text-base">
+                    24
+                  </span>
+                  <span className="pb-0.5 text-[10px] font-medium text-slate-500">
+                    طلباً متوقعاً
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="absolute bottom-0 left-1/2 z-20 grid w-[94%] -translate-x-1/2 grid-cols-3 gap-1.5 sm:w-[90%] sm:gap-2">
+            <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
               {telemetry.map(({ label, value, meta, icon: Icon, tone }) => (
                 <div
                   key={label}
