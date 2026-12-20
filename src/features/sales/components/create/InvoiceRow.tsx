@@ -4,6 +4,8 @@ import type { SalesCartItem } from '../../store';
 
 import { EntityInfoDot } from '../../../entity-inspector';
 import { CalculatorInput } from '@/ui/common/CalculatorInput';
+import { useSalesStore } from '../../store';
+import { assessRowMargin } from './marginGuard';
 
 interface InvoiceRowProps {
   item: SalesCartItem;
@@ -58,9 +60,57 @@ const NumberInput: React.FC<NumberInputProps> = ({
   />
 );
 
+interface BranchStockChipsProps {
+  warehouses: Array<{ warehouse_id: string; warehouse_name: string; quantity: number }>;
+  selectedId: string;
+  onSelect: (warehouseId: string) => void;
+}
+
+const BranchStockChips: React.FC<BranchStockChipsProps> = ({ warehouses, selectedId, onSelect }) => (
+  <div className="flex flex-wrap items-center gap-1 px-3 pb-1.5 max-md:px-1.5">
+    <button
+      type="button"
+      onClick={() => {
+        onSelect('');
+      }}
+      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+        selectedId === ''
+          ? 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200'
+          : 'border-gray-200 bg-gray-50 text-gray-500 hover:bg-gray-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400'
+      }`}
+      title="التسليم من مخزن الفرع الحالي"
+    >
+      الفرع الحالي
+    </button>
+    {warehouses.map(w => {
+      const active = selectedId === w.warehouse_id;
+      const inStock = w.quantity > 0;
+      const chipCls = active
+        ? 'border-indigo-400 bg-indigo-600 text-white shadow-sm'
+        : inStock
+          ? 'border-indigo-200 bg-indigo-50/70 text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200'
+          : 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500';
+      return (
+        <button
+          key={w.warehouse_id}
+          type="button"
+          onClick={() => {
+            onSelect(active ? '' : w.warehouse_id);
+          }}
+          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition-colors ${chipCls}`}
+          title={`تسليم مباشر من ${w.warehouse_name} (المتوفر: ${String(w.quantity)})`}
+        >
+          {w.warehouse_name}: <span className="font-mono">{String(w.quantity)}</span>
+        </button>
+      );
+    })}
+  </div>
+);
+
 interface ProductNameCellProps {
   item: SalesCartItem;
   index: number;
+  showDiscount: boolean;
   onUpdate: InvoiceRowProps['onUpdate'];
   onKeyDown: InvoiceRowProps['onKeyDown'];
   onOpenSearch: InvoiceRowProps['onOpenSearch'];
@@ -69,12 +119,27 @@ interface ProductNameCellProps {
 const ProductNameCell: React.FC<ProductNameCellProps> = ({
   item,
   index,
+  showDiscount,
   onUpdate,
   onKeyDown,
   onOpenSearch,
 }) => {
-  const stockedWarehouses = (item.warehouse_distribution ?? []).filter(w => (w.quantity ?? 0) > 0);
-  const showSourceSelector = Boolean(item.productId) && stockedWarehouses.length > 0;
+  const currency = useSalesStore(s => s.currency);
+  const exchangeRate = useSalesStore(s => s.exchangeRate);
+  const exchangeOperator = useSalesStore(s => s.exchangeOperator);
+  const allWarehouses = item.warehouse_distribution ?? [];
+  const showSourceSelector = Boolean(item.productId) && allWarehouses.length > 0;
+  const margin = assessRowMargin({
+    productId: item.productId,
+    quantity: item.quantity,
+    price: item.price,
+    discount: item.discount,
+    costPrice: item.costPrice,
+    currency,
+    exchangeRate,
+    exchangeOperator,
+    showDiscount,
+  });
 
   return (
     <td className="border-l p-0 dark:border-slate-800">
@@ -98,34 +163,27 @@ const ProductNameCell: React.FC<ProductNameCellProps> = ({
             className="flex-1 cursor-pointer bg-transparent py-2.5 text-right text-sm font-bold text-gray-800 outline-none placeholder:text-gray-300 dark:text-slate-100 dark:placeholder:text-slate-600 max-md:py-2"
             placeholder="اختر صنفاً..."
           />
+          {margin.status !== 'none' && (
+            <span
+              title={margin.tooltip}
+              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black ${margin.badgeClass}`}
+            >
+              {margin.badgeText}
+            </span>
+          )}
           <Search
             size={14}
             className="text-gray-400 opacity-0 transition-opacity group-hover/cell:opacity-100 max-md:opacity-100"
           />
         </div>
         {(showSourceSelector || item.sourceWarehouseId) && (
-          <div className="flex items-center gap-1.5 px-3 pb-1.5 max-md:px-1.5">
-            <select
-              value={item.sourceWarehouseId || ''}
-              onChange={e => {
-                const whId = e.target.value;
-                onUpdate(index, 'sourceWarehouseId', whId);
-              }}
-              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold outline-none transition-colors ${
-                item.sourceWarehouseId
-                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
-                  : 'border-gray-200 bg-gray-50 text-gray-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400'
-              }`}
-              title="اختر مستودع التسليم (الافتراضي: مستودع الفرع الحالي، أو اختر مستودع فرع آخر للتسليم البيني الآلي)"
-            >
-              <option value="">مخزن الفرع الافتراضي</option>
-              {stockedWarehouses.map(w => (
-                <option key={w.warehouse_id} value={w.warehouse_id}>
-                  تسليم من: {w.warehouse_name} ({w.quantity})
-                </option>
-              ))}
-            </select>
-          </div>
+          <BranchStockChips
+            warehouses={allWarehouses}
+            selectedId={item.sourceWarehouseId || ''}
+            onSelect={whId => {
+              onUpdate(index, 'sourceWarehouseId', whId);
+            }}
+          />
         )}
       </div>
     </td>
@@ -167,6 +225,7 @@ const InvoiceRow: React.FC<InvoiceRowProps> = ({
       <ProductNameCell
         item={item}
         index={index}
+        showDiscount={showDiscount}
         onUpdate={onUpdate}
         onKeyDown={onKeyDown}
         onOpenSearch={onOpenSearch}

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useCommandPalette, GlobalCommandRegistrar } from '../../features/command/hooks';
+import { useLiveCommandSearch } from '../../features/command/useLiveCommandSearch';
 import type { CommandAction } from '../../features/command/store';
-import { Search, CornerDownLeft } from 'lucide-react';
+import { Search, CornerDownLeft, Loader2 } from 'lucide-react';
 import { cn } from '../../core/utils';
 
 const CommandPalette: React.FC = () => {
@@ -20,16 +21,22 @@ const CommandPalette: React.FC = () => {
     }
   }, [isOpen]);
 
+  const { liveActions, isSearching } = useLiveCommandSearch(isOpen, query, closePalette);
+
   const filteredActions = useMemo(() => {
-    if (!query) return actions;
-    const lowerQuery = query.toLowerCase();
-    return actions.filter(
-      action =>
-        action.title.toLowerCase().includes(lowerQuery) ||
-        action.keywords?.toLowerCase().includes(lowerQuery) ||
-        action.section.toLowerCase().includes(lowerQuery)
-    );
-  }, [actions, query]);
+    const base = !query
+      ? actions
+      : (() => {
+          const lowerQuery = query.toLowerCase();
+          return actions.filter(
+            action =>
+              action.title.toLowerCase().includes(lowerQuery) ||
+              action.keywords?.toLowerCase().includes(lowerQuery) ||
+              action.section.toLowerCase().includes(lowerQuery)
+          );
+        })();
+    return liveActions.length > 0 ? [...liveActions, ...base] : base;
+  }, [actions, liveActions, query]);
 
   const groupedActions: Record<string, CommandAction[]> = useMemo(() => {
     // Fix: Added a type assertion to the reduce accumulator to ensure TypeScript correctly infers the shape of the grouped actions object.
@@ -96,9 +103,12 @@ const CommandPalette: React.FC = () => {
             onChange={e => {
               setQuery(e.target.value);
             }}
-            placeholder="ابحث عن صفحة أو إجراء..."
+            placeholder="ابحث عن صفحة، قطعة غيار، رقم OEM، عميل، مورد أو فاتورة..."
             className="w-full bg-transparent text-base font-medium text-[var(--app-text)] outline-none placeholder:text-[var(--app-text-secondary)] placeholder:opacity-60"
           />
+          {isSearching && (
+            <Loader2 size={16} className="shrink-0 animate-spin text-blue-500" />
+          )}
         </div>
 
         <div ref={resultsRef} className="custom-scrollbar max-h-[400px] overflow-y-auto p-2">

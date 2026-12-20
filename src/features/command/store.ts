@@ -4,7 +4,13 @@ import type { LucideIcon } from 'lucide-react';
 export interface CommandAction {
   id: string;
   title: string;
-  section: 'Navigation' | 'Actions' | 'Theme';
+  section:
+    | 'Navigation'
+    | 'Actions'
+    | 'Theme'
+    | 'الأصناف وقطع الغيار'
+    | 'العملاء والموردون'
+    | 'الفواتير والمستندات';
   onSelect: () => void;
   icon: LucideIcon;
   keywords?: string;

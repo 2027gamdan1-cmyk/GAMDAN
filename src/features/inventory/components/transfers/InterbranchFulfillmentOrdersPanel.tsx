@@ -1,9 +1,11 @@
-import React from 'react';
-import { Truck, CheckCircle2, Clock, XCircle, PackageCheck, Building2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { Truck, CheckCircle2, Clock, XCircle, PackageCheck, Building2, QrCode } from 'lucide-react';
 import {
   useInterbranchFulfillmentOrders,
   useUpdateInterbranchFulfillmentStatus,
+  type InterbranchFulfillmentOrder,
 } from '../../hooks/useInterbranchFulfillmentOrders';
+import { FulfillmentHandoverQrModal } from './FulfillmentHandoverQrModal';
 import { useBranchFilter } from '@/features/branches/hooks/useBranchFilter';
 import Button from '@/ui/base/Button';
 
@@ -30,6 +32,7 @@ export const InterbranchFulfillmentOrdersPanel: React.FC = () => {
   const { branchId } = useBranchFilter();
   const { data: orders = [], isLoading } = useInterbranchFulfillmentOrders(branchId);
   const { mutate: updateStatus, isPending } = useUpdateInterbranchFulfillmentStatus();
+  const [qrOrder, setQrOrder] = useState<InterbranchFulfillmentOrder | null>(null);
 
   if (isLoading || orders.length === 0) return null;
 
@@ -114,19 +117,29 @@ export const InterbranchFulfillmentOrdersPanel: React.FC = () => {
                     </span>
                   </td>
                   <td className="px-2.5 py-2 text-center">
-                    {canAct ? (
-                      <div className="flex items-center justify-center gap-1.5">
-                        {order.status === 'pending_pickup' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={isPending}
-                            onClick={() => updateStatus({ orderId: order.id, status: 'dispatched' })}
-                            className="h-7 px-2 text-[10px]"
-                          >
-                            تم التجهيز
-                          </Button>
-                        )}
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQrOrder(order);
+                        }}
+                        title="عرض وطباعة بوليصة التسليم QR"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[10px] font-black text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+                      >
+                        <QrCode size={12} /> QR
+                      </button>
+                      {canAct && order.status === 'pending_pickup' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isPending}
+                          onClick={() => updateStatus({ orderId: order.id, status: 'dispatched' })}
+                          className="h-7 px-2 text-[10px]"
+                        >
+                          تم التجهيز
+                        </Button>
+                      )}
+                      {canAct && (
                         <Button
                           size="sm"
                           disabled={isPending}
@@ -135,10 +148,8 @@ export const InterbranchFulfillmentOrdersPanel: React.FC = () => {
                         >
                           تأكيد التسليم
                         </Button>
-                      </div>
-                    ) : (
-                      <span className="text-[10px] text-slate-400">—</span>
-                    )}
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -146,6 +157,21 @@ export const InterbranchFulfillmentOrdersPanel: React.FC = () => {
           </tbody>
         </table>
       </div>
+      <FulfillmentHandoverQrModal
+        order={qrOrder}
+        canDeliver={
+          qrOrder !== null &&
+          (!branchId || qrOrder.fulfilling_branch_id === branchId) &&
+          (qrOrder.status === 'pending_pickup' || qrOrder.status === 'dispatched')
+        }
+        isPending={isPending}
+        onClose={() => {
+          setQrOrder(null);
+        }}
+        onConfirmDelivered={orderId => {
+          updateStatus({ orderId, status: 'delivered' });
+        }}
+      />
     </div>
   );
 };
