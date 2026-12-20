@@ -424,6 +424,57 @@ export const reportsService = {
     }));
   },
 
+  revalueForeignCurrency: async (params: {
+    companyId: string;
+    accountId: string;
+    closingRate: number;
+    operator: 'multiply' | 'divide';
+    periodDate: string;
+    createdBy?: string | undefined;
+  }): Promise<{
+    success: boolean;
+    message?: string;
+    journal_entry_id?: string;
+    difference: number;
+    operator?: string;
+    foreign_balance?: number;
+    previous_base_balance?: number;
+    new_base_balance?: number;
+  }> => {
+    const { data, error } = await supabase.rpc('fn_revalue_foreign_currency', {
+      p_company_id: params.companyId,
+      p_account_id: params.accountId,
+      p_closing_rate: params.closingRate,
+      p_operator: params.operator,
+      p_period_date: params.periodDate,
+      ...(params.createdBy ? { p_created_by: params.createdBy } : {}),
+    });
+    if (error) {
+      logger.error('service', '[reports] fn_revalue_foreign_currency error:', error.message);
+      throw parseError(error);
+    }
+    const obj = (data ?? {}) as Record<string, unknown>;
+    return {
+      success: Boolean(obj.success),
+      ...(typeof obj.message === 'string' ? { message: obj.message } : {}),
+      ...(typeof obj.journal_entry_id === 'string'
+        ? { journal_entry_id: obj.journal_entry_id }
+        : {}),
+      difference: Number(obj.difference) || 0,
+      ...(typeof obj.operator === 'string' ? { operator: obj.operator } : {}),
+      ...(typeof obj.foreign_balance === 'number' || typeof obj.foreign_balance === 'string'
+        ? { foreign_balance: Number(obj.foreign_balance) }
+        : {}),
+      ...(typeof obj.previous_base_balance === 'number' ||
+      typeof obj.previous_base_balance === 'string'
+        ? { previous_base_balance: Number(obj.previous_base_balance) }
+        : {}),
+      ...(typeof obj.new_base_balance === 'number' || typeof obj.new_base_balance === 'string'
+        ? { new_base_balance: Number(obj.new_base_balance) }
+        : {}),
+    };
+  },
+
   /**
    * ⚡ Cash Flow via RPC
    * RPC returns TABLE rows: {category, inflow, outflow}

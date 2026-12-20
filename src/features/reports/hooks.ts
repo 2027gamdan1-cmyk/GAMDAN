@@ -1,7 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportsService } from './service';
 import { useAuthStore } from '../auth/store';
+import { useFeedbackStore } from '../feedback/store';
 import { formatLocalDate } from '../../core/utils/dateUtils';
+import { parseError } from '../../core/utils/errorUtils';
 import { useBranchFilter } from '../branches/hooks/useBranchFilter';
 
 export const useTrialBalance = (
@@ -93,6 +95,48 @@ export const useCurrencyDiffs = (options: { enabled?: boolean } = {}) => {
         : Promise.resolve([]),
     enabled: options.enabled !== false && !!user?.company_id,
     staleTime: 30 * 1000, // 30 sec
+  });
+};
+
+export const useRevalueForeignCurrency = () => {
+  const queryClient = useQueryClient();
+  const { user } = useAuthStore();
+  const { showToast } = useFeedbackStore();
+
+  return useMutation({
+    mutationFn: async (params: {
+      accountId: string;
+      closingRate: number;
+      operator: 'multiply' | 'divide';
+      periodDate: string;
+    }) => {
+      if (!user?.company_id) {
+        throw new Error('جلسة العمل غير صالحة');
+      }
+      return reportsService.revalueForeignCurrency({
+        companyId: user.company_id,
+        accountId: params.accountId,
+        closingRate: params.closingRate,
+        operator: params.operator,
+        periodDate: params.periodDate,
+        createdBy: user.id,
+      });
+    },
+    onSuccess: res => {
+      void queryClient.invalidateQueries({ queryKey: ['currency_diffs'] });
+      void queryClient.invalidateQueries({ queryKey: ['trial_balance'] });
+      void queryClient.invalidateQueries({ queryKey: ['profit_loss'] });
+      void queryClient.invalidateQueries({ queryKey: ['balance_sheet'] });
+      void queryClient.invalidateQueries({ queryKey: ['cash_flow'] });
+      if (res.journal_entry_id) {
+        showToast('تم ترحيل قيد إعادة تقييم فروق العملة (4400 / 5800) بنجاح', 'success');
+      } else {
+        showToast(res.message || 'لا توجد فروق تقييم تتطلب قيداً محاسبياً', 'info');
+      }
+    },
+    onError: error => {
+      showToast(parseError(error).message, 'error');
+    },
   });
 };
 

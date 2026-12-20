@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { lazy, Suspense, useState } from 'react';
+import { Scale, ArrowLeftRight } from 'lucide-react';
 import PageLoader from '../../../ui/base/PageLoader';
 import ErrorDisplay from '../../../ui/base/ErrorDisplay';
 import { CashCountBoard } from '../components/CashCountBoard';
@@ -14,6 +15,10 @@ import {
   PageModals,
 } from '../components/page';
 import type { ReconciliationPageController } from './useReconciliationPageController';
+
+const ExchangeReconciliationPanel = lazy(
+  () => import('../exchange/ExchangeReconciliationPanel')
+);
 
 /** لوحة الجرد + مطابقة الشبكة والتوريد */
 const DailyEntryPanels: React.FC<{ page: ReconciliationPageController }> = ({ page }) => {
@@ -95,23 +100,58 @@ const DailySections: React.FC<{ page: ReconciliationPageController }> = ({ page 
 export const ReconciliationPageView: React.FC<{
   page: ReconciliationPageController;
 }> = ({ page }) => {
+  const [activeTab, setActiveTab] = useState<'daily' | 'exchange'>('daily');
+
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-3 p-3 sm:p-4">
-      <PageHeader page={page} />
+      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-1 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setActiveTab('daily')}
+          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+            activeTab === 'daily'
+              ? 'bg-emerald-600 text-white shadow-sm'
+              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+          }`}
+        >
+          <Scale size={14} /> جرد الصندوق اليومي
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('exchange')}
+          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+            activeTab === 'exchange'
+              ? 'bg-blue-600 text-white shadow-sm'
+              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+          }`}
+        >
+          <ArrowLeftRight size={14} /> مطابقة كشوف الصرافات والبنوك
+        </button>
+      </div>
 
-      {page.isLoading ? (
-        <PageLoader variant="form" />
-      ) : page.isError ? (
-        <ErrorDisplay
-          variant="full"
-          error="تعذر استرجاع بيانات الصندوق لليوم المحدد، أعد المحاولة أو تحقق من الاتصال"
-          onRetry={page.handleRetry}
-        />
+      {activeTab === 'exchange' ? (
+        <Suspense fallback={<PageLoader variant="form" />}>
+          <ExchangeReconciliationPanel />
+        </Suspense>
       ) : (
-        <DailySections page={page} />
-      )}
+        <>
+          <PageHeader page={page} />
 
-      <PageModals page={page} />
+          {page.isLoading ? (
+            <PageLoader variant="form" />
+          ) : page.isError ? (
+            <ErrorDisplay
+              variant="full"
+              error="تعذر استرجاع بيانات الصندوق لليوم المحدد، أعد المحاولة أو تحقق من الاتصال"
+              onRetry={page.handleRetry}
+            />
+          ) : (
+            <DailySections page={page} />
+          )}
+
+          <PageModals page={page} />
+        </>
+      )}
     </div>
   );
 };

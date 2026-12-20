@@ -62,10 +62,10 @@ export interface XlsxLike {
     book_append_sheet: (wb: XlsxWorkbook, ws: XlsxSheet, name: string) => void;
     encode_cell: (address: ExcelCellAddress) => string;
     decode_range: (ref: string) => { s: ExcelCellAddress; e: ExcelCellAddress };
-    sheet_to_json: (
+    sheet_to_json: <T = Record<string, unknown>>(
       ws: XlsxSheet,
       opts?: Record<string, unknown>
-    ) => Array<Record<string, unknown>>;
+    ) => T[];
   };
   writeFile: (wb: XlsxWorkbook, filename: string) => void;
   write: (

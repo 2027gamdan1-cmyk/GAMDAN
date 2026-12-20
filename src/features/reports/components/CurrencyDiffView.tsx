@@ -1,21 +1,28 @@
-import React from 'react';
-import { useCurrencyDiffs } from '../hooks';
+import React, { useState } from 'react';
+import { useCurrencyDiffs, useRevalueForeignCurrency } from '../hooks';
 import { formatCurrency } from '../../../core/utils';
 import { RefreshCw, Info, TrendingUp, TrendingDown, Activity } from 'lucide-react';
 import { cn } from '../../../core/utils';
 import ExcelTable from '../../../ui/common/ExcelTable';
+import {
+  CurrencyRevaluationModal,
+  type RevaluationTargetAccount,
+} from './CurrencyRevaluationModal';
 
 /** صف فروق العملات كما يعيده `useCurrencyDiffs`. */
 interface CurrencyDiffRow {
+  id: string;
   name: string;
   account_type?: string;
-  currency_code?: string;
+  currency_code: string;
   balance: number;
   unrealizedGain: number;
 }
 
 const CurrencyDiffView: React.FC = () => {
   const { data, isLoading } = useCurrencyDiffs();
+  const { mutate: revalue, isPending: isRevaluing } = useRevalueForeignCurrency();
+  const [targetAccount, setTargetAccount] = useState<RevaluationTargetAccount | null>(null);
 
   if (isLoading) {
     return (
@@ -81,6 +88,31 @@ const CurrencyDiffView: React.FC = () => {
         </div>
       ),
       className: 'text-left bg-slate-50/50 dark:bg-slate-800/30',
+    },
+    {
+      header: 'إجراء',
+      accessor: (row: CurrencyDiffRow) =>
+        Math.abs(row.balance) > 0.005 ? (
+          <button
+            type="button"
+            onClick={() =>
+              setTargetAccount({
+                id: row.id,
+                name: row.name,
+                currency_code: row.currency_code,
+                balance: row.balance,
+                unrealizedGain: row.unrealizedGain,
+              })
+            }
+            className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 transition-colors hover:bg-indigo-600 hover:text-white dark:bg-indigo-950/30 dark:text-indigo-300 dark:hover:bg-indigo-600 dark:hover:text-white"
+          >
+            <RefreshCw size={12} /> إعادة تقييم
+          </button>
+        ) : (
+          <span className="text-[10px] font-bold text-slate-400">رصيد صفري</span>
+        ),
+      width: '130px',
+      className: 'text-center',
     },
   ];
 
@@ -159,11 +191,22 @@ const CurrencyDiffView: React.FC = () => {
           <h5 className="text-xs font-bold text-amber-800 dark:text-amber-400">تنبيه محاسبي</h5>
           <p className="text-xs leading-relaxed text-amber-900/70 dark:text-amber-400/80">
             هذه الأرباح أو الخسائر المسجلة هي مبالغ "غير محققة" (Unrealized Gains/Losses) تعبر عن
-            القيمة التقديرية الحالية للأرصدة النقدية عند تقييمها بسعر الصرف الحالي، ولا تعتبر تدفقات
-            نقدية فعلية حتى تتم عملية الصرف أو التسوية.
+            القيمة التقديرية الحالية للأرصدة النقدية عند تقييمها بسعر الصرف الحالي. يمكنك ترحيل قيد
+            إعادة التقييم الدوري مباشرة عبر زر «إعادة تقييم» لكل حساب أجنبي (4400 / 5800).
           </p>
         </div>
       </div>
+
+      <CurrencyRevaluationModal
+        account={targetAccount}
+        isPending={isRevaluing}
+        onClose={() => setTargetAccount(null)}
+        onConfirm={params => {
+          revalue(params, {
+            onSuccess: () => setTargetAccount(null),
+          });
+        }}
+      />
     </div>
   );
 };
