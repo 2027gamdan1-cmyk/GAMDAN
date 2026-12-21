@@ -97,6 +97,7 @@ export const useDebtAgent = () => {
   return {
     telemetry: telemetryQuery.data,
     isLoadingTelemetry: telemetryQuery.isLoading,
+    isTelemetryError: telemetryQuery.isError,
     feed: feedQuery.data ?? [],
     isLoadingFeed: feedQuery.isLoading,
     queue: queueQuery.data ?? [],

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Building2,
   X,
@@ -48,10 +48,13 @@ export const CompanyDetailsModal: React.FC<CompanyDetailsModalProps> = ({ compan
     variant: 'primary',
   });
 
-  useEffect(() => {
+  const [prevCompanyKey, setPrevCompanyKey] = useState<string | null>(company?.id ?? null);
+  const currentCompanyKey = company?.id ?? null;
+  if (currentCompanyKey !== prevCompanyKey) {
+    setPrevCompanyKey(currentCompanyKey);
     setCurrentCompany(company);
     setSelectedPlanId(company?.plan_id || '');
-  }, [company]);
+  }
 
   if (!company || !currentCompany) return null;
 

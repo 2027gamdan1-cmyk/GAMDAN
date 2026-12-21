@@ -104,6 +104,7 @@ export function useCoreProductsController({
   const {
     data: globalStats,
     isFetching: isStatsFetching,
+    isError: isStatsError,
     refetch: refetchStats,
   } = useQuery({
     queryKey: ['core_products_stats', companyId, branchId],
@@ -200,6 +201,7 @@ export function useCoreProductsController({
     availableBrands,
     productSupplierMap,
     isStatsFetching,
+    isStatsError,
     onSearch,
     displayedProducts,
     stats,

@@ -187,24 +187,7 @@ export const debtAgentService = {
       };
     } catch (err) {
       logger.error('debtAgentService', '[debtAgentService] Error fetching telemetry:', err);
-      return {
-        status: 'offline',
-        isQuietHours: false,
-        autoSendEnabled: false,
-        gatewayStatus: 'disconnected',
-        storePhone: '',
-        instanceId: 'غير مهيأ',
-        currentHour: (new Date().getUTCHours() + 3) % 24,
-        quietHoursWindow: { start: 21, end: 8 },
-        metrics: {
-          sentToday: 0,
-          inboundReplies: 0,
-          promisesDetected: 0,
-          pendingQueue: 0,
-          recoveredSAR: 0,
-          recoveredYER: 0,
-        },
-      };
+      throw err;
     }
   },
 

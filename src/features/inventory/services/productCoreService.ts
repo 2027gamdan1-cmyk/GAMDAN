@@ -80,7 +80,7 @@ export const productCoreService = {
       return { total, critical, outOfStock, safe };
     } catch (err) {
       logger.error('productService.getCoreProductsStats', 'Failed to fetch stats', err);
-      return { total: 0, critical: 0, outOfStock: 0, safe: 0 };
+      throw err;
     }
   },
 };

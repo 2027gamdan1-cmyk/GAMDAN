@@ -33,6 +33,34 @@ import {
 import { PurchaseHeaderActions } from '../components/page/PurchaseHeaderActions';
 import { PurchasePageContent } from '../components/page/PurchasePageContent';
 
+import type { PurchaseStatsFilters } from '../service';
+import type { PurchaseTableRow } from '../components/purchasesTableTypes';
+
+type SortablePurchaseRow = PurchaseTableRow & {
+  currencyCode?: string | null;
+  total?: number | string | null;
+  invoiceNumber?: string | null;
+  date?: string | null;
+  created_at?: string | null;
+};
+
+const toPurchaseCurrencyFilter = (
+  value: string
+): PurchaseStatsFilters['currency'] => {
+  const upper = value.toUpperCase();
+  if (upper === 'SAR' || upper === 'YER' || upper === 'ALL') return upper;
+  return undefined;
+};
+
+const toPurchasePaymentFilter = (
+  value: string
+): PurchaseStatsFilters['paymentType'] => {
+  if (value === 'cash' || value === 'credit' || value === 'bank' || value === 'network' || value === 'ALL') {
+    return value;
+  }
+  return undefined;
+};
+
 const isPurchaseTab = (value: string): value is PurchaseTab =>
   [
     'create',
@@ -156,7 +184,7 @@ const PurchasesPage: React.FC = () => {
   }, []);
 
   const filteredData = useMemo(() => {
-    let result = (allPurchases || []) as any[];
+    let result: SortablePurchaseRow[] = [...(allPurchases ?? [])];
 
     if (currencyFilter !== 'all') {
       result = result.filter(
@@ -258,8 +286,11 @@ const PurchasesPage: React.FC = () => {
               filters={{
                 startDate: dateFrom ?? null,
                 endDate: dateTo ?? null,
-                currency: currencyFilter !== 'all' ? (currencyFilter as any) : undefined,
-                paymentType: paymentMethodFilter !== 'all' ? (paymentMethodFilter as any) : undefined,
+                currency: currencyFilter !== 'all' ? toPurchaseCurrencyFilter(currencyFilter) : undefined,
+                paymentType:
+                  paymentMethodFilter !== 'all'
+                    ? toPurchasePaymentFilter(paymentMethodFilter)
+                    : undefined,
               }}
               datePreset={datePreset}
               onDatePresetChange={(preset, range) => {

@@ -50,6 +50,7 @@ export const CoreProductsView: React.FC<CoreProductsViewProps> = ({
     availableBrands,
     productSupplierMap,
     isStatsFetching,
+    isStatsError,
     onSearch,
     displayedProducts,
     stats,
@@ -91,6 +92,20 @@ export const CoreProductsView: React.FC<CoreProductsViewProps> = ({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-hidden p-2">
+      {isStatsError && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-bold text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
+          <span>تعذر تحميل إحصائيات الأصناف الاستراتيجية من الخادم.</span>
+          <button
+            type="button"
+            onClick={() => {
+              void handleRefresh();
+            }}
+            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      )}
       <CoreProductsFilterBar
         filterMode={filterMode}
         onFilterModeChange={mode => {

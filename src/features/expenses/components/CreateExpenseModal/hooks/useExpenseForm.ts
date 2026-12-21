@@ -15,6 +15,37 @@ import {
 import { formatLocalDate } from '../../../../../core/utils/dateUtils';
 import { resolveAutoExchangeRate } from '../../../../../core/utils/currencyUtils';
 
+interface AutoRateRow {
+  currency_code: string;
+  rate_to_base: number;
+}
+
+interface AutoCurrencyRow {
+  code: string;
+  exchange_operator?: 'multiply' | 'divide';
+}
+
+const toAutoRates = (rows: unknown): AutoRateRow[] =>
+  Array.isArray(rows)
+    ? rows.filter(
+        (r): r is AutoRateRow =>
+          typeof r === 'object' &&
+          r !== null &&
+          typeof (r as { currency_code?: unknown }).currency_code === 'string' &&
+          typeof (r as { rate_to_base?: unknown }).rate_to_base === 'number'
+      )
+    : [];
+
+const toAutoCurrencies = (rows: unknown): AutoCurrencyRow[] =>
+  Array.isArray(rows)
+    ? rows.filter(
+        (c): c is AutoCurrencyRow =>
+          typeof c === 'object' &&
+          c !== null &&
+          typeof (c as { code?: unknown }).code === 'string'
+      )
+    : [];
+
 const LAST_EXPENSE_CURRENCY_KEY = 'alzhra_last_expense_currency';
 
 const getInitialExpenseCurrency = (): string => {
@@ -123,8 +154,8 @@ export const useExpenseForm = (isOpen: boolean) => {
     if (!isManualRate) {
       const autoRate = resolveAutoExchangeRate(
         selectedCurrency,
-        (rates.data as any) || [],
-        (currencies.data as any) || []
+        toAutoRates(rates.data),
+        toAutoCurrencies(currencies.data)
       );
       setValue('exchange_rate', autoRate, { shouldValidate: true });
     }
@@ -162,8 +193,8 @@ export const useExpenseForm = (isOpen: boolean) => {
         // Resetting back to auto
         const autoRate = resolveAutoExchangeRate(
           selectedCurrency,
-          (rates.data as any) || [],
-          (currencies.data as any) || []
+          toAutoRates(rates.data),
+          toAutoCurrencies(currencies.data)
         );
         setValue('exchange_rate', autoRate, { shouldValidate: true });
       }

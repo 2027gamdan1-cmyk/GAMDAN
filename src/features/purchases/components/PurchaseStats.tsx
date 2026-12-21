@@ -36,6 +36,12 @@ const CURRENCY_OPTIONS = [
   { id: 'YER', label: 'ر.ي' },
 ];
 
+const toCurrencyMode = (value: string): 'ALL' | 'SAR' | 'YER' => {
+  const upper = value.toUpperCase();
+  if (upper === 'SAR' || upper === 'YER') return upper;
+  return 'ALL';
+};
+
 export const PurchaseStats: React.FC<PurchaseStatsProps> = ({
   filters: externalFilters,
   datePreset: externalPreset,
@@ -70,15 +76,17 @@ export const PurchaseStats: React.FC<PurchaseStatsProps> = ({
       ? externalFilters.endDate
       : internalRange.to;
 
+  const currencyMode = toCurrencyMode(activeCurrency);
+
   const effectiveFilters = useMemo<PurchaseStatsFilters>(() => {
     return {
       branchId: externalFilters?.branchId ?? null,
       startDate: effectiveStartDate ?? null,
       endDate: effectiveEndDate ?? null,
-      currency: (activeCurrency as any) ?? globalStore.currency,
+      currency: currencyMode,
       paymentType: externalFilters?.paymentType ?? globalStore.paymentType,
     };
-  }, [externalFilters, effectiveStartDate, effectiveEndDate, activeCurrency, globalStore]);
+  }, [externalFilters, effectiveStartDate, effectiveEndDate, currencyMode, globalStore.paymentType]);
 
   const { data: stats, isLoading } = usePurchaseStats(effectiveFilters);
 
@@ -197,7 +205,7 @@ export const PurchaseStats: React.FC<PurchaseStatsProps> = ({
             title="صافي المشتريات"
             amountSAR={stats?.totalPurchasesSAR ?? 0}
             amountYER={stats?.totalPurchasesYER ?? 0}
-            currencyMode={(activeCurrency as any) ?? globalStore.currency}
+            currencyMode={currencyMode}
             countText={`${formatNumberDisplay(stats?.invoiceCount ?? 0)} فاتورة`}
             subtext={`بعد خصم المرتجعات (${periodLabel})`}
             icon={TrendingDown}
@@ -240,7 +248,7 @@ export const PurchaseStats: React.FC<PurchaseStatsProps> = ({
             title="صافي المتبقي للموردين"
             amountSAR={stats?.totalDebtSAR ?? 0}
             amountYER={stats?.totalDebtYER ?? 0}
-            currencyMode={(activeCurrency as any) ?? globalStore.currency}
+            currencyMode={currencyMode}
             countText={`${formatNumberDisplay(stats?.pendingPaymentCount ?? 0)} فاتورة آجلة`}
             subtext="بعد خصم السندات والمرتجعات"
             icon={CreditCard}

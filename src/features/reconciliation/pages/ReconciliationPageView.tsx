@@ -1,5 +1,7 @@
-import React, { lazy, Suspense, useState } from 'react';
+import React, { lazy, Suspense, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Scale, ArrowLeftRight, ShieldCheck, Wallet, ShieldAlert, AlertOctagon } from 'lucide-react';
+import { useAuthStore } from '../../auth/store';
 import PageLoader from '../../../ui/base/PageLoader';
 import ErrorDisplay from '../../../ui/base/ErrorDisplay';
 import { CashCountBoard } from '../components/CashCountBoard';
@@ -97,6 +99,20 @@ const DailySections: React.FC<{ page: ReconciliationPageController }> = ({ page 
   );
 };
 
+type ReconciliationTab = 'daily' | 'exchange' | 'shifts' | 'watchdog' | 'approvals' | 'dead_letter';
+
+const VALID_TABS = new Set<ReconciliationTab>([
+  'daily',
+  'exchange',
+  'shifts',
+  'watchdog',
+  'approvals',
+  'dead_letter',
+]);
+
+const ADMIN_TABS = new Set<ReconciliationTab>(['watchdog', 'approvals', 'dead_letter']);
+const PRIVILEGED_ROLES = new Set<string>(['owner', 'admin', 'manager', 'accountant']);
+
 /**
  * ReconciliationPageView
  * صفحة المطابقة اليومية وإقفال الصندوق — مقسّمة ومعيارية عالية الكثافة
@@ -104,9 +120,33 @@ const DailySections: React.FC<{ page: ReconciliationPageController }> = ({ page 
 export const ReconciliationPageView: React.FC<{
   page: ReconciliationPageController;
 }> = ({ page }) => {
-  const [activeTab, setActiveTab] = useState<
-    'daily' | 'exchange' | 'shifts' | 'watchdog' | 'approvals' | 'dead_letter'
-  >('daily');
+  const [urlSearchParams, setUrlSearchParams] = useSearchParams();
+  const userRole = useAuthStore(s => s.user?.role);
+  const canViewAdminTabs = !userRole || PRIVILEGED_ROLES.has(userRole);
+
+  const rawTab = urlSearchParams.get('tab');
+  const parsedTab: ReconciliationTab =
+    rawTab && VALID_TABS.has(rawTab as ReconciliationTab) ? (rawTab as ReconciliationTab) : 'daily';
+  const activeTab: ReconciliationTab =
+    ADMIN_TABS.has(parsedTab) && !canViewAdminTabs ? 'daily' : parsedTab;
+
+  const setActiveTab = useCallback(
+    (tab: ReconciliationTab) => {
+      setUrlSearchParams(
+        prev => {
+          const next = new URLSearchParams(prev);
+          if (tab === 'daily') {
+            next.delete('tab');
+          } else {
+            next.set('tab', tab);
+          }
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setUrlSearchParams]
+  );
 
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-3 p-3 sm:p-4">
@@ -144,39 +184,43 @@ export const ReconciliationPageView: React.FC<{
         >
           <Wallet size={14} /> ورديات الكاشير (Z-Report)
         </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('watchdog')}
-          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
-            activeTab === 'watchdog'
-              ? 'bg-teal-600 text-white shadow-sm'
-              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
-          }`}
-        >
-          <ShieldCheck size={14} /> الحارس المحاسبي الآلي
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('approvals')}
-          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
-            activeTab === 'approvals'
-              ? 'bg-amber-500 text-white shadow-sm'
-              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
-          }`}
-        >
-          <ShieldAlert size={14} /> الاعتمادات (Maker-Checker)
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('dead_letter')}
-          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
-            activeTab === 'dead_letter'
-              ? 'bg-rose-600 text-white shadow-sm'
-              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
-          }`}
-        >
-          <AlertOctagon size={14} /> أخطاء المزامنة
-        </button>
+        {canViewAdminTabs && (
+          <>
+            <button
+              type="button"
+              onClick={() => setActiveTab('watchdog')}
+              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+                activeTab === 'watchdog'
+                  ? 'bg-teal-600 text-white shadow-sm'
+                  : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+              }`}
+            >
+              <ShieldCheck size={14} /> الحارس المحاسبي الآلي
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('approvals')}
+              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+                activeTab === 'approvals'
+                  ? 'bg-amber-500 text-white shadow-sm'
+                  : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+              }`}
+            >
+              <ShieldAlert size={14} /> الاعتمادات (Maker-Checker)
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('dead_letter')}
+              className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+                activeTab === 'dead_letter'
+                  ? 'bg-rose-600 text-white shadow-sm'
+                  : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+              }`}
+            >
+              <AlertOctagon size={14} /> أخطاء المزامنة
+            </button>
+          </>
+        )}
       </div>
 
       {activeTab === 'exchange' ? (

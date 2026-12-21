@@ -17,6 +17,7 @@ export const AgentPage: React.FC = () => {
   const {
     telemetry,
     isLoadingTelemetry,
+    isTelemetryError,
     feed,
     isLoadingFeed,
     queue,
@@ -47,6 +48,20 @@ export const AgentPage: React.FC = () => {
   return (
     <div className="space-y-4" dir="rtl">
       {/* 1. Sleek Compact Control Header & 4 KPIs */}
+      {isTelemetryError && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-bold text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
+          <span>تعذر جلب حالة الوكيل وإحصائياته من الخادم. القيم المعروضة قد لا تعكس الوضع الفعلي.</span>
+          <button
+            type="button"
+            onClick={() => {
+              void refetchAll();
+            }}
+            className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300"
+          >
+            إعادة المحاولة
+          </button>
+        </div>
+      )}
       <AgentMissionControl
         telemetry={telemetry}
         isLoading={isLoadingTelemetry}

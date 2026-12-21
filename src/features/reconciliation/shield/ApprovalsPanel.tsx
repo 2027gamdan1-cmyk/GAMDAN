@@ -2,6 +2,7 @@ import { type FC, useCallback, useEffect, useState } from 'react';
 import { Check, Clock, ShieldCheck, Sliders, X } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/store';
 import { useFeedbackStore } from '@/features/feedback/store';
+import { useCompany } from '@/features/settings/hooks';
 import {
   decideApprovalRequest,
   fetchApprovalRequests,
@@ -105,13 +106,16 @@ const ApprovalActionRow: FC<{
 const ApprovalRequestCard: FC<{
   req: ApprovalRequestRow;
   currentUserId: string;
+  baseCurrency: string;
   isBusy: boolean;
   onDecide: (id: string, decision: 'approved' | 'rejected' | 'cancelled', notes: string) => void;
-}> = ({ req, currentUserId, isBusy, onDecide }) => {
+}> = ({ req, currentUserId, baseCurrency, isBusy, onDecide }) => {
   const [notes, setNotes] = useState('');
   const badge = STATUS_META.get(req.status) ?? DEFAULT_META;
   const amountLabel =
-    req.amount !== null ? `${req.amount.toLocaleString('en-US')} ${req.currency_code ?? 'SAR'}` : null;
+    req.amount !== null
+      ? `${req.amount.toLocaleString('en-US')} ${req.currency_code ?? baseCurrency}`
+      : null;
 
   return (
     <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3">
@@ -146,8 +150,9 @@ const ApprovalRequestCard: FC<{
 
 const ApprovalRulesList: FC<{
   rules: ApprovalRuleRow[];
+  baseCurrency: string;
   onToggle: (rule: ApprovalRuleRow) => void;
-}> = ({ rules, onToggle }) => (
+}> = ({ rules, baseCurrency, onToggle }) => (
   <div className="space-y-2">
     {rules.map(rule => (
       <div
@@ -159,7 +164,7 @@ const ApprovalRulesList: FC<{
           <div className="mt-0.5 flex flex-wrap gap-3 text-[10px] font-bold text-slate-500">
             <span>الرمز: {rule.rule_code}</span>
             {rule.threshold_amount !== null && (
-              <span>الحد المالي: {rule.threshold_amount.toLocaleString('en-US')} SAR</span>
+              <span>الحد المالي: {rule.threshold_amount.toLocaleString('en-US')} {baseCurrency}</span>
             )}
             {rule.threshold_percent !== null && (
               <span>السقف النسبي: {String(rule.threshold_percent)}%</span>
@@ -312,6 +317,8 @@ const useApprovalsController = (companyId: string): ApprovalsController => {
 
 export const ApprovalsPanel: FC = () => {
   const user = useAuthStore(s => s.user);
+  const { data: company } = useCompany();
+  const baseCurrency = company?.base_currency ?? 'SAR';
   const [subTab, setSubTab] = useState<'requests' | 'rules'>('requests');
   const ctrl = useApprovalsController(user?.company_id ?? '');
   const pendingCount = ctrl.requests.filter(r => r.status === 'pending').length;
@@ -327,6 +334,7 @@ export const ApprovalsPanel: FC = () => {
       ) : subTab === 'rules' ? (
         <ApprovalRulesList
           rules={ctrl.rules}
+          baseCurrency={baseCurrency}
           onToggle={r => {
             void ctrl.handleToggleRule(r);
           }}
@@ -342,6 +350,7 @@ export const ApprovalsPanel: FC = () => {
               key={req.id}
               req={req}
               currentUserId={user?.id ?? ''}
+              baseCurrency={baseCurrency}
               isBusy={ctrl.isBusy}
               onDecide={(id, decision, notes) => {
                 void ctrl.handleDecide(id, decision, notes);

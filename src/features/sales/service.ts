@@ -361,22 +361,7 @@ export const salesService = {
       };
     } catch (error) {
       logger.error('SalesService', 'Failed to calculate stats', error);
-      return {
-        totalSales: 0,
-        grossSales: 0,
-        netSales: 0,
-        invoiceCount: 0,
-        returnCount: 0,
-        totalReturns: 0,
-        totalDiscount: 0,
-        cashSales: 0,
-        creditSales: 0,
-        receiptBondsCollected: 0,
-        totalCollected: 0,
-        totalRemainingCredit: 0,
-        avgSale: 0,
-        monthlyGrowth: null as number | null,
-      };
+      throw error;
     }
   },
 };
