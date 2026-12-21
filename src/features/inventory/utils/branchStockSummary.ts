@@ -33,6 +33,15 @@ export interface ProductBranchAvailability {
   availableOnlyInOtherBranches: boolean;
 }
 
+export const getWarehouseStock = (
+  product: { warehouse_distribution?: Array<{ warehouse_id: string; quantity: number }> | undefined },
+  warehouseId: string
+): number | null => {
+  if (!warehouseId) return null;
+  const dist = product.warehouse_distribution?.find(w => w.warehouse_id === warehouseId);
+  return dist ? Number(dist.quantity) || 0 : 0;
+};
+
 /**
  * يستخلص اسماً مختصراً احترافياً للفرع ليناسب الخلية الضيقة بدون استهلاك مساحة
  * مثال: "فرع وائل النظاري" -> "وائل"، "فرع غمدان النظاري" -> "غمدان"، "المستودع الرئيسي" -> "الرئيسي".

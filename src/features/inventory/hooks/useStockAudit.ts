@@ -157,6 +157,29 @@ export const useAuditSession = (sessionId: string | undefined) => {
   return query;
 };
 
+const INVENTORY_CATALOG_QUERY_KEYS = [
+  ['products'],
+  ['products_paginated'],
+  ['products_search'],
+  ['stocked_products'],
+  ['warehouse_products'],
+] as const;
+
+function invalidateInventoryCatalog(queryClient: QueryClient): Promise<void[]> {
+  invalidateByPreset(queryClient, 'inventory');
+  return Promise.all(
+    INVENTORY_CATALOG_QUERY_KEYS.map(queryKey => queryClient.invalidateQueries({ queryKey }))
+  );
+}
+
+function isOfflineNetworkError(err: Error): boolean {
+  return (
+    !navigator.onLine ||
+    err.message?.includes('Failed to fetch') ||
+    (err as Error & { status?: number }).status === 0
+  );
+}
+
 /** mutations خاصة بجلسات الجرد والتسوية السريعة */
 export const useInventoryMutations = () => {
   const queryClient = useQueryClient();
@@ -175,21 +198,12 @@ export const useInventoryMutations = () => {
       });
     },
     onSuccess: async () => {
-      invalidateByPreset(queryClient, 'inventory');
-      await queryClient.invalidateQueries({ queryKey: ['products'] });
-      await queryClient.invalidateQueries({ queryKey: ['products_paginated'] });
-      await queryClient.invalidateQueries({ queryKey: ['products_search'] });
-      await queryClient.invalidateQueries({ queryKey: ['stocked_products'] });
-      await queryClient.invalidateQueries({ queryKey: ['warehouse_products'] });
+      await invalidateInventoryCatalog(queryClient);
       await queryClient.invalidateQueries({ queryKey: ['transfers'] });
       showToast('تمت المناقلة بنجاح', 'success');
     },
     onError: (err, variables) => {
-      if (
-        !navigator.onLine ||
-        err.message?.includes('Failed to fetch') ||
-        (err as Error & { status?: number }).status === 0
-      ) {
+      if (isOfflineNetworkError(err)) {
         void syncStore.enqueue({
           mutationKey: ['inventory', 'transfer'],
           variables: { ...variables, company_id: user?.company_id, user_id: user?.id },
@@ -216,11 +230,7 @@ export const useInventoryMutations = () => {
       return newSession;
     },
     onError: (err, variables) => {
-      if (
-        !navigator.onLine ||
-        err.message?.includes('Failed to fetch') ||
-        (err as Error & { status?: number }).status === 0
-      ) {
+      if (isOfflineNetworkError(err)) {
         void syncStore.enqueue({
           mutationKey: ['inventory', 'start_audit'],
           variables: { ...variables, company_id: user?.company_id, user_id: user?.id },
@@ -244,14 +254,9 @@ export const useInventoryMutations = () => {
       return inventoryService.finalizeAudit(sessionId, items, user.id, user.company_id);
     },
     onSuccess: async (_, { sessionId }) => {
-      invalidateByPreset(queryClient, 'inventory');
+      await invalidateInventoryCatalog(queryClient);
       await queryClient.invalidateQueries({ queryKey: ['audit_sessions'] });
       await queryClient.invalidateQueries({ queryKey: ['audit_session', sessionId] });
-      await queryClient.invalidateQueries({ queryKey: ['products'] });
-      await queryClient.invalidateQueries({ queryKey: ['products_paginated'] });
-      await queryClient.invalidateQueries({ queryKey: ['products_search'] });
-      await queryClient.invalidateQueries({ queryKey: ['stocked_products'] });
-      await queryClient.invalidateQueries({ queryKey: ['warehouse_products'] });
       showToast('تم إغلاق الجرد وترحيل الفروقات', 'success');
     },
     onError: err => {
@@ -271,22 +276,11 @@ export const useInventoryMutations = () => {
       }
       return inventoryService.saveAuditProgress(payload);
     },
-    onSuccess: async (_, variables) => {
-      const sessId =
-        !Array.isArray(variables) && 'sessionId' in variables
-          ? (variables as { sessionId?: string }).sessionId
-          : undefined;
-      if (sessId) {
-        await queryClient.invalidateQueries({ queryKey: ['audit_session', sessId] });
-      }
+    onSuccess: () => {
       showToast('تم حفظ التقدم بنجاح', 'success', { hideAfter: 2000 });
     },
     onError: (err, variables) => {
-      if (
-        !navigator.onLine ||
-        err.message?.includes('Failed to fetch') ||
-        (err as Error & { status?: number }).status === 0
-      ) {
+      if (isOfflineNetworkError(err)) {
         void syncStore.enqueue({
           mutationKey: ['inventory', 'save_audit_progress'],
           variables,
@@ -305,12 +299,7 @@ export const useInventoryMutations = () => {
       return inventoryService.quickAdjustStock(user.company_id, items, user.id);
     },
     onSuccess: async () => {
-      invalidateByPreset(queryClient, 'inventory');
-      await queryClient.invalidateQueries({ queryKey: ['products'] });
-      await queryClient.invalidateQueries({ queryKey: ['products_paginated'] });
-      await queryClient.invalidateQueries({ queryKey: ['products_search'] });
-      await queryClient.invalidateQueries({ queryKey: ['stocked_products'] });
-      await queryClient.invalidateQueries({ queryKey: ['warehouse_products'] });
+      await invalidateInventoryCatalog(queryClient);
       await queryClient.invalidateQueries({ queryKey: ['audit_sessions'] });
       showToast('تم إضافة التسويات السريعة بنجاح', 'success');
     },
@@ -329,12 +318,13 @@ export const useInventoryMutations = () => {
       productId: string;
       expectedQuantity: number;
     }) => {
+      if (!user?.company_id || !user.id) throw new Error('Auth error');
       return inventoryService.addAuditItem(
         sessionId,
         productId,
         expectedQuantity,
-        user?.company_id || '',
-        user?.id || ''
+        user.company_id,
+        user.id
       );
     },
     onSuccess: async () => {

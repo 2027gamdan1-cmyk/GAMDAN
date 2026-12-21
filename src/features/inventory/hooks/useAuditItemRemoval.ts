@@ -1,21 +1,16 @@
 /**
  * حذف صنف من جلسة الجرد (تحديث متفائل + تراجع عند فشل الخادم).
- *
- * سبب وجود الملف: كان منطق الحذف وحالة `itemToDelete` مع منطق الإضافة في هوك
- * واحد يتجاوز حدّ طول الدالة؛ فصله يبقي كل هوك صغيراً وقابلاً للاختبار.
+ * Council Fix (P0-7): يقرأ من `displayItems` المدمجة بـ `liveQuantitiesRef` فقط
+ * (لا يقرأ أبداً لقطة RHF القديمة)، ولا يمسح كمية الصنف من الخرائط الحيّة إلا بعد نجاح الحذف.
  */
 import { useCallback, useRef, useState } from 'react';
-import type { UseFormReturn } from 'react-hook-form';
 import {
-  itemProductId,
+  applyLiveQuantities,
   removeItemFromSession,
   type AuditItems,
   type RemoveItemFromAudit,
 } from '../utils/auditItemHelpers';
-import { toCountedQuantity } from '../utils/auditQuantity';
-import type { AuditFormValues } from './useAuditSessionForm';
 
-/** هدف الحذف كما يمرّره جدول الأصناف. */
 export interface AuditItemTarget {
   id?: string;
   productId: string;
@@ -24,8 +19,8 @@ export interface AuditItemTarget {
 
 export interface UseAuditItemRemovalOptions {
   sessionId: string | undefined;
-  getValues: UseFormReturn<AuditFormValues>['getValues'];
   displayItems?: AuditItems | undefined;
+  liveQuantitiesRef?: React.RefObject<Map<string, number | null>>;
   syncItems: (items: AuditItems) => void;
   forgetProductQuantity?: ((productId: string) => void) | undefined;
   removeItemFromAudit: RemoveItemFromAudit;
@@ -39,8 +34,8 @@ export interface UseAuditItemRemovalReturn {
 
 export const useAuditItemRemoval = ({
   sessionId,
-  getValues,
   displayItems,
+  liveQuantitiesRef,
   syncItems,
   forgetProductQuantity,
   removeItemFromAudit,
@@ -51,32 +46,25 @@ export const useAuditItemRemoval = ({
 
   const confirmRemoveItem = useCallback((): void => {
     if (itemToDelete === null || sessionId === undefined) return;
-    const formItems = getValues('items');
-    const source = displayItemsRef.current;
-    const currentItems =
-      source && source.length > 0
-        ? source.map((item, idx) => {
-            const productId = itemProductId(item);
-            const matched =
-              (productId !== ''
-                ? formItems.find(f => itemProductId(f) === productId)
-                : undefined) ?? formItems.at(idx);
-            if (matched === undefined || matched.counted_quantity === undefined) return item;
-            return { ...item, counted_quantity: toCountedQuantity(matched.counted_quantity) };
-          })
-        : formItems;
+    const currentItems = applyLiveQuantities(
+      displayItemsRef.current ?? [],
+      liveQuantitiesRef?.current
+    );
+    const targetToDelete = itemToDelete;
     removeItemFromSession({
-      target: itemToDelete,
+      target: targetToDelete,
       sessionId,
       currentItems,
       syncItems,
       onRemoved: () => {
-        forgetProductQuantity?.(itemToDelete.productId);
         setItemToDelete(null);
+      },
+      onConfirmed: () => {
+        forgetProductQuantity?.(targetToDelete.productId);
       },
       removeItemFromAudit,
     });
-  }, [itemToDelete, sessionId, getValues, syncItems, forgetProductQuantity, removeItemFromAudit]);
+  }, [itemToDelete, sessionId, liveQuantitiesRef, syncItems, forgetProductQuantity, removeItemFromAudit]);
 
   return { itemToDelete, setItemToDelete, confirmRemoveItem };
 };

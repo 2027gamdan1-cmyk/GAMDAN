@@ -52,10 +52,14 @@ export const WorkspaceTabBar: React.FC = React.memo(() => {
     const baseId = location.pathname;
     const meta = getTabMeta(location.pathname, tRef.current);
 
+    const existing = useWorkspaceTabStore.getState().tabs.find(tab => tab.id === baseId);
+    const keepCustomTitle =
+      existing !== undefined && baseId.startsWith('/inventory/audit/') && existing.title !== meta.title;
+
     openTab({
       id: baseId,
       path: currentPath,
-      title: meta.title,
+      title: keepCustomTitle ? existing.title : meta.title,
       iconKey: meta.iconKey,
       isClosable: baseId !== '/',
     });

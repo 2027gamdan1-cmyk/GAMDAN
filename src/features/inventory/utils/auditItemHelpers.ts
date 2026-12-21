@@ -1,11 +1,9 @@
 /**
- * دوال مساعدة نقية لإجراءات أصناف الجرد (إضافة/زيادة/حذف).
- *
- * سبب وجود الملف: كانت هذه الدوال داخل `useAuditItemActions` فجعلت الهوك
- * الواحد يتجاوز حدّ طول الدالة، وكانت تخلط منطقاً نقياً (يُختبر وحده) بمنطق
- * حالة React. هنا كل ما هو نقي خارج الهوك.
+ * دوال مساعدة نقية لإجراءات أصناف الجرد (هوية الصنف / دمج المسودة / إضافة / حذف).
+ * مصدر الحقيقة الوحيد لمنطق الصفوف النقي عبر جميع خطافات ومكونات الجرد.
  */
 import type { Product } from '../types';
+import { toCountedQuantity } from './auditQuantity';
 import { firstFilled, toNumber, toText } from './valueCoercion';
 
 export type AuditItems = Array<Record<string, unknown>>;
@@ -19,7 +17,7 @@ export type AddItemToAudit = (
 /** حمولة حذف صنف من جلسة الجرد. */
 export type RemoveItemFromAudit = (
   payload: { itemId?: string; productId: string; sessionId: string },
-  options?: { onError?: () => void }
+  options?: { onSuccess?: () => void; onError?: () => void }
 ) => void;
 
 /** هدف الحذف القادم من جدول الأصناف. */
@@ -39,14 +37,91 @@ export const nestedProductId = (item: Record<string, unknown>): string => {
   return toText((nested as Record<string, unknown>).id);
 };
 
-const countedQuantityOf = (item: Record<string, unknown>): number | null => {
-  const raw = item.counted_quantity;
-  if (raw === null || raw === undefined || raw === '') return null;
-  const parsed = Number(raw);
-  return Number.isNaN(parsed) ? null : parsed;
+/** الهوية الكاملة لصف الجرد عبر جميع المصادر (product_id → products.id → id → audit_item_id). */
+export const resolveAuditProductId = (item: Record<string, unknown>): string =>
+  firstFilled(
+    toText(item.product_id),
+    nestedProductId(item),
+    toText(item.id),
+    toText(item.audit_item_id)
+  );
+
+/** هل الكميتان متساويتان بعد التطبيع (فراغ/NaN = غير مجرود)؟ */
+export const isSameAuditQuantity = (left: unknown, right: unknown): boolean =>
+  toCountedQuantity(left) === toCountedQuantity(right);
+
+/** يطبّق خريطة الكميات الحيّة بمفتاح `product_id` فوق أي قائمة أصناف (لا يُغيّر المرجع إن لم يتغيّر شيء). */
+export const applyLiveQuantities = (
+  items: AuditItems,
+  liveMap?: ReadonlyMap<string, number | null> | null
+): AuditItems => {
+  if (items.length === 0 || !liveMap || liveMap.size === 0) return items;
+  let changed = false;
+  const next = items.map(item => {
+    const id = itemProductId(item);
+    if (id === '' || !liveMap.has(id)) return item;
+    const liveQty = liveMap.get(id) ?? null;
+    if (isSameAuditQuantity(item.counted_quantity, liveQty)) return item;
+    changed = true;
+    return { ...item, counted_quantity: liveQty };
+  });
+  return changed ? next : items;
 };
 
-/** الكمية المتوقّعة من توزيع المخازن أو من رصيد المنتج. */
+/**
+ * يدمج كميات مسودة محلية فوق قائمة أساسية مع:
+ * 1. الحفاظ الكامل على التفريغ الصريح (`null`) حتى لا يعود الرقم القديم من الخادم.
+ * 2. الحفاظ على الأصناف المحلية/الجديدة غير الموجودة بعد في `baseList`.
+ */
+export const mergeDraftQuantities = (
+  baseList: ReadonlyArray<Record<string, unknown>>,
+  draftItems: ReadonlyArray<Record<string, unknown>>
+): AuditItems => {
+  if (draftItems.length === 0) return [...baseList];
+  const mergedItems: AuditItems = [...baseList];
+
+  const indexById = new Map<string, number>();
+  mergedItems.forEach((item, idx) => {
+    const id = itemProductId(item);
+    if (id !== '') indexById.set(id, idx);
+  });
+
+  for (const rawDraft of draftItems) {
+    const draftProductId = firstFilled(
+      toText(rawDraft.productId),
+      toText(rawDraft.product_id),
+      toText(rawDraft.id)
+    );
+    if (draftProductId === '') continue;
+
+    const hasCountedKey =
+      Object.prototype.hasOwnProperty.call(rawDraft, 'countedQuantity') ||
+      Object.prototype.hasOwnProperty.call(rawDraft, 'counted_quantity');
+    const rawQty = Object.prototype.hasOwnProperty.call(rawDraft, 'countedQuantity')
+      ? rawDraft.countedQuantity
+      : rawDraft.counted_quantity;
+    const draftCountedQty = hasCountedKey ? toCountedQuantity(rawQty) : undefined;
+
+    const existingIndex = indexById.get(draftProductId);
+    if (existingIndex !== undefined) {
+      const existing = mergedItems.at(existingIndex);
+      if (existing !== undefined && hasCountedKey) {
+        mergedItems[existingIndex] = { ...existing, counted_quantity: draftCountedQty ?? null };
+      }
+    } else {
+      indexById.set(draftProductId, mergedItems.length);
+      mergedItems.push({
+        ...rawDraft,
+        product_id: draftProductId,
+        counted_quantity: draftCountedQty ?? null,
+      });
+    }
+  }
+
+  return mergedItems;
+};
+
+/** الكمية المتوقّعة من توزيع المخازن أو من رصيد المنتج (مع عزل المستودع). */
 export const resolveExpectedQuantity = (product: Product, warehouseId: string | undefined): number => {
   if (warehouseId !== undefined && warehouseId !== '') {
     const distribution = product.warehouse_distribution;
@@ -54,8 +129,6 @@ export const resolveExpectedQuantity = (product: Product, warehouseId: string | 
       const stock = distribution.find(w => w.warehouse_id === warehouseId);
       if (stock !== undefined) return toNumber(stock.quantity);
     }
-    // إذا حُدد مستودع معين ولم يُعثر على رصيد له، فالرصيد المتوقع في هذا المستودع 0
-    // ولا يجوز استخدام رصيد الفروع أو المستودعات الأخرى كبديل منعاً لتداخل الفروع.
     return 0;
   }
   return toNumber(product.stock_quantity);
@@ -77,30 +150,10 @@ export const buildOptimisticItem = (product: Product, expectedQuantity: number):
       brand: product.brand ?? null,
       size: product.size ?? null,
       category: firstFilled(toText((product as unknown as { category?: unknown }).category), 'عام'),
-      // التكلفة تصل من نتيجة البحث إن وُجدت، وتُستكمل من الخادم بعد إعادة الجلب.
       cost_price: toNumber(product.cost_price),
       purchase_price: product.purchase_price === undefined ? null : toNumber(product.purchase_price),
     },
   };
-};
-
-/** زيادة كمية صنف موجود +1 وإعادة ترتيبه أول القائمة (مجمّع الباركود). */
-export const boostExistingItem = (
-  items: AuditItems,
-  index: number
-): { items: AuditItems; quantity: number; displayName: string } => {
-  const nextItems = [...items];
-  const [existing] = nextItems.splice(index, 1);
-  const quantity = (countedQuantityOf(existing) ?? 0) + 1;
-  const target: Record<string, unknown> = { ...existing, counted_quantity: quantity };
-  nextItems.unshift(target);
-
-  const nested = target.products;
-  const displayName =
-    nested !== null && typeof nested === 'object'
-      ? toText((nested as Record<string, unknown>).name)
-      : '';
-  return { items: nextItems, quantity, displayName };
 };
 
 /** يحذف الصنف المستهدف (بالمعرّف أو بمعرّف المنتج) من قائمة الجرد. */
@@ -126,7 +179,7 @@ const createdItemId = (result: unknown): string =>
     ? toText((result as Record<string, unknown>).id)
     : '';
 
-/** يضيف منتجاً إلى الجلسة: زيادة كمية أو إضافة صنف متفائل ثم تثبيت معرّفه. */
+/** يضيف منتجاً إلى الجلسة: تمرير الموجود إلى معالج التركيز أو إضافة متفائلة ثم تثبيت معرّف الخادم. */
 export const addProductToSession = (options: {
   product: Product;
   sessionId: string;
@@ -138,7 +191,6 @@ export const addProductToSession = (options: {
   showToast: (message: string, type: 'success' | 'info', opts: { hideAfter: number }) => void;
   addItemToAudit: AddItemToAudit;
   currentItemsAfterMutation: () => AuditItems;
-  /** تثبيت معرّف الخادم للصنف الجديد دون المساس بكميته أو إعادة ضبط النموذج. */
   onServerIdCreated?: ((productId: string, realId: string) => void) | undefined;
 }): void => {
   const { product, items, sessionId } = options;
@@ -177,26 +229,6 @@ export const addProductToSession = (options: {
   );
 };
 
-/** زيادة كمية صنف موجود +1 ثم مزامنة القائمة وإظهار رسالة توضيحية. */
-export const accumulateExistingItem = (options: {
-  items: AuditItems;
-  index: number;
-  product: Product;
-  syncItems: (items: AuditItems) => void;
-  resetSearch: () => void;
-  showToast: (message: string, type: 'success' | 'info', opts: { hideAfter: number }) => void;
-}): void => {
-  const boosted = boostExistingItem(options.items, options.index);
-  options.syncItems(boosted.items);
-  options.resetSearch();
-  const displayName = firstFilled(boosted.displayName, options.product.name_ar, 'الصنف');
-  options.showToast(
-    `تم زيادة كمية "${displayName}" إلى (${String(boosted.quantity)})`,
-    'info',
-    { hideAfter: 1500 }
-  );
-};
-
 /** حذف متفائل لصنف مع طلب حذفه من الخادم والتراجع عند الفشل. */
 export const removeItemFromSession = (options: {
   target: AuditItemIdentifier;
@@ -204,9 +236,10 @@ export const removeItemFromSession = (options: {
   currentItems: AuditItems;
   syncItems: (items: AuditItems) => void;
   onRemoved: () => void;
+  onConfirmed?: (() => void) | undefined;
   removeItemFromAudit: RemoveItemFromAudit;
 }): void => {
-  const { target, sessionId, currentItems, syncItems, onRemoved } = options;
+  const { target, sessionId, currentItems, syncItems, onRemoved, onConfirmed } = options;
   options.syncItems(removeTargetItem(currentItems, target));
   onRemoved();
   options.removeItemFromAudit(
@@ -216,6 +249,9 @@ export const removeItemFromSession = (options: {
       sessionId,
     },
     {
+      onSuccess: () => {
+        onConfirmed?.();
+      },
       onError: () => {
         syncItems(currentItems);
       },

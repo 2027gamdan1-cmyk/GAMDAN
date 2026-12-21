@@ -1,34 +1,27 @@
 /**
- * إضافة أصناف إلى جلسة الجرد (بدء البحث/المسح + مجمّع الباركود).
- *
- * سبب وجود الملف: كان هذا الجزء مع حذف الأصناف في هوك واحد (‏~95 سطراً) يتجاوز
- * حدّ طول الدالة، ولهذا فُصل: هذا الهوك يملك حالة البحث، وهوك
- * `useAuditItemRemoval` يملك حالة الحذف.
+ * إضافة أصناف إلى جلسة الجرد (بدء البحث/المسح + منع النقر المزدوج + التركيز على الموجود دون +1).
  */
-import { useCallback, useRef, useState } from 'react';
-import type { UseFormReturn } from 'react-hook-form';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFeedbackStore } from '../../feedback/store';
 import type { Product } from '../types';
 import {
   addProductToSession,
+  applyLiveQuantities,
   itemProductId,
   type AddItemToAudit,
   type AuditItems,
 } from '../utils/auditItemHelpers';
 import { firstFilled } from '../utils/valueCoercion';
 import { toCountedQuantity } from '../utils/auditQuantity';
-import type { AuditFormValues } from './useAuditSessionForm';
 
 export interface UseAuditItemAdditionOptions {
   sessionId: string | undefined;
   isCompleted: boolean;
   warehouseId: string | undefined;
-  getValues: UseFormReturn<AuditFormValues>['getValues'];
   displayItems?: AuditItems | undefined;
   liveQuantitiesRef?: React.RefObject<Map<string, number | null>>;
   syncItems: (items: AuditItems) => void;
   patchServerItemId?: ((productId: string, realId: string) => void) | undefined;
-  /** يُستدعى عند اختيار صنف موجود مسبقاً للتركيز على صفّه بدل زيادة كميته تلقائياً. */
   onFocusExistingProduct?: ((productId: string) => void) | undefined;
   addItemToAudit: AddItemToAudit;
 }
@@ -41,22 +34,6 @@ export interface UseAuditItemAdditionReturn {
   resetSearch: () => void;
   handleAddItem: (product: Product) => void;
 }
-
-const getLiveItemsWithQuantities = (
-  displayItems?: AuditItems,
-  liveMap?: Map<string, number | null> | null
-): AuditItems => {
-  if (!displayItems || displayItems.length === 0) return [];
-  if (!liveMap || liveMap.size === 0) return displayItems;
-  // المطابقة بمعرّف المنتج حصراً من خريطة الكميات الحيّة (دون قراءة لقطة RHF قديمة).
-  return displayItems.map(item => {
-    const productId = itemProductId(item);
-    if (productId !== '' && liveMap.has(productId)) {
-      return { ...item, counted_quantity: liveMap.get(productId) ?? null };
-    }
-    return item;
-  });
-};
 
 export const useAuditItemAddition = ({
   sessionId,
@@ -74,8 +51,11 @@ export const useAuditItemAddition = ({
   const [showResults, setShowResults] = useState(false);
   const displayItemsRef = useRef(displayItems);
   displayItemsRef.current = displayItems;
-  // قفل لحظي يمنع النقر المزدوج من إضافة نفس الصنف مرتين قبل إعادة رسم React.
   const pendingAddsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    pendingAddsRef.current.clear();
+  }, [sessionId]);
 
   const resetSearch = useCallback((): void => {
     setFilter('');
@@ -91,8 +71,8 @@ export const useAuditItemAddition = ({
         return;
       }
 
-      const currentItems = getLiveItemsWithQuantities(
-        displayItemsRef.current,
+      const currentItems = applyLiveQuantities(
+        displayItemsRef.current ?? [],
         liveQuantitiesRef?.current
       );
       const alreadyInList = currentItems.some(item => itemProductId(item) === product.id);
@@ -119,8 +99,6 @@ export const useAuditItemAddition = ({
         warehouseId,
         items: currentItems,
         accumulateQuantity: (items, index, targetProduct) => {
-          // منع الزيادة التلقائية الصامتة (+1) التي كانت تحوّل الكمية 2 إلى 3 أو 4
-          // عند النقر أو البحث عن صنف موجود مسبقاً. بدلاً من ذلك نركّز على صفّه للتعديل اليدوي.
           const existing = items.at(index);
           const pid = existing ? itemProductId(existing) : targetProduct.id;
           const liveQty =
@@ -143,7 +121,7 @@ export const useAuditItemAddition = ({
         addItemToAudit: wrappedAddItem,
         onServerIdCreated: patchServerItemId,
         currentItemsAfterMutation: () =>
-          getLiveItemsWithQuantities(displayItemsRef.current, liveQuantitiesRef?.current),
+          applyLiveQuantities(displayItemsRef.current ?? [], liveQuantitiesRef?.current),
       });
     },
     [

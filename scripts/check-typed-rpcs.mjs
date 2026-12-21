@@ -12,6 +12,7 @@ const SRC_ROOT = path.resolve(process.cwd(), 'src');
 const UNTYPED_RPC_PATTERNS = [
   /supabase\.rpc\s+as\s+(?:any|unknown|Function)\b/,
   /supabase\.rpc\.bind\s*\([^)]*\)\s+as\s+(?:any|unknown|Function)\b/,
+  /supabase\s+as\s+(?:any|unknown)\s+as\s*\{[^}]*\brpc\b/,
 ];
 
 const violations = [];

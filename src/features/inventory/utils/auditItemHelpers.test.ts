@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { resolveExpectedQuantity } from './auditItemHelpers';
+import {
+  applyLiveQuantities,
+  mergeDraftQuantities,
+  resolveExpectedQuantity,
+} from './auditItemHelpers';
 import type { Product } from '../types';
 
 describe('resolveExpectedQuantity', () => {
@@ -58,5 +62,37 @@ describe('resolveExpectedQuantity', () => {
 
     const resultEmpty = resolveExpectedQuantity(dummyProduct, '');
     expect(resultEmpty).toBe(-79);
+  });
+});
+
+describe('mergeDraftQuantities & applyLiveQuantities', () => {
+  it('preserves explicit null clears from draft instead of resurrecting server quantities', () => {
+    const base = [
+      { product_id: 'p1', counted_quantity: 5, expected_quantity: 2 },
+      { product_id: 'p2', counted_quantity: 3, expected_quantity: 1 },
+    ];
+    const draft = [{ productId: 'p1', countedQuantity: null }];
+    const merged = mergeDraftQuantities(base, draft);
+    expect(merged.find(i => i.product_id === 'p1')?.counted_quantity).toBeNull();
+    expect(merged.find(i => i.product_id === 'p2')?.counted_quantity).toBe(3);
+  });
+
+  it('keeps extra local/draft products not yet returned from server', () => {
+    const base = [{ product_id: 'p1', counted_quantity: 2 }];
+    const draft = [{ productId: 'p-new', countedQuantity: 7 }];
+    const merged = mergeDraftQuantities(base, draft);
+    expect(merged).toHaveLength(2);
+    expect(merged.find(i => i.product_id === 'p-new')?.counted_quantity).toBe(7);
+  });
+
+  it('applies liveQuantities map without mutating reference when unchanged', () => {
+    const items = [{ product_id: 'p1', counted_quantity: 4 }];
+    const sameMap = new Map<string, number | null>([['p1', 4]]);
+    expect(applyLiveQuantities(items, sameMap)).toBe(items);
+
+    const changedMap = new Map<string, number | null>([['p1', 9]]);
+    const next = applyLiveQuantities(items, changedMap);
+    expect(next[0]?.counted_quantity).toBe(9);
+    expect(items[0]?.counted_quantity).toBe(4);
   });
 });

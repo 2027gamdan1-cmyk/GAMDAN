@@ -1,85 +1,173 @@
 import { logger } from '../../../core/utils/logger';
+import type { Json } from '../../../core/database.types';
+import { toCountedQuantity } from '../utils/auditQuantity';
 /**
- * InventoryPersistenceService - Handles saving/restoring inventory session drafts
- *
- * Provides three-layer persistence:
+ * InventoryPersistenceService — Three-layer session-isolated draft persistence:
  * 1. React State (immediate)
- * 2. sessionStorage (survives navigation/reloads within tab)
- * 3. Server drafts (survives crashes, device changes)
+ * 2. sessionStorage (per-session key `inventory_session_draft_${sessionId}`, timestamp-merged!)
+ * 3. Server drafts (`inventory_session_drafts`)
+ *
+ * Council Fix: All timers, throttles, statuses, and listeners are strictly scoped
+ * by `sessionId` so multiple open audit tabs never cancel, throttle, or overwrite
+ * each other's drafts. Every write merges by per-item `timestamp` so late async
+ * completions can never clobber a keystroke typed moments earlier.
  */
 
-const STORAGE_KEY = 'inventory_session_draft';
+const LEGACY_STORAGE_KEY = 'inventory_session_draft';
 const SAVE_DEBOUNCE_MS = 500;
 const SERVER_SAVE_THROTTLE_MS = 5000;
+
+interface InventorySessionDraftItem {
+  productId: string;
+  countedQuantity: number | null;
+  timestamp: number;
+  synced: boolean;
+}
 
 interface InventorySessionDraft {
   sessionId: string;
   warehouseId?: string;
-  items: Array<{
-    productId: string;
-    countedQuantity: number | null;
-    timestamp: number;
-    synced: boolean;
-  }>;
+  items: InventorySessionDraftItem[];
   lastSavedAt: number;
   isDirty: boolean;
 }
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-class InventoryPersistenceService {
-  private saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastServerSave = 0;
-  private statusListeners: Array<(status: SaveStatus) => void> = [];
-  private _status: SaveStatus = 'idle';
+/** دمج قائمتي مسودة على مستوى الصنف وفق الأحدث (`timestamp`) حتى لا تطمس كتابة متأخرة ضغطة مفتاح أحدث. */
+function mergeDraftItemLists(
+  existing: InventorySessionDraftItem[],
+  incoming: InventorySessionDraftItem[],
+  preferIncomingOnTie = true
+): InventorySessionDraftItem[] {
+  const byId = new Map<string, InventorySessionDraftItem>();
+  for (const item of existing) {
+    if (!item.productId) continue;
+    byId.set(item.productId, item);
+  }
+  for (const item of incoming) {
+    if (!item.productId) continue;
+    const prev = byId.get(item.productId);
+    if (!prev) {
+      byId.set(item.productId, item);
+      continue;
+    }
+    const isNewer = preferIncomingOnTie
+      ? item.timestamp >= prev.timestamp
+      : item.timestamp > prev.timestamp;
+    if (isNewer) {
+      byId.set(item.productId, item);
+    }
+  }
+  return Array.from(byId.values());
+}
 
-  get status(): SaveStatus {
-    return this._status;
+class InventoryPersistenceService {
+  private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private lastServerSaves = new Map<string, number>();
+  private statuses = new Map<string, SaveStatus>();
+  private globalListeners: Array<(status: SaveStatus) => void> = [];
+  private sessionListeners = new Map<string, Array<(status: SaveStatus) => void>>();
+
+  getStatus(sessionId?: string): SaveStatus {
+    return this.statuses.get(sessionId ?? '') ?? 'idle';
   }
 
-  private setStatus(status: SaveStatus) {
-    this._status = status;
-    // Defer listener notifications to the next macrotask to prevent
-    // React error #321 (setState during render) when listeners are
-    // React state setters triggered from async chains in effects.
+  get status(): SaveStatus {
+    return this.getStatus('');
+  }
+
+  private setStatus(sessionId: string, status: SaveStatus) {
+    this.statuses.set(sessionId, status);
     setTimeout(() => {
-      this.statusListeners.forEach(listener => listener(status));
+      const scoped = this.sessionListeners.get(sessionId);
+      scoped?.forEach(listener => listener(status));
+      this.globalListeners.forEach(listener => listener(status));
     }, 0);
   }
 
-  subscribe(listener: (status: SaveStatus) => void) {
-    this.statusListeners.push(listener);
+  subscribe(listener: (status: SaveStatus) => void, sessionId?: string) {
+    if (sessionId) {
+      const list = this.sessionListeners.get(sessionId) ?? [];
+      list.push(listener);
+      this.sessionListeners.set(sessionId, list);
+      return () => {
+        const cur = this.sessionListeners.get(sessionId) ?? [];
+        this.sessionListeners.set(
+          sessionId,
+          cur.filter(l => l !== listener)
+        );
+      };
+    }
+    this.globalListeners.push(listener);
     return () => {
-      this.statusListeners = this.statusListeners.filter(l => l !== listener);
+      this.globalListeners = this.globalListeners.filter(l => l !== listener);
     };
   }
 
   private getStorageKey(sessionId: string): string {
-    return sessionId ? `inventory_session_draft_${sessionId}` : STORAGE_KEY;
+    return sessionId ? `inventory_session_draft_${sessionId}` : LEGACY_STORAGE_KEY;
+  }
+
+  private readLocalDraft(sessionId: string): InventorySessionDraft | null {
+    try {
+      const raw = sessionStorage.getItem(this.getStorageKey(sessionId));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as InventorySessionDraft;
+      if (parsed.sessionId !== sessionId || !Array.isArray(parsed.items)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeMergedLocalDraft(
+    draft: InventorySessionDraft,
+    options?: { markSynced?: boolean; preferIncomingOnTie?: boolean }
+  ): InventorySessionDraft {
+    const key = this.getStorageKey(draft.sessionId);
+    const existing = this.readLocalDraft(draft.sessionId);
+    const mergedItems = existing
+      ? mergeDraftItemLists(existing.items, draft.items, options?.preferIncomingOnTie ?? true)
+      : draft.items;
+
+    const finalItems = options?.markSynced
+      ? mergedItems.map(item => {
+          const sent = draft.items.find(d => d.productId === item.productId);
+          // لا نوسم الصنف كـ synced إذا عدّله المستخدم بعد لحظة الإرسال!
+          return sent && item.timestamp <= sent.timestamp ? { ...item, synced: true } : item;
+        })
+      : mergedItems;
+
+    const hasUnsynced = finalItems.some(item => !item.synced);
+    const warehouseId = draft.warehouseId ?? existing?.warehouseId;
+    const next: InventorySessionDraft = {
+      sessionId: draft.sessionId,
+      ...(warehouseId ? { warehouseId } : {}),
+      items: finalItems,
+      lastSavedAt: Date.now(),
+      isDirty: options?.markSynced ? hasUnsynced : draft.isDirty || hasUnsynced,
+    };
+    sessionStorage.setItem(key, JSON.stringify(next));
+    return next;
+  }
+
+  private clearTimer(sessionId: string) {
+    const timer = this.debounceTimers.get(sessionId);
+    if (timer) {
+      clearTimeout(timer);
+      this.debounceTimers.delete(sessionId);
+    }
   }
 
   /**
-   * Synchronous immediate save to sessionStorage (for page unmount / navigation).
-   * Strictly scoped to `inventory_session_draft_${sessionId}` so multiple open
-   * audit tabs never overwrite each other's drafts.
+   * Synchronous immediate save to sessionStorage (timestamp-merged).
    */
   saveLocalSync(draft: InventorySessionDraft) {
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-      this.saveDebounceTimer = null;
-    }
-
+    this.clearTimer(draft.sessionId);
     try {
-      const serialized = JSON.stringify({
-        ...draft,
-        lastSavedAt: Date.now(),
-      });
-      const key = this.getStorageKey(draft.sessionId);
-      sessionStorage.setItem(key, serialized);
-      if (!draft.sessionId) {
-        sessionStorage.setItem(STORAGE_KEY, serialized);
-      }
-      this.setStatus('saved');
+      this.writeMergedLocalDraft(draft);
+      this.setStatus(draft.sessionId, 'saved');
     } catch (error) {
       logger.error(
         'inventoryPersistenceService',
@@ -91,8 +179,7 @@ class InventoryPersistenceService {
 
   /**
    * Synchronous per-item upsert into the session-scoped sessionStorage draft.
-   * Ensures every single keystroke survives instant refresh, tab switch, or
-   * asynchronous RPC completion without rebuilding the whole items list.
+   * Always wins over any older pending debounced/network snapshot.
    */
   upsertLocalQuantitySync(
     sessionId: string,
@@ -102,80 +189,75 @@ class InventoryPersistenceService {
   ) {
     if (!sessionId || !productId) return;
     try {
-      const key = this.getStorageKey(sessionId);
-      const raw = sessionStorage.getItem(key);
-      let draft: InventorySessionDraft;
-      if (raw) {
-        const parsed = JSON.parse(raw) as InventorySessionDraft;
-        draft =
-          parsed.sessionId === sessionId
-            ? { ...parsed, items: Array.isArray(parsed.items) ? [...parsed.items] : [] }
-            : { sessionId, items: [], lastSavedAt: Date.now(), isDirty: true };
-      } else {
-        draft = { sessionId, items: [], lastSavedAt: Date.now(), isDirty: true };
-      }
-      if (warehouseId) draft.warehouseId = warehouseId;
-
-      const idx = draft.items.findIndex(item => item.productId === productId);
-      const entry = {
-        productId,
-        countedQuantity,
-        timestamp: Date.now(),
-        synced: false,
+      const now = Date.now();
+      const draft: InventorySessionDraft = {
+        sessionId,
+        ...(warehouseId ? { warehouseId } : {}),
+        items: [{ productId, countedQuantity, timestamp: now, synced: false }],
+        lastSavedAt: now,
+        isDirty: true,
       };
-      if (idx >= 0) {
-        draft.items[idx] = entry;
-      } else {
-        draft.items.push(entry);
-      }
-      draft.isDirty = true;
-      draft.lastSavedAt = Date.now();
-      sessionStorage.setItem(key, JSON.stringify(draft));
+      this.writeMergedLocalDraft(draft, { preferIncomingOnTie: true });
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to upsert local quantity:', error);
     }
   }
 
   /**
-   * Debounced save to sessionStorage (strictly session-scoped).
+   * Removes a single deleted product from the local session-scoped draft.
    */
-  scheduleLocalSave(draft: InventorySessionDraft) {
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
+  removeLocalItemSync(sessionId: string, productId: string) {
+    if (!sessionId || !productId) return;
+    try {
+      const existing = this.readLocalDraft(sessionId);
+      if (!existing) return;
+      const next: InventorySessionDraft = {
+        ...existing,
+        items: existing.items.filter(item => item.productId !== productId),
+        lastSavedAt: Date.now(),
+      };
+      sessionStorage.setItem(this.getStorageKey(sessionId), JSON.stringify(next));
+    } catch (error) {
+      logger.error('inventoryPersistenceService', 'Failed to remove local draft item:', error);
     }
-
-    this.saveDebounceTimer = setTimeout(() => {
-      try {
-        const serialized = JSON.stringify({
-          ...draft,
-          lastSavedAt: Date.now(),
-        });
-        sessionStorage.setItem(this.getStorageKey(draft.sessionId), serialized);
-        if (!draft.sessionId) {
-          sessionStorage.setItem(STORAGE_KEY, serialized);
-        }
-        this.setStatus('saved');
-      } catch (error) {
-        logger.error('inventoryPersistenceService', 'Failed to save to sessionStorage:', error);
-        this.setStatus('error');
-      }
-    }, SAVE_DEBOUNCE_MS);
   }
 
   /**
-   * Server-side draft save (throttled)
+   * Debounced per-session save to sessionStorage (timestamp-merged so never clobbers newer keystrokes).
    */
-  async saveToServer(draft: InventorySessionDraft): Promise<boolean> {
-    // Throttle server saves — only when dirty and outside throttle window
+  scheduleLocalSave(draft: InventorySessionDraft) {
+    this.clearTimer(draft.sessionId);
+    const timer = setTimeout(() => {
+      this.debounceTimers.delete(draft.sessionId);
+      try {
+        this.writeMergedLocalDraft(draft, { preferIncomingOnTie: false });
+        this.setStatus(draft.sessionId, 'saved');
+      } catch (error) {
+        logger.error('inventoryPersistenceService', 'Failed to save to sessionStorage:', error);
+        this.setStatus(draft.sessionId, 'error');
+      }
+    }, SAVE_DEBOUNCE_MS);
+    this.debounceTimers.set(draft.sessionId, timer);
+  }
+
+  /**
+   * Server-side draft save (throttled per sessionId unless bypassThrottle = true).
+   */
+  async saveToServer(
+    draft: InventorySessionDraft,
+    options?: { bypassThrottle?: boolean }
+  ): Promise<boolean> {
+    if (!draft.sessionId) return false;
     const now = Date.now();
+    const lastSave = this.lastServerSaves.get(draft.sessionId) ?? 0;
     if (
       !draft.isDirty ||
-      (this.lastServerSave > 0 && now - this.lastServerSave < SERVER_SAVE_THROTTLE_MS)
+      (!options?.bypassThrottle && lastSave > 0 && now - lastSave < SERVER_SAVE_THROTTLE_MS)
     ) {
       return false;
     }
 
-    this.setStatus('saving');
+    this.setStatus(draft.sessionId, 'saving');
 
     try {
       const { supabase } = await import('../../../lib/supabaseClient');
@@ -184,7 +266,7 @@ class InventoryPersistenceService {
         {
           session_id: draft.sessionId,
           warehouse_id: draft.warehouseId || null,
-          items: draft.items,
+          items: draft.items as unknown as NonNullable<Json>,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'session_id' }
@@ -192,51 +274,43 @@ class InventoryPersistenceService {
 
       if (error) throw error;
 
-      this.lastServerSave = now;
-      this.setStatus('saved');
-
-      // Update local draft to reflect sync
-      const updatedDraft = {
-        ...draft,
-        isDirty: false,
-        lastSavedAt: now,
-      };
-      sessionStorage.setItem(this.getStorageKey(draft.sessionId), JSON.stringify(updatedDraft));
-
+      this.lastServerSaves.set(draft.sessionId, Date.now());
+      // Merge instead of overwriting so keystrokes made while upsert was in-flight stay intact!
+      this.writeMergedLocalDraft(draft, { markSynced: true, preferIncomingOnTie: false });
+      this.setStatus(draft.sessionId, 'saved');
       return true;
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to save draft to server:', error);
-      this.setStatus('error');
+      this.setStatus(draft.sessionId, 'error');
       return false;
     }
   }
 
   /**
-   * Restore session from sessionStorage or server
+   * Restore session from sessionStorage or server (timestamp-merged so never wipes live edits).
    */
   async restoreSession(sessionId: string): Promise<InventorySessionDraft | null> {
-    // 1. Try session-specific sessionStorage first (fastest, no network)
-    try {
-      const specificKeyData = sessionStorage.getItem(this.getStorageKey(sessionId));
-      if (specificKeyData) {
-        const parsed = JSON.parse(specificKeyData) as InventorySessionDraft;
-        if (parsed.sessionId === sessionId) {
-          this.setStatus('saved');
-          return parsed;
-        }
-      }
+    if (!sessionId) return null;
 
-      // Fallback to legacy single key
-      const localData = sessionStorage.getItem(STORAGE_KEY);
-      if (localData) {
-        const parsed = JSON.parse(localData) as InventorySessionDraft;
+    // 1. Try session-specific sessionStorage first
+    const localDraft = this.readLocalDraft(sessionId);
+    if (localDraft) {
+      this.setStatus(sessionId, 'saved');
+      return localDraft;
+    }
+
+    // Legacy single-key fallback (read-only)
+    try {
+      const legacyData = sessionStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyData) {
+        const parsed = JSON.parse(legacyData) as InventorySessionDraft;
         if (parsed.sessionId === sessionId) {
-          this.setStatus('saved');
+          this.setStatus(sessionId, 'saved');
           return parsed;
         }
       }
     } catch (error) {
-      logger.error('inventoryPersistenceService', 'Failed to parse sessionStorage data:', error);
+      logger.error('inventoryPersistenceService', 'Failed to parse legacy sessionStorage:', error);
     }
 
     // 2. Try server draft
@@ -251,37 +325,32 @@ class InventoryPersistenceService {
 
       if (error || !data) return null;
 
+      const serverTs = new Date(data.updated_at ?? new Date().toISOString()).getTime();
       const draft: InventorySessionDraft = {
         sessionId: data.session_id,
         ...(data.warehouse_id ? { warehouseId: data.warehouse_id } : {}),
         items: Array.isArray(data.items)
           ? data.items.map((raw: unknown) => {
               const item = raw as Record<string, unknown>;
-              let counted: number | null = null;
-              if (item.countedQuantity !== undefined && item.countedQuantity !== null) {
-                const parsed = Number(item.countedQuantity);
-                counted = Number.isNaN(parsed) ? null : parsed;
-              } else if (item.counted_quantity !== undefined && item.counted_quantity !== null) {
-                const parsed = Number(item.counted_quantity);
-                counted = Number.isNaN(parsed) ? null : parsed;
-              }
+              const rawQty = Object.prototype.hasOwnProperty.call(item, 'countedQuantity')
+                ? item.countedQuantity
+                : item.counted_quantity;
               return {
                 productId: String(item.productId || item.product_id || item.id || ''),
-                countedQuantity: counted,
-                timestamp: typeof item.timestamp === 'number' ? item.timestamp : Date.now(),
+                countedQuantity: toCountedQuantity(rawQty),
+                timestamp: typeof item.timestamp === 'number' ? item.timestamp : serverTs,
                 synced: typeof item.synced === 'boolean' ? item.synced : true,
               };
             })
           : [],
-        lastSavedAt: new Date(data.updated_at ?? new Date().toISOString()).getTime(),
+        lastSavedAt: serverTs,
         isDirty: false,
       };
 
-      // Cache locally under the session-specific key (never clobber other tabs)
-      sessionStorage.setItem(this.getStorageKey(sessionId), JSON.stringify(draft));
-      this.setStatus('saved');
-
-      return draft;
+      // Timestamp-merge into sessionStorage in case the user typed while awaiting server draft
+      const merged = this.writeMergedLocalDraft(draft, { preferIncomingOnTie: false });
+      this.setStatus(sessionId, 'saved');
+      return merged;
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to restore from server:', error);
       return null;
@@ -289,46 +358,37 @@ class InventoryPersistenceService {
   }
 
   /**
-   * Clear session data from all storage layers.
-   * Optionally removes the server-side draft to prevent stale restores after finalization.
+   * Clear session data from all storage layers (strictly scoped to sessionId).
    */
   clearSession(sessionId?: string) {
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-      this.saveDebounceTimer = null;
-    }
+    const keyId = sessionId ?? '';
+    this.clearTimer(keyId);
+    this.lastServerSaves.delete(keyId);
 
     try {
       if (sessionId) {
         sessionStorage.removeItem(this.getStorageKey(sessionId));
-        // Only remove legacy global key if it belonged to this exact session
-        const legacyRaw = sessionStorage.getItem(STORAGE_KEY);
+        const legacyRaw = sessionStorage.getItem(LEGACY_STORAGE_KEY);
         if (legacyRaw) {
           const legacyParsed = JSON.parse(legacyRaw) as { sessionId?: string };
           if (legacyParsed.sessionId === sessionId) {
-            sessionStorage.removeItem(STORAGE_KEY);
+            sessionStorage.removeItem(LEGACY_STORAGE_KEY);
           }
         }
       } else {
-        sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(LEGACY_STORAGE_KEY);
       }
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to clear session storage:', error);
     }
 
-    this.lastServerSave = 0;
-    this.setStatus('idle');
+    this.setStatus(keyId, 'idle');
 
-    // Also remove server-side draft so re-entering a completed session
-    // doesn't trigger a stale "restored from autosave" message.
     if (sessionId) {
       void this.clearServerDraft(sessionId);
     }
   }
 
-  /**
-   * Delete the server-side draft for a session (called after finalization).
-   */
   async clearServerDraft(sessionId: string): Promise<void> {
     try {
       const { supabase } = await import('../../../lib/supabaseClient');
@@ -339,31 +399,19 @@ class InventoryPersistenceService {
   }
 
   /**
-   * Force immediate save (useful for page unload / beforeunload)
-   * Writes to sessionStorage for consistency with restoreSession
+   * Force immediate save (for page unload / SPA unmount).
+   * Timestamp-merges locally and bypasses the 5s server throttle.
    */
   async forceSave(draft: InventorySessionDraft): Promise<void> {
-    if (this.saveDebounceTimer) {
-      clearTimeout(this.saveDebounceTimer);
-      this.saveDebounceTimer = null;
-    }
-
-    // Save to sessionStorage synchronously (consistent with scheduleLocalSave)
+    this.clearTimer(draft.sessionId);
     try {
-      const serialized = JSON.stringify({ ...draft, lastSavedAt: Date.now() });
-      // Write session-specific key only (prevents cross-tab draft collisions)
-      sessionStorage.setItem(this.getStorageKey(draft.sessionId), serialized);
-      if (!draft.sessionId) {
-        sessionStorage.setItem(STORAGE_KEY, serialized);
-      }
+      this.writeMergedLocalDraft(draft);
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to force save:', error);
     }
-
-    // Try server save
-    await this.saveToServer(draft);
+    await this.saveToServer(draft, { bypassThrottle: true });
   }
 }
 
 export const inventoryPersistence = new InventoryPersistenceService();
-export type { InventorySessionDraft, SaveStatus };
+export type { InventorySessionDraft, InventorySessionDraftItem, SaveStatus };

@@ -14,7 +14,7 @@ interface AuditLogTableProps {
 
 const AuditLogTable: React.FC<AuditLogTableProps> = ({ log, onOpenDocument, onEditInvoice }) => {
   return (
-    <table className="w-full border-collapse select-all border border-slate-200 text-right dark:border-slate-800">
+    <table className="w-full border-collapse border border-slate-200 text-right dark:border-slate-800">
       <thead className="sticky top-0 z-10 border-b border-slate-200 bg-gray-50 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <tr>
           <th className="w-14 border border-slate-200 p-3 text-center text-[10px] font-black uppercase tracking-tighter text-gray-500 dark:border-slate-800">

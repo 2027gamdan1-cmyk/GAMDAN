@@ -57,6 +57,28 @@ describe('inventoryPersistence — عزل مسودات الجلسات وحفظ �
     expect(parsed.items.find(i => i.productId === 'prod-1')?.countedQuantity).toBe(4);
     expect(parsed.items.find(i => i.productId === 'prod-2')?.countedQuantity).toBe(7);
   });
+
+  it('لا تطمس كتابة قديمة متأخرة (saveLocalSync/removeLocalItemSync) كمية أحدث كُتبت لاحقاً', () => {
+    const t0 = Date.now() - 1000;
+    inventoryPersistence.upsertLocalQuantitySync('sess-ts', 'wh-1', 'prod-1', 5);
+    // محاكاة وصول لقطة قديمة تحمل timestamp أقدم بقيمة null
+    inventoryPersistence.saveLocalSync({
+      sessionId: 'sess-ts',
+      warehouseId: 'wh-1',
+      items: [{ productId: 'prod-1', countedQuantity: null, timestamp: t0, synced: false }],
+      lastSavedAt: t0,
+      isDirty: true,
+    });
+    const raw = sessionStorage.getItem('inventory_session_draft_sess-ts');
+    const parsed = JSON.parse(raw!) as { items: Array<{ productId: string; countedQuantity: number | null }> };
+    expect(parsed.items.find(i => i.productId === 'prod-1')?.countedQuantity).toBe(5);
+
+    inventoryPersistence.removeLocalItemSync('sess-ts', 'prod-1');
+    const afterRemove = JSON.parse(
+      sessionStorage.getItem('inventory_session_draft_sess-ts')!
+    ) as { items: Array<unknown> };
+    expect(afterRemove.items).toHaveLength(0);
+  });
 });
 
 describe('addProductToSession — تثبيت معرّف الخادم دون إعادة ضبط الكميات', () => {

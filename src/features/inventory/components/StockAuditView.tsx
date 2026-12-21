@@ -9,9 +9,13 @@ import {
   Zap,
   Trash2,
   CircleCheckBig,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import StartAuditModal from './StartAuditModal';
+import { ConfirmModal } from '../../../ui/base/ConfirmModal';
+import Button from '../../../ui/base/Button';
 import {
   useAuditSessions,
   useInventoryMutations,
@@ -19,12 +23,13 @@ import {
 } from '../hooks/useInventoryManagement';
 import { cn } from '../../../core/utils';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
+import { parseError } from '../../../core/utils/errorUtils';
 import { ROUTES } from '../../../core/routes/paths';
 
 const StockAuditView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AuditSessionListItem | null>(null);
-  const { data: audits, isLoading } = useAuditSessions();
+  const { data: audits, isLoading, isError, error, refetch } = useAuditSessions();
   const { deleteAuditSession, isDeletingSession } = useInventoryMutations();
   const navigate = useNavigate();
 
@@ -35,13 +40,19 @@ const StockAuditView: React.FC = () => {
   };
 
   const confirmDelete = () => {
-    if (deleteTarget) {
-      deleteAuditSession(deleteTarget.id);
-      setDeleteTarget(null);
-    }
+    if (!deleteTarget) return;
+    deleteAuditSession(deleteTarget.id, {
+      onSuccess: () => {
+        setDeleteTarget(null);
+      },
+      onError: () => {
+        setDeleteTarget(null);
+      },
+    });
   };
 
   const cancelDelete = () => {
+    if (isDeletingSession) return;
     setDeleteTarget(null);
   };
 
@@ -58,6 +69,25 @@ const StockAuditView: React.FC = () => {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="animate-spin text-blue-500" size={28} />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+        <AlertCircle size={32} className="text-rose-500" />
+        <p className="text-sm font-bold text-rose-600 dark:text-rose-400">
+          {error ? parseError(error).message : 'تعذر تحميل جلسات الجرد'}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          leftIcon={<RefreshCw size={14} />}
+          onClick={() => void refetch()}
+        >
+          إعادة المحاولة
+        </Button>
       </div>
     );
   }
@@ -110,6 +140,7 @@ const StockAuditView: React.FC = () => {
       {/* ── Action Buttons ── */}
       <div className="grid shrink-0 grid-cols-2 gap-3 max-md:gap-1.5">
         <button
+          type="button"
           onClick={() => {
             setIsModalOpen(true);
           }}
@@ -200,12 +231,12 @@ const StockAuditView: React.FC = () => {
                         )}
                         {isCompleted ? 'مكتملة' : 'نشطة'}
                       </span>
-                      {ad.accuracy && (
+                      {ad.accuracy !== undefined && ad.accuracy > 0 && (
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400">
                           دقة {ad.accuracy}%
                         </span>
                       )}
-                      <span className="mr-auto flex items-center gap-1 text-[10px] text-gray-400 dark:text-slate-600">
+                      <span className="mr-auto flex items-center gap-1 text-[10px] text-gray-500 dark:text-slate-400">
                         <Clock size={10} /> {formatLocalDate(ad.created_at)}
                       </span>
                     </div>
@@ -213,17 +244,16 @@ const StockAuditView: React.FC = () => {
                       {ad.title}
                     </p>
                     {ad.warehouse_name && (
-                      <p className="mt-0.5 truncate text-[10px] text-gray-400 dark:text-slate-600">
+                      <p className="mt-0.5 truncate text-[10px] text-gray-500 dark:text-slate-400">
                         {ad.warehouse_name}
                       </p>
                     )}
 
-                    {/* Progress Bar */}
                     {progress > 0 && (
                       <div className="mt-2">
-                        <div className="mb-1 flex justify-between text-[10px] font-bold text-gray-400">
+                        <div className="mb-1 flex justify-between text-[10px] font-bold text-gray-500 dark:text-slate-400">
                           <span>التقدم</span>
-                          <span>{progress}%</span>
+                          <span>{Math.min(100, Math.max(0, progress))}%</span>
                         </div>
                         <div className="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-slate-800">
                           <div
@@ -235,16 +265,16 @@ const StockAuditView: React.FC = () => {
                                   ? 'bg-blue-500'
                                   : 'bg-amber-500'
                             )}
-                            style={{ width: `${progress}%` }}
+                            style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
                           />
                         </div>
                       </div>
                     )}
                   </button>
 
-                  {/* Delete button - only for active/in-progress sessions to protect finalized audit trail */}
                   {!isCompleted && (
                     <button
+                      type="button"
                       onClick={e => {
                         handleDeleteClick(e, ad);
                       }}
@@ -277,54 +307,17 @@ const StockAuditView: React.FC = () => {
         }}
       />
 
-      {/* ── Delete Confirmation Dialog ── */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-[100] flex items-end justify-center bg-black/40 backdrop-blur-[2px]"
-          onClick={cancelDelete}
-        >
-          <div
-            className="w-full max-w-sm rounded-t-2xl border-t border-gray-200 bg-[var(--app-surface)] p-5 shadow-2xl dark:border-slate-800"
-            onClick={e => {
-              e.stopPropagation();
-            }}
-          >
-            <div className="mb-3 flex items-center gap-3">
-              <div className="rounded-xl bg-rose-100 p-2.5 dark:bg-rose-900/30">
-                <Trash2 size={18} className="text-rose-600 dark:text-rose-400" strokeWidth={2.2} />
-              </div>
-              <div className="min-w-0">
-                <h3 className="truncate text-base font-black text-gray-900 dark:text-white">
-                  حذف جلسة الجرد
-                </h3>
-                <p className="truncate text-[11px] text-gray-400 dark:text-slate-500">
-                  {deleteTarget.title}
-                </p>
-              </div>
-            </div>
-            <p className="mb-4 text-[13px] leading-relaxed text-gray-500 dark:text-slate-400">
-              سيتم إلغاء هذه الجلسة وإخفاؤها من القائمة دون حذف بيانات الجرد المسجلة فيها (لحماية
-              سجل المراجعة). هل تريد المتابعة؟
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={cancelDelete}
-                className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-bold text-gray-600 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                إلغاء
-              </button>
-              <button
-                onClick={confirmDelete}
-                disabled={isDeletingSession}
-                className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-rose-700 disabled:opacity-60"
-              >
-                {isDeletingSession ? <Loader2 size={15} className="animate-spin" /> : null}
-                إلغاء الجلسة
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal
+        isOpen={deleteTarget !== null}
+        title="إلغاء جلسة الجرد"
+        message={`سيتم إلغاء جلسة "${deleteTarget?.title ?? ''}" وإخفاؤها من القائمة دون حذف بيانات الجرد المسجلة فيها (لحماية سجل المراجعة). هل تريد المتابعة؟`}
+        confirmLabel="إلغاء الجلسة"
+        cancelLabel="تراجع"
+        variant="danger"
+        isLoading={isDeletingSession}
+        onClose={cancelDelete}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 };

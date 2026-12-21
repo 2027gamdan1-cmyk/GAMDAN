@@ -1,9 +1,5 @@
 /**
  * مساحة عمل جلسة الجرد: الإحصاءات + مرشّحات التصنيف والحالة + جدول الأصناف.
- *
- * سبب وجود الملف: كانت هذه الشجرة (~65 سطراً من JSX المتداخل) داخل
- * `AuditSessionPage` مباشرة، فساهمت في تجاوز حدّ طول الدالة وفي خلط «جلب
- * البيانات» بـ«عرضها». الآن الصفحة تنسّق فقط وهذا المكوّن يعرض.
  */
 import type { ComponentProps, ReactElement } from 'react';
 import AuditStats from './AuditStats';
@@ -15,7 +11,7 @@ type StatsModel = ComponentProps<typeof AuditStats>['stats'];
 type SessionModel = ComponentProps<typeof AuditStats>['session'];
 type CategoriesModel = ComponentProps<typeof AuditCategoryFilterBar>['categories'];
 
-interface SummaryProps {
+export interface AuditSessionWorkspaceProps {
   stats: StatsModel;
   session: SessionModel;
   categories: CategoriesModel;
@@ -23,38 +19,7 @@ interface SummaryProps {
   onSelectCategory: (category: string | null) => void;
   statusFilter: AuditStatusFilter;
   onSelectStatusFilter: (status: AuditStatusFilter) => void;
-}
-
-/** الإحصاءات ومرشّحات التصنيف/الحالة (كتلة عرض مستقلة). */
-const AuditSessionSummary = ({
-  stats,
-  session,
-  categories,
-  selectedCategory,
-  onSelectCategory,
-  statusFilter,
-  onSelectStatusFilter,
-}: SummaryProps): ReactElement => (
-  <>
-    <AuditStats stats={stats} session={session} />
-    <div className="space-y-2">
-      <AuditCategoryFilterBar
-        categories={categories}
-        selectedCategory={selectedCategory}
-        onSelectCategory={onSelectCategory}
-      />
-      <AuditStatusFilterBar
-        statusFilter={statusFilter}
-        onSelectStatusFilter={onSelectStatusFilter}
-        stats={stats}
-      />
-    </div>
-  </>
-);
-
-export interface AuditSessionWorkspaceProps extends SummaryProps {
   items: ComponentProps<typeof AuditItemsTable>['items'];
-  register: ComponentProps<typeof AuditItemsTable>['register'];
   quantitiesByProductId?: ComponentProps<typeof AuditItemsTable>['quantitiesByProductId'];
   highlightedProductId?: ComponentProps<typeof AuditItemsTable>['highlightedProductId'];
   debouncedFilter: string;
@@ -62,13 +27,18 @@ export interface AuditSessionWorkspaceProps extends SummaryProps {
   onRemoveItem: (target: AuditItemTarget) => void;
   onQuantityChange?: (productId: string, quantity: number | null) => void;
   onSave: () => void;
-  /** يُستدعى عند النقر داخل المساحة لإغلاق قائمة نتائج البحث. */
   onBackgroundClick: () => void;
 }
 
 export const AuditSessionWorkspace = ({
+  stats,
+  session,
+  categories,
+  selectedCategory,
+  onSelectCategory,
+  statusFilter,
+  onSelectStatusFilter,
   items,
-  register,
   quantitiesByProductId,
   highlightedProductId,
   debouncedFilter,
@@ -77,7 +47,6 @@ export const AuditSessionWorkspace = ({
   onQuantityChange,
   onSave,
   onBackgroundClick,
-  ...summary
 }: AuditSessionWorkspaceProps): ReactElement => (
   <div
     className="custom-scrollbar flex-1 overflow-y-auto p-4 pb-16"
@@ -88,15 +57,26 @@ export const AuditSessionWorkspace = ({
     role="presentation"
   >
     <div className="mx-auto max-w-[1600px] space-y-4">
-      <AuditSessionSummary {...summary} />
+      <AuditStats stats={stats} session={session} />
+      <div className="space-y-2">
+        <AuditCategoryFilterBar
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onSelectCategory={onSelectCategory}
+        />
+        <AuditStatusFilterBar
+          statusFilter={statusFilter}
+          onSelectStatusFilter={onSelectStatusFilter}
+          stats={stats}
+        />
+      </div>
       <AuditItemsTable
         items={items}
-        register={register}
         quantitiesByProductId={quantitiesByProductId}
         highlightedProductId={highlightedProductId}
         filter={debouncedFilter}
-        category={summary.selectedCategory}
-        statusFilter={summary.statusFilter}
+        category={selectedCategory}
+        statusFilter={statusFilter}
         isCompleted={isCompleted}
         onRemoveItem={onRemoveItem}
         onQuantityChange={onQuantityChange}

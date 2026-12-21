@@ -172,9 +172,17 @@ export function getTabMeta(pathname: string, translate?: Translator): TabMetaInf
   }
 
   if (cleanPath.startsWith(ROUTES.DASHBOARD.INVENTORY)) {
-    if (cleanPath.includes('audit')) {
+    if (cleanPath === ROUTES.DASHBOARD.INVENTORY_QUICK_AUDIT) {
       return {
-        title: resolveTabTitle(translate, 'audit_stock_title', 'جرد المخزون'),
+        title: resolveTabTitle(translate, 'quick_audit_title', 'الجرد السريع'),
+        labelKey: 'quick_audit_title',
+        iconKey: 'Layers',
+        IconComponent: Layers,
+      };
+    }
+    if (cleanPath.startsWith(`${ROUTES.DASHBOARD.INVENTORY}/audit/`)) {
+      return {
+        title: resolveTabTitle(translate, 'audit_stock_title', 'جلسة جرد'),
         labelKey: 'audit_stock_title',
         iconKey: 'Layers',
         IconComponent: Layers,

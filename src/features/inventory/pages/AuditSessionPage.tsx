@@ -1,17 +1,12 @@
 /**
- * صفحة جلسة الجرد.
- *
- * سبب التقسيم: كانت هذه الصفحة 634 سطراً و133 تحذيراً/خطأ ESLint، تخلط جلب
- * البيانات، وإدارة النموذج، وتعديل الأصناف، وإنشاء المنتجات، وعرض الواجهة.
- * الآن تنسّق فقط بين أربع وحدات مستقلة (كل منها قابل للاختبار وحده):
- *  • `useAuditSessionForm`   — مزامنة النموذج ↔ المسودة ↔ الخادم (+ إصلاح B4).
- *  • `useAuditItemActions`   — إضافة/زيادة/حذف الأصناف وتراجعاتها.
- *  • `useAuditProductCreation` — إنشاء منتج جديد وإضافته للجلسة.
- *  • `AuditSessionWorkspace` — العرض (إحصاءات + مرشّحات + جدول).
+ * صفحة جلسة الجرد (مرتّبة ومقسّمة بلا كود RHF الميت).
+ * - مغلّفة بـ `AuditSessionPage` مع `key={sessionId}` لمنع تسرّب الحالة بين الجلسات (P0-6).
+ * - توحّد حفظ التقدّم اليدوي والتلقائي والتعبئة الجماعية والإغلاق عبر `saveNowAsync()` المتسلسل.
+ * - تربط `setIsDirty` و`updateTabTitle` بتبويبات مساحة العمل لمنع إخلاء التبويب وتمييز أسماء الجلسات.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { AlertCircle, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
 import {
   useAuditSession,
@@ -25,30 +20,30 @@ import { useAuditItemActions } from '../hooks/useAuditItemActions';
 import { useAuditProductCreation } from '../hooks/useAuditProductCreation';
 import { useAuditProgressPersistence } from '../hooks/useAuditProgressPersistence';
 import { useAuthStore } from '../../auth/store';
+import { useWorkspaceTabStore } from '../../../core/store/workspaceTabStore';
+import { parseError } from '../../../core/utils/errorUtils';
 import { calculateAuditStats } from '../utils/auditStats';
 import { itemProductId } from '../utils/auditItemHelpers';
 import { AuditSessionLayout } from '../components/audit/AuditSessionLayout';
 import type { AuditStatusFilter } from '../components/audit/AuditItemsTable';
-import type { SearchResultProduct } from '../services/productService';
+import type { SearchResultProduct } from '../services/productSearchService';
 import type { Product, ProductFormData } from '../types';
+import Button from '../../../ui/base/Button';
 
 const isManagementRole = (role: string | undefined): boolean =>
   role === 'owner' || role === 'admin' || role === 'manager';
 
-const AuditSessionPage: React.FC = () => {
-  const { sessionId } = useParams<{ sessionId: string }>();
+const AuditSessionPageInner: React.FC<{ sessionId: string | undefined }> = ({ sessionId }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuthStore();
-  const { data, isLoading, isError } = useAuditSession(sessionId);
+  const { data, isLoading, isError, error, refetch } = useAuditSession(sessionId);
   const { data: categories } = useInventoryCategories();
   const { saveProduct, isSaving: isSavingProduct } = useProductMutations();
   const {
-    saveAuditProgress,
-    saveAuditProgressAsync,
     finalizeAudit,
     addItemToAudit,
     removeItemFromAudit,
-    isSavingProgress,
     isFinalizing,
     isAddingItem,
     isRemovingItem,
@@ -64,6 +59,9 @@ const AuditSessionPage: React.FC = () => {
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finalizeInFlightRef = useRef(false);
+  // مرجع مشترك بين useInventorySession وuseAuditSessionForm (يمنع فقدان آخر ضغطة عند F5/الإغلاق)
+  const liveQuantitiesRef = useRef<Map<string, number | null>>(new Map());
 
   useEffect(() => {
     return () => {
@@ -84,6 +82,7 @@ const AuditSessionPage: React.FC = () => {
   const isCompleted = session?.status === 'completed';
   const canManageAudit = isManagementRole(user?.role);
   const warehouseId = (session as { warehouse_id?: string } | undefined)?.warehouse_id;
+  const sessionTitle = typeof session?.title === 'string' ? session.title : 'جلسة جرد';
 
   const {
     items: sessionItems,
@@ -92,18 +91,18 @@ const AuditSessionPage: React.FC = () => {
     updateItems,
     patchItemServerId,
     markDirty,
+    markFinalized: markSessionFinalized,
     mergeWithServer,
     clearSession,
   } = useInventorySession({
     sessionId: sessionId ?? '',
     ...(warehouseId === undefined ? {} : { warehouseId }),
     initialItems: serverItems,
+    liveQuantitiesRef,
     isCompleted,
   });
 
   const {
-    register,
-    getValues,
     displayItems,
     statsItems,
     quantitiesByProductId,
@@ -111,14 +110,15 @@ const AuditSessionPage: React.FC = () => {
     patchServerItemId,
     recordQuantityChange,
     forgetProductQuantity,
-    liveQuantitiesRef,
     dirtyProductIdsRef,
     lastSyncedRef,
+    hasUnsavedChanges,
   } = useAuditSessionForm({
     sessionId,
     warehouseId,
     serverItems,
     sessionItems,
+    liveQuantitiesRef,
     isCompleted,
     isRestoring,
     updateItems,
@@ -127,23 +127,43 @@ const AuditSessionPage: React.FC = () => {
     mergeWithServer,
   });
 
-  const { prepareProgressItems, handleSaveProgress, scheduleAutoSaveProgress, serverSaveStatus } =
-    useAuditProgressPersistence({
-      sessionId,
-      isCompleted,
-      getValues,
-      displayItems,
-      serverItems,
-      updateItems,
-      liveQuantitiesRef,
-      dirtyProductIdsRef,
-      lastSyncedRef,
-    });
+  const {
+    prepareProgressItems,
+    handleSaveProgress,
+    scheduleAutoSaveProgress,
+    saveNowAsync,
+    markFinalized: markPersistenceFinalized,
+    serverSaveStatus,
+  } = useAuditProgressPersistence({
+    sessionId,
+    isCompleted,
+    displayItems,
+    serverItems,
+    updateItems,
+    liveQuantitiesRef,
+    dirtyProductIdsRef,
+    lastSyncedRef,
+  });
 
-  const effectiveSaveStatus =
-    serverSaveStatus !== 'idle' ? serverSaveStatus : saveStatus;
-  const sessionType =
-    (session as { session_type?: 'regular' | 'opening' } | undefined)?.session_type;
+  const effectiveSaveStatus = serverSaveStatus !== 'idle' ? serverSaveStatus : saveStatus;
+  const sessionType = (session as { session_type?: 'regular' | 'opening' } | undefined)?.session_type;
+
+  // تمييز عنوان تبويب الجلسة وحمايته من الإخلاء في MultiViewContainer أثناء وجود تعديلات
+  useEffect(() => {
+    const tabStore = useWorkspaceTabStore.getState();
+    const tabId = location.pathname;
+    if (typeof session?.title === 'string' && session.title.trim() !== '') {
+      tabStore.updateTabTitle(tabId, session.title.trim());
+    }
+    tabStore.setIsDirty(tabId, !isCompleted && (hasUnsavedChanges || serverSaveStatus === 'saving'));
+  }, [location.pathname, session?.title, isCompleted, hasUnsavedChanges, serverSaveStatus]);
+
+  useEffect(() => {
+    const tabId = location.pathname;
+    return () => {
+      useWorkspaceTabStore.getState().setIsDirty(tabId, false);
+    };
+  }, [location.pathname]);
 
   const handleQuantityChange = useCallback(
     (productId: string, quantity: number | null): void => {
@@ -157,7 +177,6 @@ const AuditSessionPage: React.FC = () => {
     sessionId,
     isCompleted,
     warehouseId,
-    getValues,
     displayItems,
     liveQuantitiesRef,
     syncItems: syncItemsMutation,
@@ -197,27 +216,46 @@ const AuditSessionPage: React.FC = () => {
   });
 
   const handleSave = useCallback((): void => {
-    const itemsToSave = prepareProgressItems();
-    if (sessionId === undefined) {
-      saveAuditProgress(itemsToSave);
-      return;
-    }
-    saveAuditProgress({ sessionId, items: itemsToSave });
-  }, [prepareProgressItems, sessionId, saveAuditProgress]);
+    void saveNowAsync();
+  }, [saveNowAsync]);
 
   const executeFinalize = useCallback((): void => {
-    if (sessionId === undefined) return;
-    finalizeAudit(
-      { sessionId, items: prepareProgressItems() },
-      {
-        onSuccess: () => {
-          clearSession();
-          setShowFinalizeConfirm(false);
-          void navigate('/inventory');
-        },
+    if (sessionId === undefined || finalizeInFlightRef.current) return;
+    finalizeInFlightRef.current = true;
+    void (async () => {
+      // حفظ أي تفريغ/تعديل معلّق قبل الترحيل النهائي (P2-5)
+      const saved = await saveNowAsync();
+      if (!saved) {
+        finalizeInFlightRef.current = false;
+        return;
       }
-    );
-  }, [sessionId, prepareProgressItems, finalizeAudit, clearSession, navigate]);
+      finalizeAudit(
+        { sessionId, items: prepareProgressItems() },
+        {
+          onSuccess: () => {
+            markPersistenceFinalized();
+            markSessionFinalized();
+            clearSession();
+            setShowFinalizeConfirm(false);
+            finalizeInFlightRef.current = false;
+            void navigate('/inventory?tab=audit');
+          },
+          onError: () => {
+            finalizeInFlightRef.current = false;
+          },
+        }
+      );
+    })();
+  }, [
+    sessionId,
+    saveNowAsync,
+    prepareProgressItems,
+    finalizeAudit,
+    markPersistenceFinalized,
+    markSessionFinalized,
+    clearSession,
+    navigate,
+  ]);
 
   const handleFinalize = useCallback((): void => {
     if (stats.pending > 0) {
@@ -239,16 +277,10 @@ const AuditSessionPage: React.FC = () => {
 
   const handleBulkAddWarehouseProducts = useCallback(async (): Promise<void> => {
     if (sessionId === undefined) return;
-    const itemsToSave = prepareProgressItems();
-    if (itemsToSave.length > 0) {
-      try {
-        // [FIX] كان النداء المباشر بلا try/catch: عند الفشل يستمر التنفيذ إلى
-        // تعبئة المستودع فتضيع الكميات المكتوبة بصمت. الآن نتوقف ورسالة الخطأ
-        // تصل من الـmutation (parseError + وضع عدم الاتصال).
-        await saveAuditProgressAsync({ sessionId, items: itemsToSave });
-      } catch {
-        return;
-      }
+    const saved = await saveNowAsync();
+    if (!saved) {
+      setShowBulkConfirm(false);
+      return;
     }
     populateWarehouseItems(sessionId, {
       onSuccess: () => {
@@ -258,7 +290,7 @@ const AuditSessionPage: React.FC = () => {
         setShowBulkConfirm(false);
       },
     });
-  }, [sessionId, prepareProgressItems, saveAuditProgressAsync, populateWarehouseItems]);
+  }, [sessionId, saveNowAsync, populateWarehouseItems]);
 
   const newProductInitialData = useMemo(() => {
     const trimmed = actions.filter.trim();
@@ -279,6 +311,25 @@ const AuditSessionPage: React.FC = () => {
     [createProduct]
   );
 
+  if (!sessionId) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
+        <AlertCircle size={32} className="text-rose-500" />
+        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+          معرّف جلسة الجرد غير صالح.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          leftIcon={<ArrowRight size={14} />}
+          onClick={() => void navigate('/inventory?tab=audit')}
+        >
+          العودة إلى سجل الجرد
+        </Button>
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
       <div className="flex h-64 items-center justify-center p-20 text-center">
@@ -287,25 +338,47 @@ const AuditSessionPage: React.FC = () => {
     );
   }
 
-  if (isError) {
-    return <div className="p-8 text-center text-rose-500">حدث خطأ أثناء تحميل بيانات الجرد.</div>;
+  if (isError || !data) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
+        <AlertCircle size={32} className="text-rose-500" />
+        <p className="text-sm font-bold text-rose-600 dark:text-rose-400">
+          {error ? parseError(error).message : 'حدث خطأ أثناء تحميل بيانات الجرد.'}
+        </p>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<RefreshCw size={14} />}
+            onClick={() => void refetch()}
+          >
+            إعادة المحاولة
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<ArrowRight size={14} />}
+            onClick={() => void navigate('/inventory?tab=audit')}
+          >
+            رجوع للجرد
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (
     <AuditSessionLayout
       header={{
-        title: typeof session?.title === 'string' ? session.title : 'جلسة جرد',
+        title: sessionTitle,
         sessionType,
         isCompleted,
         isRestoring,
         saveStatus: effectiveSaveStatus,
         canManageAudit,
-        isSavingProgress,
+        isSavingProgress: effectiveSaveStatus === 'saving',
         isFinalizing,
         isPopulatingWarehouse,
-        onOpenAddProduct: () => {
-          setShowAddProduct(true);
-        },
         onOpenBulkConfirm: () => {
           setShowBulkConfirm(true);
         },
@@ -343,7 +416,6 @@ const AuditSessionPage: React.FC = () => {
         statusFilter,
         onSelectStatusFilter: setStatusFilter,
         items: displayItems,
-        register,
         quantitiesByProductId,
         highlightedProductId,
         debouncedFilter,
@@ -390,6 +462,11 @@ const AuditSessionPage: React.FC = () => {
       }}
     />
   );
+};
+
+const AuditSessionPage: React.FC = () => {
+  const { sessionId } = useParams<{ sessionId: string }>();
+  return <AuditSessionPageInner key={sessionId ?? 'none'} sessionId={sessionId} />;
 };
 
 export default AuditSessionPage;

@@ -62,7 +62,7 @@ const StartAuditModal: React.FC<StartAuditModalProps> = ({ isOpen, onClose }) =>
   if (!isOpen) return null;
 
   const handleStart = () => {
-    if (!formData.warehouse_id || !formData.title) return;
+    if (!formData.warehouse_id || !formData.title.trim()) return;
 
     const hasActiveSession = auditSessions?.some(
       s => s.warehouse_id === formData.warehouse_id && s.status === 'active'
@@ -93,7 +93,7 @@ const StartAuditModal: React.FC<StartAuditModalProps> = ({ isOpen, onClose }) =>
       <Button
         onClick={handleStart}
         isLoading={isStartingAudit}
-        disabled={!formData.warehouse_id || !formData.title}
+        disabled={!formData.warehouse_id || !formData.title.trim()}
         className="flex-1"
       >
         بدء الجلسة الآن
@@ -181,7 +181,7 @@ const StartAuditModal: React.FC<StartAuditModalProps> = ({ isOpen, onClose }) =>
               onChange={e => {
                 setFormData({ ...formData, title: e.target.value });
               }}
-              className="w-full rounded-lg border bg-gray-50 px-4 py-3 text-sm font-bold dark:border-slate-700 dark:bg-slate-800"
+              className="w-full rounded-lg border bg-gray-50 px-4 py-3 text-sm font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             />
           </div>
 

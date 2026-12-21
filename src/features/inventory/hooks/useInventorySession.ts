@@ -1,5 +1,15 @@
 /**
- * useInventorySession - Hook to manage inventory session state with persistence
+ * useInventorySession — Manages active stocktake session items + 3-layer draft persistence.
+ *
+ * Council Fixes:
+ * - P0-1: Accepts `liveQuantitiesRef` so beforeunload/unmount ALWAYS merges latest typed
+ *         quantities synchronously before writing to sessionStorage or server draft.
+ * - P0-3: Enrich effect preserves extra local/draft items and explicit `null` clears.
+ * - P0-4: `restore()` uses functional updater `setItems(prev => ...)` (no stale closure).
+ * - P0-6: Resets state/refs cleanly whenever `sessionId` changes.
+ * - P1-2: `mergeWithServer` collects new rows in a separate array (no `indexByKey` shift bug)
+ *         and preserves explicit `null` clears.
+ * - Perf: Replaces `JSON.stringify` diffing with `computeItemsSignature`.
  */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -7,40 +17,26 @@ import {
   type InventorySessionDraft,
 } from '../services/inventoryPersistenceService';
 import { useFeedbackStore } from '../../feedback/store';
+import {
+  applyLiveQuantities,
+  isSameAuditQuantity,
+  itemProductId,
+  mergeDraftQuantities,
+  type AuditItems,
+} from '../utils/auditItemHelpers';
+import { computeItemsSignature } from '../utils/auditProgressSignature';
+import { toCountedQuantity } from '../utils/auditQuantity';
 
 interface UseInventorySessionProps {
   sessionId: string;
   warehouseId?: string;
-  initialItems: Array<Record<string, unknown>>;
+  initialItems: AuditItems;
+  liveQuantitiesRef?: React.RefObject<Map<string, number | null>>;
   autoSave?: boolean;
   isCompleted?: boolean;
 }
 
-/** أول معرّف نصّي غير فارغ (بديل آمن لسلسلة `||` على قيم مجهولة النوع). */
-const firstIdentifier = (...values: unknown[]): string => {
-  for (const value of values) {
-    if (typeof value === 'string' && value !== '') return value;
-    if (typeof value === 'number') return String(value);
-  }
-  return '';
-};
-
-/** معرّف الصنف النصّي بلا تحويل ضمني لكائنات (`[object Object]`). */
-const identifierOf = (item: Record<string, unknown>): string =>
-  firstIdentifier(item.product_id, item.id);
-
-/** يوازي الكميات للتحقق من التطابق (الفراغ والقيمة الفارغة يعنيان «غير مجرود»). */
-const normalizeComparableQuantity = (value: unknown): string => {
-  if (value === null || value === undefined || value === '') return '';
-  if (typeof value === 'number') return String(value);
-  if (typeof value === 'string') return value;
-  return '';
-};
-
-/**
- * مقارنة محتوى أصناف الجرد (معرّف الصنف + الكمية المجرودة) بنفس الترتيب.
- * تُستخدم لمنع إعادة الرسم وإعادة ضبط النموذج عند وصول بيانات مطابقة.
- */
+/** مقارنة محتوى أصناف الجرد (معرّف الصنف + الكمية المجرودة) بنفس الترتيب. */
 const areAuditItemsEquivalent = (
   current: ReadonlyArray<Record<string, unknown>>,
   next: ReadonlyArray<Record<string, unknown>>
@@ -52,142 +48,131 @@ const areAuditItemsEquivalent = (
     const right = next.at(index);
     if (left === undefined || right === undefined) return false;
     if (left === right) continue;
-    if (identifierOf(left) !== identifierOf(right)) {
-      return false;
-    }
-    if (
-      normalizeComparableQuantity(left.counted_quantity) !==
-      normalizeComparableQuantity(right.counted_quantity)
-    ) {
-      return false;
-    }
+    if (itemProductId(left) !== itemProductId(right)) return false;
+    if (!isSameAuditQuantity(left.counted_quantity, right.counted_quantity)) return false;
   }
   return true;
 };
 
-/**
- * يدمج كميات مسودة الحفظ داخل قائمة الأصناف الأساسية.
- * مأخوذ خارج الهوك لإبقائه قصيراً وقابلاً للاختبار منفصلاً.
- */
-const mergeDraftIntoBase = (
-  baseList: ReadonlyArray<Record<string, unknown>>,
-  draftItems: InventorySessionDraft['items']
-): Array<Record<string, unknown>> => {
-  const mergedItems = [...baseList];
-  draftItems.forEach(draftItem => {
-    const rawDraft = draftItem as unknown as Record<string, unknown>;
-    const draftProductId = firstIdentifier(
-      rawDraft.productId,
-      rawDraft.product_id,
-      rawDraft.id
-    );
-    const hasCountedKey =
-      Object.prototype.hasOwnProperty.call(rawDraft, 'countedQuantity') ||
-      Object.prototype.hasOwnProperty.call(rawDraft, 'counted_quantity');
-    const draftCountedQty =
-      rawDraft.countedQuantity !== undefined
-        ? (rawDraft.countedQuantity as number | null)
-        : rawDraft.counted_quantity !== undefined
-          ? (rawDraft.counted_quantity as number | null)
-          : null;
+/** يدمج بيانات الخادم الأساسية داخل أصناف محلية مع حفظ الأصناف الإضافية والتفريغ الصريح (`null`). */
+const enrichLocalWithServerMeta = (
+  localItems: ReadonlyArray<Record<string, unknown>>,
+  serverItems: ReadonlyArray<Record<string, unknown>>
+): AuditItems => {
+  const localById = new Map<string, Record<string, unknown>>();
+  for (const item of localItems) {
+    const key = itemProductId(item);
+    if (key !== '') localById.set(key, item);
+  }
 
-    const existingIndex = mergedItems.findIndex(item => identifierOf(item) === draftProductId);
-
-    if (existingIndex >= 0) {
-      const existing = mergedItems.at(existingIndex);
-      // نحتفظ بالتفريغ المتعمّد (null) من المسودة المحلية حتى لا يعود الرقم القديم
-      // من الخادم بعد التحديث إذا مسح المستخدم خانة الكمية صراحةً.
-      if (existing !== undefined && hasCountedKey && draftCountedQty !== undefined) {
-        mergedItems[existingIndex] = { ...existing, counted_quantity: draftCountedQty };
-      }
-    } else if (draftProductId !== '') {
-      // حالة حدّية: صنف موجود في المسودة وليس في بيانات الخادم بعد
-      mergedItems.push({
-        product_id: draftProductId,
-        counted_quantity: draftCountedQty,
-      });
+  const seen = new Set<string>();
+  const enriched: AuditItems = serverItems.map(serverItem => {
+    const key = itemProductId(serverItem);
+    if (key !== '') seen.add(key);
+    const local = key !== '' ? localById.get(key) : undefined;
+    if (local !== undefined && Object.prototype.hasOwnProperty.call(local, 'counted_quantity')) {
+      return { ...serverItem, counted_quantity: toCountedQuantity(local.counted_quantity) };
     }
+    return serverItem;
   });
-  return mergedItems;
+
+  // الحفاظ على أي أصناف محلية/مضافة لم تصل بعد من الخادم
+  const extraLocal = localItems.filter(item => {
+    const key = itemProductId(item);
+    return key !== '' && !seen.has(key);
+  });
+
+  return extraLocal.length > 0 ? [...extraLocal, ...enriched] : enriched;
 };
 
 export function useInventorySession({
   sessionId,
   warehouseId,
   initialItems,
+  liveQuantitiesRef,
   autoSave = true,
   isCompleted = false,
 }: UseInventorySessionProps) {
   const { showToast } = useFeedbackStore();
-  const [items, setItems] = useState<Array<Record<string, unknown>>>(initialItems);
+  const [items, setItems] = useState<AuditItems>(initialItems);
   const [isRestoring, setIsRestoring] = useState(!isCompleted);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const isDirtyRef = useRef(false);
-  const lastItemsRef = useRef<Array<Record<string, unknown>>>(initialItems);
+  const finalizedRef = useRef(false);
+  const lastSignatureRef = useRef<string>(computeItemsSignature(initialItems));
   const hasRestoredRef = useRef(false);
-  // [PERF-FIX] أحدث نسخة من الأصناف ومن `buildDraft` تُقرأ من مراجع داخل مستمع
-  // `beforeunload` ودالة التنظيف، بدل وضعهما في مصفوفة تبعيات الـ effect
-  // (كان ذلك يُنفّذ التنظيف — أي حفظاً على الخادم — عند كل تعديل صنف).
+  const prevSessionIdRef = useRef(sessionId);
+
   const itemsRef = useRef(items);
-  const buildDraftRef = useRef<
-    ((items: Array<Record<string, unknown>>) => InventorySessionDraft) | null
-  >(null);
+  itemsRef.current = items;
+  const liveRef = useRef(liveQuantitiesRef);
+  liveRef.current = liveQuantitiesRef;
 
+  const buildDraftRef = useRef<((currentItems: AuditItems) => InventorySessionDraft) | null>(null);
+
+  // إعادة ضبط كاملة عند تغيّر sessionId على نفس مثيل المكوّن (جوال / تبويبات معطلة)
   useEffect(() => {
-    itemsRef.current = items;
-  }, [items]);
+    if (prevSessionIdRef.current === sessionId) return;
+    prevSessionIdRef.current = sessionId;
+    setItems(initialItems);
+    setIsRestoring(!isCompleted);
+    setSaveStatus('idle');
+    isDirtyRef.current = false;
+    finalizedRef.current = false;
+    hasRestoredRef.current = false;
+    lastSignatureRef.current = computeItemsSignature(initialItems);
+    itemsRef.current = initialItems;
+  }, [sessionId, initialItems, isCompleted]);
 
-  // Sync initialItems when server data finishes loading.
-  // IMPORTANT: Only run before restoration is complete to avoid overwriting
-  // user-entered quantities that were saved in the sessionStorage / server draft.
+  // مزامنة initialItems عند اكتمال جلب بيانات الخادم (مع حفظ الأصناف المحلية والتفريغ الصريح null)
   useEffect(() => {
-    if (initialItems.length > 0) {
-      if (isCompleted || (items.length === 0 && !hasRestoredRef.current)) {
-        setItems(initialItems);
-        lastItemsRef.current = initialItems;
-        return;
-      }
-
-      // If restore() ran before initialItems arrived, items may contain bare draft stubs
-      // missing `.products` or `.expected_quantity`. Enrich them with server data while
-      // keeping any local `counted_quantity`.
-      const hasMissingProductMeta = items.some(item => !item.products);
-      if (hasMissingProductMeta) {
-        const enriched = initialItems.map(serverItem => {
-          const key = identifierOf(serverItem);
-          const local = items.find(i => identifierOf(i) === key);
-          const localQty = local?.counted_quantity;
-          return localQty !== null && localQty !== undefined && localQty !== ''
-            ? { ...serverItem, counted_quantity: localQty }
-            : serverItem;
-        });
-        setItems(enriched);
-        lastItemsRef.current = enriched;
-      }
-    }
-  }, [initialItems, isCompleted, items]);
-
-  // Restore session on mount (only for active sessions, never for completed)
-  useEffect(() => {
+    if (initialItems.length === 0) return;
     if (isCompleted) {
+      setItems(initialItems);
+      lastSignatureRef.current = computeItemsSignature(initialItems);
+      return;
+    }
+
+    setItems(prev => {
+      if (prev.length === 0 && !hasRestoredRef.current) {
+        lastSignatureRef.current = computeItemsSignature(initialItems);
+        return initialItems;
+      }
+      if (prev.some(item => !item.products)) {
+        const enriched = enrichLocalWithServerMeta(prev, initialItems);
+        lastSignatureRef.current = computeItemsSignature(enriched);
+        return enriched;
+      }
+      return prev;
+    });
+  }, [initialItems, isCompleted]);
+
+  // استعادة المسودة مرة واحدة لكل جلسة باستخدام updater دالي (بلا stale closure)
+  useEffect(() => {
+    if (isCompleted || !sessionId) {
       setIsRestoring(false);
       return;
     }
     if (hasRestoredRef.current) return;
     let mounted = true;
+    const activeSessionId = sessionId;
 
-    async function restore() {
+    const restore = async () => {
       if (!mounted || hasRestoredRef.current || isCompleted) return;
       hasRestoredRef.current = true;
       try {
-        const draft = await inventoryPersistence.restoreSession(sessionId);
-        if (draft && mounted) {
-          // دمج كميات المسودة في القائمة الأساسية (بيانات الخادم إن وُجدت، وإلا الحالة الحالية)
-          const baseList = initialItems.length > 0 ? initialItems : items;
-          const mergedItems = mergeDraftIntoBase(baseList, draft.items);
-
-          setItems(mergedItems);
-          lastItemsRef.current = mergedItems;
+        const draft = await inventoryPersistence.restoreSession(activeSessionId);
+        if (draft && mounted && prevSessionIdRef.current === activeSessionId) {
+          setItems(prev => {
+            const baseList = initialItems.length > 0 ? enrichLocalWithServerMeta(prev, initialItems) : prev;
+            const merged = mergeDraftQuantities(
+              baseList,
+              draft.items as unknown as ReadonlyArray<Record<string, unknown>>
+            );
+            const withLive = applyLiveQuantities(merged, liveRef.current?.current);
+            lastSignatureRef.current = computeItemsSignature(withLive);
+            return withLive;
+          });
           setSaveStatus('saved');
           showToast('تم استعادة بيانات الجلسة من الحفظ التلقائي', 'info');
         }
@@ -196,15 +181,12 @@ export function useInventorySession({
           setIsRestoring(false);
         }
       }
-    }
+    };
 
-    // We only want to restore once, but we need initialItems to be loaded first
-    // If initialItems is empty, it might be loading, or it might actually be empty.
-    // We'll run restore once we have items, or after a short delay if it remains empty.
     const timer = setTimeout(
       () => {
         if (mounted && !hasRestoredRef.current) {
-          restore();
+          void restore();
         }
       },
       initialItems.length > 0 ? 0 : 1000
@@ -212,38 +194,36 @@ export function useInventorySession({
 
     if (initialItems.length > 0 && !hasRestoredRef.current) {
       clearTimeout(timer);
-      restore();
+      void restore();
     }
 
     return () => {
       mounted = false;
       clearTimeout(timer);
     };
-  }, [sessionId, showToast, initialItems, items, isCompleted]);
+  }, [sessionId, showToast, initialItems, isCompleted]);
 
-  // Subscribe to save status changes
+  // الاشتراك في حالة الحفظ الخاصة بهذه الجلسة حصراً
   useEffect(() => {
-    const unsubscribe = inventoryPersistence.subscribe(setSaveStatus);
-    return unsubscribe;
-  }, []);
+    return inventoryPersistence.subscribe(setSaveStatus, sessionId);
+  }, [sessionId]);
 
-  // Helper to build draft
   const buildDraft = useCallback(
-    (currentItems: Array<Record<string, unknown>>): InventorySessionDraft => {
+    (currentItems: AuditItems): InventorySessionDraft => {
+      const now = Date.now();
+      const mergedItems = applyLiveQuantities(currentItems, liveRef.current?.current);
       const draft: InventorySessionDraft = {
         sessionId,
-        items: currentItems.map(item => ({
-          productId: identifierOf(item),
-          countedQuantity: (item.counted_quantity as number) ?? null,
-          timestamp: Date.now(),
+        items: mergedItems.map(item => ({
+          productId: itemProductId(item),
+          countedQuantity: toCountedQuantity(item.counted_quantity),
+          timestamp: now,
           synced: false,
         })),
-        lastSavedAt: Date.now(),
+        lastSavedAt: now,
         isDirty: true,
       };
-      if (warehouseId) {
-        draft.warehouseId = warehouseId;
-      }
+      if (warehouseId) draft.warehouseId = warehouseId;
       return draft;
     },
     [sessionId, warehouseId]
@@ -253,142 +233,130 @@ export function useInventorySession({
     buildDraftRef.current = buildDraft;
   }, [buildDraft]);
 
-  // Auto-save on items change
+  // حفظ تلقائي للمسودة عند تغيّر قائمة الأصناف باستخدام بصمة خفيفة بدل JSON.stringify
   useEffect(() => {
-    if (!autoSave || isRestoring || isCompleted) return;
-    if (JSON.stringify(items) === JSON.stringify(lastItemsRef.current)) return;
+    if (!autoSave || isRestoring || isCompleted || finalizedRef.current) return;
+    const merged = applyLiveQuantities(items, liveRef.current?.current);
+    const sig = computeItemsSignature(merged);
+    if (sig === lastSignatureRef.current) return;
     isDirtyRef.current = true;
-    lastItemsRef.current = items;
-    const draft = buildDraft(items);
+    lastSignatureRef.current = sig;
+    const draft = buildDraft(merged);
     inventoryPersistence.scheduleLocalSave(draft);
-    inventoryPersistence.saveToServer(draft);
+    void inventoryPersistence.saveToServer(draft);
   }, [items, autoSave, isRestoring, isCompleted, buildDraft]);
 
-  // Force save on page unload and on component unmount
-  // [PERF-FIX] كان هذا الـ effect في مصفوفة تبعيته `items`، فتُنفَّذ دالة
-  // التنظيف (حفظ على الخادم + sessionStorage) عند **كل** تغيّر في الأصناف —
-  // أي طلب شبكة إضافي مع كل تعديل، وهو ما كان يُبطئ الجرد ويُظهر «اتصال غير
-  // مستقر». الآن يُثبَّت المستمع مرة واحدة، وتُقرأ أحدث القيم من مراجع.
+  // حفظ متزامن عند مغادرة الصفحة أو إخلاء التبويب (يدمج liveQuantitiesRef أولاً لمنع فقدان آخر ضغطة مفتاح!)
   useEffect(() => {
     const handleBeforeUnload = () => {
-      const buildDraft = buildDraftRef.current;
-      if (!buildDraft || !isDirtyRef.current || isCompleted) return;
-      inventoryPersistence.forceSave(buildDraft(itemsRef.current));
+      const builder = buildDraftRef.current;
+      if (!builder || !isDirtyRef.current || isCompleted || finalizedRef.current) return;
+      void inventoryPersistence.forceSave(builder(itemsRef.current));
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
-      const buildDraft = buildDraftRef.current;
-      // Synchronously preserve local draft on SPA navigation unmount
-      if (buildDraft && isDirtyRef.current && !isCompleted) {
-        const draft = buildDraft(itemsRef.current);
+      const builder = buildDraftRef.current;
+      if (builder && isDirtyRef.current && !isCompleted && !finalizedRef.current) {
+        const draft = builder(itemsRef.current);
         inventoryPersistence.saveLocalSync(draft);
-        void inventoryPersistence.saveToServer(draft);
+        void inventoryPersistence.saveToServer(draft, { bypassThrottle: true });
       }
     };
-  }, [isCompleted]);
+  }, [isCompleted, sessionId]);
 
-  const updateItems = useCallback((newItems: Array<Record<string, unknown>>) => {
-    // لا نستبدل الحالة إن كان المحتوى مطابقاً: يمنع إعادة الرسم، ويمنع
-    // إعادة ضبط النموذج (reset) والقفز في مؤشر الحقل أثناء الكتابة.
+  const updateItems = useCallback((newItems: AuditItems) => {
     setItems(prev => (areAuditItemsEquivalent(prev, newItems) ? prev : newItems));
   }, []);
+
   const patchItemServerId = useCallback((productId: string, realId: string) => {
     if (!productId || !realId) return;
     setItems(prev => {
       let changed = false;
       const next = prev.map(item => {
-        const key = identifierOf(item);
-        if (key !== productId) return item;
+        if (itemProductId(item) !== productId) return item;
         if (item.id === realId && item.audit_item_id === realId) return item;
         changed = true;
         return { ...item, id: realId, audit_item_id: realId };
       });
       if (changed) {
-        lastItemsRef.current = next;
+        itemsRef.current = next;
         return next;
       }
       return prev;
     });
   }, []);
+
   const markDirty = useCallback(() => {
     isDirtyRef.current = true;
   }, []);
-  const updateItemQuantity = useCallback((productId: string, quantity: number | null) => {
-    setItems(prev =>
-      prev.map(item =>
-        (item.product_id || item.id) === productId ? { ...item, counted_quantity: quantity } : item
-      )
-    );
+
+  const markFinalized = useCallback(() => {
+    finalizedRef.current = true;
+    isDirtyRef.current = false;
   }, []);
-  const addItem = useCallback((item: Record<string, unknown>) => {
-    setItems(prev => {
-      const exists = prev.find(i => (i.product_id || i.id) === (item.product_id || item.id));
-      if (exists) return prev;
-      return [item, ...prev];
-    });
-  }, []);
-  const removeItem = useCallback((productId: string) => {
-    setItems(prev => prev.filter(item => (item.product_id || item.id) !== productId));
-  }, []);
+
   const clearSession = useCallback(() => {
-    setItems([]);
-    lastItemsRef.current = [];
+    finalizedRef.current = true;
     isDirtyRef.current = false;
     hasRestoredRef.current = false;
-    // Pass sessionId so the server draft is also deleted, preventing
-    // a stale "restored from autosave" on re-entry of a completed session.
+    lastSignatureRef.current = '';
+    setItems([]);
     inventoryPersistence.clearSession(sessionId);
   }, [sessionId]);
-  const mergeWithServer = useCallback((serverItems: Array<Record<string, unknown>>) => {
+
+  const mergeWithServer = useCallback((serverItems: AuditItems) => {
     setItems(prev => {
       const merged = [...prev];
       const indexByKey = new Map<string, number>();
       merged.forEach((item, idx) => {
-        const k = identifierOf(item);
+        const k = itemProductId(item);
         if (k !== '') indexByKey.set(k, idx);
       });
+
+      const added: AuditItems = [];
       let didChange = false;
-      serverItems.forEach(serverItem => {
-        const key = identifierOf(serverItem);
+
+      for (const serverItem of serverItems) {
+        const key = itemProductId(serverItem);
         const existingIdx = indexByKey.get(key);
         if (existingIdx !== undefined) {
           const existing = merged.at(existingIdx);
           if (existing !== undefined && (!existing.products || (!existing.id && serverItem.id))) {
-            const localQty = existing.counted_quantity;
-            merged[existingIdx] = {
-              ...serverItem,
-              counted_quantity:
-                localQty !== null && localQty !== undefined && localQty !== ''
-                  ? localQty
-                  : serverItem.counted_quantity,
-            };
+            const hasLocalQty = Object.prototype.hasOwnProperty.call(existing, 'counted_quantity');
+            const liveMap = liveRef.current?.current;
+            const countedQty =
+              key !== '' && liveMap?.has(key)
+                ? liveMap.get(key) ?? null
+                : hasLocalQty
+                  ? toCountedQuantity(existing.counted_quantity)
+                  : serverItem.counted_quantity;
+            merged[existingIdx] = { ...serverItem, counted_quantity: countedQty };
             didChange = true;
           }
-          return;
+          continue;
         }
-        indexByKey.set(key, 0);
-        merged.unshift(serverItem);
+        added.push(serverItem);
         didChange = true;
-      });
+      }
+
       if (!didChange) return prev;
-      lastItemsRef.current = merged;
-      return merged;
+      // إضافة الأصناف الجديدة دفعة واحدة دون إفساد فهارس indexByKey!
+      const finalItems = added.length > 0 ? [...added, ...merged] : merged;
+      lastSignatureRef.current = computeItemsSignature(finalItems);
+      return finalItems;
     });
   }, []);
 
   return {
     items,
     updateItems,
-    updateItemQuantity,
     patchItemServerId,
     markDirty,
-    addItem,
-    removeItem,
+    markFinalized,
     clearSession,
     mergeWithServer,
     isRestoring,
     saveStatus,
-    isDirty: isDirtyRef.current,
   };
 }

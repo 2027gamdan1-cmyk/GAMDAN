@@ -1,19 +1,28 @@
-// Audit Service - Handles stock audit operations
+// Audit Service — Handles stock audit operations via typed Supabase RPCs
 import { supabase } from '../../../lib/supabaseClient';
+import type { Json } from '../../../core/database.types';
 import { parseError } from '@/core/utils/errorUtils';
+import { toCountedQuantity } from '../utils/auditQuantity';
 
 export type DeleteAuditItemParams =
   | string
   | {
-    itemId?: string | undefined;
-    sessionId?: string | undefined;
-    productId?: string | undefined;
-  };
+      itemId?: string | undefined;
+      sessionId?: string | undefined;
+      productId?: string | undefined;
+    };
 
-interface AuditItemInput {
+export interface AuditItemInput {
   id?: string;
   product_id: string;
   counted_quantity: number | null;
+}
+
+export interface SaveAuditProgressResult {
+  success?: boolean;
+  session_id?: string;
+  updated_count?: number;
+  missing_product_ids?: string[];
 }
 
 interface AuditProductRow {
@@ -27,6 +36,16 @@ interface AuditProductRow {
   purchase_price?: number | string | null;
   product_categories?: { name?: string } | null;
 }
+
+/** يسمح بالرجوع لمسار بديل فقط عند غياب الدالة فعلياً في الخادم (وليس عند أخطاء التحقق/القفل/الشبكة). */
+const isRpcMissingError = (err: { code?: string; message?: string } | null | undefined): boolean => {
+  if (!err) return false;
+  return (
+    err.code === 'PGRST202' ||
+    err.code === '42883' ||
+    (typeof err.message === 'string' && err.message.includes('Could not find the function'))
+  );
+};
 
 export const auditService = {
   /**
@@ -42,7 +61,7 @@ export const auditService = {
       .insert({
         company_id: companyId,
         warehouse_id: data.warehouse_id,
-        title: data.title,
+        title: data.title.trim(),
         session_type: data.session_type ?? 'regular',
         created_by: userId,
         status: 'active',
@@ -50,18 +69,12 @@ export const auditService = {
       .select()
       .single();
 
-    const session = response.data as unknown as { id: string };
-    const error = response.error;
-
-    if (error) throw parseError(error);
-
-    // The session starts empty, allowing the user to scan and add items manually.
-
-    return session;
+    if (response.error) throw parseError(response.error);
+    return response.data as unknown as { id: string };
   },
 
   /**
-   * Add a single item to an active audit session
+   * Add a single item to an active audit session (typed RPC; fallback only if RPC missing)
    */
   addAuditItem: async (
     sessionId: string,
@@ -70,51 +83,36 @@ export const auditService = {
     companyId: string,
     userId: string
   ) => {
-    try {
-      const { data: rpcData, error: rpcError } = await supabase.rpc('add_audit_session_item', {
-        p_session_id: sessionId,
-        p_product_id: productId,
-      });
-      if (!rpcError && rpcData) {
-        return rpcData as Record<string, unknown>;
-      }
-      if (
-        rpcError &&
-        (rpcError.code === '42501' ||
-          (typeof rpcError.message === 'string' &&
-            rpcError.message.includes('عذراً، لا تمتلك صلاحية')))
-      ) {
-        throw parseError(rpcError);
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('عذراً، لا تمتلك صلاحية')) {
-        throw err;
-      }
-      // fallback to legacy path below
+    const { data: rpcData, error: rpcError } = await supabase.rpc('add_audit_session_item', {
+      p_session_id: sessionId,
+      p_product_id: productId,
+    });
+    if (!rpcError && rpcData) {
+      return rpcData as Record<string, unknown>;
+    }
+    if (rpcError && !isRpcMissingError(rpcError)) {
+      throw parseError(rpcError);
     }
 
-    // Fallback: Fetch session warehouse_id to get accurate warehouse-specific stock
-    const { data: session } = await supabase
+    // Legacy fallback only when RPC doesn't exist
+    const { data: session, error: sessionErr } = await supabase
       .from('audit_sessions')
       .select('warehouse_id')
       .eq('id', sessionId)
       .single();
-    let calculatedExpectedQuantity = expectedQuantity;
+    if (sessionErr) throw parseError(sessionErr);
 
+    let calculatedExpectedQuantity = expectedQuantity;
     if (session?.warehouse_id) {
-      const { data: stockData } = await supabase
+      const { data: stockData, error: stockErr } = await supabase
         .from('product_stock')
         .select('quantity')
         .eq('product_id', productId)
         .eq('warehouse_id', session.warehouse_id)
         .maybeSingle();
-
-      if (stockData) {
-        // `quantity` رقم في المخطط؛ لا حاجة لتحويل نوعي — والحراسة تمنع NaN فقط.
-        calculatedExpectedQuantity = Number.isFinite(stockData.quantity) ? stockData.quantity : 0;
-      } else {
-        calculatedExpectedQuantity = 0;
-      }
+      if (stockErr) throw parseError(stockErr);
+      calculatedExpectedQuantity =
+        stockData && Number.isFinite(stockData.quantity) ? stockData.quantity : 0;
     }
 
     const { data, error } = await supabase
@@ -128,12 +126,25 @@ export const auditService = {
       })
       .select()
       .single();
-    if (error) throw parseError(error);
+
+    if (error) {
+      // Recover cleanly on duplicate key (23505) instead of wiping existing row from UI
+      if (error.code === '23505') {
+        const { data: existing, error: fetchErr } = await supabase
+          .from('audit_items')
+          .select('*')
+          .eq('session_id', sessionId)
+          .eq('product_id', productId)
+          .maybeSingle();
+        if (!fetchErr && existing) return existing;
+      }
+      throw parseError(error);
+    }
     return data;
   },
 
   /**
-   * Finalize an audit session
+   * Finalize an audit session (aligned param order: sessionId, items, userId, companyId)
    */
   finalizeAudit: async (
     sessionId: string,
@@ -142,24 +153,19 @@ export const auditService = {
     _companyId?: string
   ) => {
     const payloadItems = (items || [])
-      .map(i => {
-        let qty: number | string | null = i.counted_quantity;
-        if (typeof qty === 'string' && qty === '') qty = null;
-        if (typeof qty === 'string' && !isNaN(Number(qty))) qty = Number(qty);
-        if (typeof qty === 'number' && isNaN(qty)) qty = null;
-        return {
-          product_id: i.product_id,
-          counted_quantity: qty,
-        };
-      })
+      .map(i => ({
+        product_id: i.product_id,
+        counted_quantity: toCountedQuantity(i.counted_quantity),
+      }))
       .filter(
-        i => !!i.product_id && i.counted_quantity !== null && i.counted_quantity !== undefined
+        (i): i is { product_id: string; counted_quantity: number } =>
+          Boolean(i.product_id) && i.counted_quantity !== null
       );
 
     const { error } = await supabase.rpc('finalize_audit_session', {
       p_session_id: sessionId,
       p_user_id: userId,
-      p_items: payloadItems,
+      p_items: payloadItems as unknown as Json,
     });
     if (error) throw parseError(error);
   },
@@ -179,7 +185,8 @@ export const auditService = {
       .neq('status', 'cancelled')
       .order('created_at', { ascending: false })
       .limit(200);
-    if (error) throw error;
+    if (error) throw parseError(error);
+
     let rows = (data || []).map((s: Record<string, unknown>) => ({
       ...s,
       warehouse_name: (s.warehouses as { name_ar?: string })?.name_ar,
@@ -203,16 +210,18 @@ export const auditService = {
       .select('*, warehouses(name_ar, branch_id)')
       .eq('id', sessionId)
       .single();
-    if (sError) throw sError;
+    if (sError) throw parseError(sError);
     const session = sessionRaw as Record<string, unknown>;
 
     const { data: items, error: iError } = await supabase
       .from('audit_items')
-      .select('*, products(id, name_ar, sku, part_number, brand, size, cost_price, purchase_price, product_categories(name))')
+      .select(
+        '*, products(id, name_ar, sku, part_number, brand, size, cost_price, purchase_price, product_categories(name))'
+      )
       .eq('session_id', sessionId)
       .order('created_at', { ascending: false })
       .limit(5000);
-    if (iError) throw iError;
+    if (iError) throw parseError(iError);
 
     return {
       session: {
@@ -229,14 +238,12 @@ export const auditService = {
           products: {
             id: p?.id ?? null,
             name: p?.name_ar || 'بدون اسم',
+            name_ar: p?.name_ar || 'بدون اسم',
             sku: p?.sku || '---',
             part_number: p?.part_number || null,
             brand: p?.brand || null,
             size: p?.size || null,
             category: p?.product_categories?.name || 'عام',
-            // [FIX — الأثر المالي] كان هذا الكائن يُبنى بـ6 حقول فقط، فيقرأ
-            // `calculateAuditStats` تكلفة صفرية دائماً وتظهر بلاطة «صافي الأثر
-            // المالي» = 0 ر.ي لكل جلسة. الحقلان للعرض فقط ولا يُكتبان في القاعدة.
             cost_price: p?.cost_price ?? null,
             purchase_price: p?.purchase_price ?? null,
           },
@@ -246,12 +253,13 @@ export const auditService = {
   },
 
   /**
-   * Save audit progress (intermediate counts) using atomic RPC or safe UPDATE
+   * Save audit progress using typed atomic RPC `save_audit_progress`.
+   * Never swallows business-rule/validation errors (`22023`, `42501`, etc.).
    */
   saveAuditProgress: async (
     payload: { sessionId?: string; items: AuditItemInput[] } | AuditItemInput[],
     explicitSessionId?: string
-  ) => {
+  ): Promise<SaveAuditProgressResult | undefined> => {
     let items: AuditItemInput[] = [];
     let sessionId: string | undefined = explicitSessionId;
 
@@ -262,60 +270,35 @@ export const auditService = {
       sessionId = payload.sessionId || explicitSessionId;
     }
 
-    if (!items || items.length === 0) return;
+    if (!items || items.length === 0) return undefined;
 
-    // Normalize items payload
     const normalizedItems = items
-      .map(i => {
-        let qty: number | string | null = i.counted_quantity;
-        if (typeof qty === 'string' && qty === '') qty = null;
-        if (typeof qty === 'string' && !isNaN(Number(qty))) qty = Number(qty);
-        if (typeof qty === 'number' && isNaN(qty)) qty = null;
-        return {
-          id: i.id || undefined,
-          product_id: i.product_id,
-          counted_quantity: qty,
-        };
-      })
-      .filter(i => !!i.id || !!i.product_id);
+      .map(i => ({
+        ...(i.id ? { id: i.id } : {}),
+        product_id: i.product_id,
+        counted_quantity: toCountedQuantity(i.counted_quantity),
+      }))
+      .filter(i => Boolean(i.id) || Boolean(i.product_id));
 
-    if (normalizedItems.length === 0) return;
+    if (normalizedItems.length === 0) return undefined;
 
-    // 1. Try atomic PostgreSQL RPC save_audit_progress first if sessionId is available
     if (sessionId) {
-      try {
-        const rpcClient = supabase as unknown as {
-          rpc: (
-            fn: string,
-            params: Record<string, unknown>
-          ) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
-        };
-        const { data, error } = await rpcClient.rpc('save_audit_progress', {
-          p_session_id: sessionId,
-          p_items: normalizedItems,
-        });
+      const { data, error } = await supabase.rpc('save_audit_progress', {
+        p_session_id: sessionId,
+        p_items: normalizedItems as unknown as Json,
+      });
 
-        if (!error) {
-          return data;
-        }
-        if (
-          error.code === '42501' ||
-          (typeof error.message === 'string' && error.message.includes('عذراً، لا تمتلك صلاحية'))
-        ) {
-          throw parseError(error);
-        }
-      } catch (err) {
-        if (err instanceof Error && err.message.includes('عذراً، لا تمتلك صلاحية')) {
-          throw err;
-        }
-        // Fall back to direct update below
+      if (!error) {
+        return (data ?? undefined) as SaveAuditProgressResult | undefined;
+      }
+      if (!isRpcMissingError(error)) {
+        throw parseError(error);
       }
     }
 
-    // 2. Resilient fallback: direct UPDATE on existing audit_items rows (never upsert without required columns)
-    const updatePromises = normalizedItems.map(async item => {
+    // Legacy fallback only when RPC does not exist
+    for (const item of normalizedItems) {
       if (item.id) {
-        // ID exists, do an exact update
         const { error: updateError } = await supabase
           .from('audit_items')
           .update({
@@ -323,16 +306,15 @@ export const auditService = {
             updated_at: new Date().toISOString(),
           })
           .eq('id', item.id);
-        if (updateError) throw updateError;
+        if (updateError) throw parseError(updateError);
       } else if (sessionId && item.product_id) {
-        // No ID, but we have session and product: check if exists first
-        const { data: existing } = await supabase
+        const { data: existing, error: findError } = await supabase
           .from('audit_items')
           .select('id')
           .eq('session_id', sessionId)
           .eq('product_id', item.product_id)
           .maybeSingle();
-
+        if (findError) throw parseError(findError);
         if (existing?.id) {
           const { error: updateError } = await supabase
             .from('audit_items')
@@ -341,21 +323,15 @@ export const auditService = {
               updated_at: new Date().toISOString(),
             })
             .eq('id', existing.id);
-          if (updateError) throw updateError;
+          if (updateError) throw parseError(updateError);
         }
-        // If it doesn't exist, we skip silently or log
       }
-      return { error: null };
-    });
-
-    const results = await Promise.all(updatePromises);
-    const firstError = results.find(r => r && r.error)?.error;
-    if (firstError) throw parseError(firstError);
-    return;
+    }
+    return { success: true };
   },
 
   /**
-   * Delete an item from an active audit session
+   * Delete an item from an active audit session (typed RPC; fallback only if missing)
    */
   deleteAuditItem: async (params: DeleteAuditItemParams): Promise<void> => {
     const itemId = typeof params === 'string' ? params : params.itemId;
@@ -366,68 +342,39 @@ export const auditService = {
       throw new Error('بيانات حذف الصنف غير مكتملة (يتطلب معرف البند أو معرف الجلسة والمنتج)');
     }
 
-    // 1. Try atomic RPC first
     if (sessionId && (itemId || productId)) {
-      try {
-        const rpcClient = supabase as unknown as {
-          rpc: (
-            fn: string,
-            args: Record<string, unknown>
-          ) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
-        };
-        const { error } = await rpcClient.rpc('delete_audit_session_item', {
-          p_session_id: sessionId,
-          p_item_id: itemId || null,
-          p_product_id: productId || null,
-        });
-        if (!error) return;
-        if (
-          error.code === '42501' ||
-          (typeof error.message === 'string' && error.message.includes('عذراً، لا تمتلك صلاحية'))
-        ) {
-          throw parseError(error);
-        }
-      } catch (err) {
-        if (err instanceof Error && err.message.includes('عذراً، لا تمتلك صلاحية')) {
-          throw err;
-        }
-        // Fall back to direct delete query
+      const { error } = await supabase.rpc('delete_audit_session_item', {
+        p_session_id: sessionId,
+        ...(itemId ? { p_item_id: itemId } : {}),
+        ...(productId ? { p_product_id: productId } : {}),
+      });
+      if (!error) return;
+      if (!isRpcMissingError(error)) {
+        throw parseError(error);
       }
     }
 
-    // 2. Fallback to direct delete query
-    try {
-      if (itemId) {
-        let query = supabase.from('audit_items').delete().eq('id', itemId);
-        if (sessionId) {
-          query = query.eq('session_id', sessionId);
-        }
-        const { error } = await query;
-        if (error) throw error;
-      } else if (sessionId && productId) {
-        const { error } = await supabase
-          .from('audit_items')
-          .delete()
-          .eq('session_id', sessionId)
-          .eq('product_id', productId);
-        if (error) throw error;
-      }
-    } catch (err) {
-      throw parseError(err);
+    // Legacy fallback only when RPC does not exist
+    if (itemId) {
+      let query = supabase.from('audit_items').delete().eq('id', itemId);
+      if (sessionId) query = query.eq('session_id', sessionId);
+      const { error } = await query;
+      if (error) throw parseError(error);
+    } else if (sessionId && productId) {
+      const { error } = await supabase
+        .from('audit_items')
+        .delete()
+        .eq('session_id', sessionId)
+        .eq('product_id', productId);
+      if (error) throw parseError(error);
     }
   },
 
   /**
-   * Populate all active warehouse products into an active audit session atomically
+   * Populate all active warehouse products into an active audit session atomically (typed RPC)
    */
   populateWarehouseItems: async (sessionId: string) => {
-    const rpcClient = supabase as unknown as {
-      rpc: (
-        fn: string,
-        params: Record<string, unknown>
-      ) => Promise<{ data: unknown; error: unknown }>;
-    };
-    const { data, error } = await rpcClient.rpc('populate_audit_session_warehouse', {
+    const { data, error } = await supabase.rpc('populate_audit_session_warehouse', {
       p_session_id: sessionId,
     });
     if (error) throw parseError(error);
@@ -435,9 +382,7 @@ export const auditService = {
   },
 
   /**
-   * Delete (soft-delete) an audit session by marking it as cancelled.
-   * Hard DELETE is blocked by RLS (admin-only policy), so we use status='cancelled'
-   * and hide cancelled sessions from the UI. Also clears associated drafts.
+   * Soft-delete (cancel) an audit session and clear associated drafts.
    */
   deleteAuditSession: async (sessionId: string) => {
     const { error } = await supabase
@@ -446,11 +391,9 @@ export const auditService = {
       .eq('id', sessionId);
     if (error) throw parseError(error);
 
-    // Clean up drafts
     try {
       await supabase.from('inventory_session_drafts').delete().eq('session_id', sessionId);
       sessionStorage.removeItem(`inventory_session_draft_${sessionId}`);
-      sessionStorage.removeItem('inventory_session_draft');
     } catch {
       // Non-blocking cleanup
     }
