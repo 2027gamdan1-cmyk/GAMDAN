@@ -22,10 +22,32 @@ const StartAuditModal: React.FC<StartAuditModalProps> = ({ isOpen, onClose }) =>
   const navigate = useNavigate();
   const { showToast } = useFeedbackStore();
 
-  const [formData, setFormData] = useState({
-    title: `جرد دوري - ${formatLocalDate(new Date())}`,
+  const today = formatLocalDate(new Date());
+  const [formData, setFormData] = useState<{
+    title: string;
+    warehouse_id: string;
+    session_type: 'regular' | 'opening';
+  }>({
+    title: `جرد دوري - ${today}`,
     warehouse_id: '',
+    session_type: 'regular',
   });
+
+  const handleSelectSessionType = (nextType: 'regular' | 'opening') => {
+    setFormData(prev => {
+      const isDefaultTitle =
+        prev.title === `جرد دوري - ${today}` || prev.title === `جرد افتتاحي - ${today}`;
+      return {
+        ...prev,
+        session_type: nextType,
+        title: isDefaultTitle
+          ? nextType === 'opening'
+            ? `جرد افتتاحي - ${today}`
+            : `جرد دوري - ${today}`
+          : prev.title,
+      };
+    });
+  };
 
   useEffect(() => {
     if (!formData.warehouse_id || !warehouses) return;
@@ -98,6 +120,59 @@ const StartAuditModal: React.FC<StartAuditModalProps> = ({ isOpen, onClose }) =>
         </div>
 
         <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="mr-1 text-xs font-bold uppercase text-gray-400">
+              نوع جلسة الجرد والتوجيه المحاسبي
+            </label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleSelectSessionType('opening')}
+                className={cn(
+                  'rounded-xl border p-3 text-right transition-all',
+                  formData.session_type === 'opening'
+                    ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/20 dark:border-emerald-500 dark:bg-emerald-950/30'
+                    : 'border-gray-100 bg-white hover:border-gray-200 dark:border-slate-700 dark:bg-slate-800'
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-gray-900 dark:text-slate-100">
+                    جرد افتتاحي (حساب 3200)
+                  </span>
+                  {formData.session_type === 'opening' && (
+                    <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400" />
+                  )}
+                </div>
+                <p className="mt-1 text-[10px] font-bold leading-snug text-gray-500 dark:text-slate-400">
+                  لإثبات بضاعة أول المدة مقابل الأرصدة الافتتاحية دون التأثير على المصروفات أو الأرباح.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectSessionType('regular')}
+                className={cn(
+                  'rounded-xl border p-3 text-right transition-all',
+                  formData.session_type === 'regular'
+                    ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-blue-900/20'
+                    : 'border-gray-100 bg-white hover:border-gray-200 dark:border-slate-700 dark:bg-slate-800'
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-gray-900 dark:text-slate-100">
+                    جرد دوري عادي (حساب 5200)
+                  </span>
+                  {formData.session_type === 'regular' && (
+                    <CheckCircle2 size={16} className="text-blue-600 dark:text-blue-400" />
+                  )}
+                </div>
+                <p className="mt-1 text-[10px] font-bold leading-snug text-gray-500 dark:text-slate-400">
+                  لتسوية فروقات الجرد الدوري المعتاد (عجز / فائض) على المصروفات التشغيلية.
+                </p>
+              </button>
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <label className="mr-1 text-xs font-bold uppercase text-gray-400">اسم جلسة الجرد</label>
             <input

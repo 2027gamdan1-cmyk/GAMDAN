@@ -33,7 +33,7 @@ export const auditService = {
    * Start a new audit session
    */
   startAudit: async (
-    data: { warehouse_id: string; title: string },
+    data: { warehouse_id: string; title: string; session_type?: 'regular' | 'opening' },
     companyId: string,
     userId: string
   ) => {
@@ -43,6 +43,7 @@ export const auditService = {
         company_id: companyId,
         warehouse_id: data.warehouse_id,
         title: data.title,
+        session_type: data.session_type ?? 'regular',
         created_by: userId,
         status: 'active',
       })

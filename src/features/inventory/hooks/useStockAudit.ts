@@ -202,7 +202,11 @@ export const useInventoryMutations = () => {
   });
 
   const audit = useMutation({
-    mutationFn: (data: { warehouse_id: string; title: string }) => {
+    mutationFn: (data: {
+      warehouse_id: string;
+      title: string;
+      session_type?: 'regular' | 'opening';
+    }) => {
       if (!user?.company_id || !user.id) throw new Error('Auth error');
       return inventoryService.startAudit(data, user.company_id, user.id);
     },

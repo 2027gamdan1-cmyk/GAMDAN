@@ -136,7 +136,7 @@ export const inventoryService = {
   // ==========================================
 
   startAudit: async (
-    data: { warehouse_id: string; title: string },
+    data: { warehouse_id: string; title: string; session_type?: 'regular' | 'opening' },
     companyId: string,
     userId: string
   ) => {

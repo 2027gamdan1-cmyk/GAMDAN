@@ -494,6 +494,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
+          session_type: string
           status: string
           title: string
           updated_at: string
@@ -507,6 +508,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
+          session_type?: string
           status?: string
           title: string
           updated_at?: string
@@ -519,6 +521,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
+          session_type?: string
           status?: string
           title?: string
           updated_at?: string
