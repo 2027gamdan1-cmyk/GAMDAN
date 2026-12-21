@@ -77,6 +77,7 @@ const useItemsSynchronization = ({
   isRestoring,
   mergeWithServer,
   reset,
+  getValues,
   lastSyncedRef,
 }: {
   serverItems: Array<Record<string, unknown>>;
@@ -85,6 +86,7 @@ const useItemsSynchronization = ({
   isRestoring: boolean;
   mergeWithServer: (items: Array<Record<string, unknown>>) => void;
   reset: UseFormReturn<AuditFormValues>['reset'];
+  getValues: UseFormReturn<AuditFormValues>['getValues'];
   lastSyncedRef: React.RefObject<string>;
 }): void => {
   const hasLoadedServerItemsRef = useRef(false);
@@ -99,11 +101,15 @@ const useItemsSynchronization = ({
 
   useEffect(() => {
     if (isCompleted || sessionItems.length === 0) return;
-    const serialized = computeItemsSignature(sessionItems);
+    // دمج أي كمية كتبها المستخدم للتو في React Hook Form قبل إعادة الضبط
+    // حتى لا تمحو مزامنة الخادم / Realtime الكميات غير المحفوظة بعد.
+    const liveFormItems = getValues('items');
+    const mergedWithLive = mergeLiveQuantities(sessionItems, liveFormItems);
+    const serialized = computeItemsSignature(mergedWithLive);
     if (serialized === lastSyncedRef.current) return;
     lastSyncedRef.current = serialized;
-    reset({ items: sessionItems });
-  }, [sessionItems, isCompleted, reset, lastSyncedRef]);
+    reset({ items: mergedWithLive });
+  }, [sessionItems, isCompleted, reset, getValues, lastSyncedRef]);
 
   useEffect(() => {
     if (isCompleted || isRestoring || serverItems.length === 0) return;
@@ -183,6 +189,7 @@ export const useAuditSessionForm = ({
     isRestoring,
     mergeWithServer,
     reset,
+    getValues,
     lastSyncedRef,
   });
 

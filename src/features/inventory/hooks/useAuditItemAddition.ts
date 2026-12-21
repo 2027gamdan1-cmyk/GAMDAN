@@ -44,18 +44,27 @@ const getLiveItemsWithQuantities = (
 ): AuditItems => {
   const formItems = getValues('items');
   if (!displayItems || displayItems.length === 0) return formItems;
+  // المطابقة بمعرّف المنتج حصراً (تجنّب التطابق الخاطئ بالفهرس بعد إدراج صنف جديد في أول القائمة).
+  const formByProductId = new Map<string, Record<string, unknown>>();
+  for (const f of formItems) {
+    const fid = itemProductId(f);
+    if (fid !== '') formByProductId.set(fid, f);
+  }
   return displayItems.map((item, idx) => {
     const productId = itemProductId(item);
-    const matchedById =
-      productId !== '' ? formItems.find(f => itemProductId(f) === productId) : undefined;
-    const byIdx = formItems.at(idx);
+    const matchedById = productId !== '' ? formByProductId.get(productId) : undefined;
+    const byIdx = formItems.length === displayItems.length ? formItems.at(idx) : undefined;
     const matched =
       matchedById ??
       (byIdx !== undefined && (itemProductId(byIdx) === '' || itemProductId(byIdx) === productId)
         ? byIdx
         : undefined);
-    if (matched === undefined || matched.counted_quantity === undefined) return item;
-    return { ...item, counted_quantity: toCountedQuantity(matched.counted_quantity) };
+    const liveQty =
+      matched !== undefined && matched.counted_quantity !== undefined && matched.counted_quantity !== ''
+        ? toCountedQuantity(matched.counted_quantity)
+        : null;
+    if (liveQty === null) return item;
+    return { ...item, counted_quantity: liveQty };
   });
 };
 

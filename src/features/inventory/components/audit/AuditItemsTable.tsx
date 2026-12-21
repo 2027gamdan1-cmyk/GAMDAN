@@ -241,19 +241,21 @@ const AuditItemsTable: React.FC<Props> = ({
                     ) : (
                       <>
                         <input
+                          key={`pid-${String(field.product_id || product?.id || field.index)}-${field.index}`}
                           type="hidden"
                           defaultValue={String(field.product_id || product?.id || '')}
                           {...register(`items.${field.index}.product_id`)}
                         />
                         {field.id ? (
                           <input
+                            key={`iid-${String(field.product_id || product?.id || field.index)}-${field.index}`}
                             type="hidden"
                             defaultValue={String(field.id)}
                             {...register(`items.${field.index}.id`)}
                           />
                         ) : null}
                         <input
-                          key={`qty-${field.product_id || product?.id || field.id || field.audit_item_id}`}
+                          key={`qty-${String(field.product_id || product?.id || field.id || field.audit_item_id)}-${field.index}`}
                           type="number"
                           min={0}
                           inputMode="numeric"
