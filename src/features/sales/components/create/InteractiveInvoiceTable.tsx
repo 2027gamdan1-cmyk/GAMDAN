@@ -75,16 +75,8 @@ const InteractiveInvoiceTable: React.FC = () => {
   })();
 
   const [colWidths, setColWidths] = useState<Record<string, number>>(initialWidths);
-
-  useEffect(() => {
-    // [FIX] التخزين قد يرمي QuotaExceededError في وضع التصفح الخاص أو عند
-    // امتلاء الحصة — كان ينهار داخل useEffect فيسقط نموذج الفاتورة كله.
-    try {
-      localStorage.setItem(STORAGE_KEYS.INVOICE_COL_WIDTHS, JSON.stringify(colWidths));
-    } catch (err) {
-      logger.warn('InteractiveInvoiceTable', 'Failed to persist column widths', err);
-    }
-  }, [colWidths]);
+  const colWidthsRef = useRef(colWidths);
+  colWidthsRef.current = colWidths;
 
   const resizingRef = useRef<{ field: string; startX: number; startWidth: number } | null>(null);
 
@@ -92,7 +84,7 @@ const InteractiveInvoiceTable: React.FC = () => {
     resizingRef.current = {
       field,
       startX: e.pageX,
-      startWidth: colWidths[field],
+      startWidth: colWidthsRef.current[field],
     };
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
@@ -116,6 +108,11 @@ const InteractiveInvoiceTable: React.FC = () => {
     document.removeEventListener('mouseup', onMouseUp);
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
+    try {
+      localStorage.setItem(STORAGE_KEYS.INVOICE_COL_WIDTHS, JSON.stringify(colWidthsRef.current));
+    } catch (err) {
+      logger.warn('InteractiveInvoiceTable', 'Failed to persist column widths', err);
+    }
   }, [onMouseMove]);
 
   const handleOpenSearch = useCallback((index: number, query = '') => {
@@ -130,10 +127,11 @@ const InteractiveInvoiceTable: React.FC = () => {
           return { ...prev, isOpen: false };
         }
         // استهداف أول صف فارغ (الصف الأول عند فتح فاتورة جديدة) بدلاً من آخر صف (الصف الخامس)
-        const firstEmptyIdx = items.findIndex(
+        const currentItems = useSalesStore.getState().items;
+        const firstEmptyIdx = currentItems.findIndex(
           item => !item.productId && item.name.trim().length === 0
         );
-        const targetRow = firstEmptyIdx !== -1 ? firstEmptyIdx : items.length;
+        const targetRow = firstEmptyIdx !== -1 ? firstEmptyIdx : currentItems.length;
         return { isOpen: true, rowIndex: targetRow, query: '' };
       });
     };
@@ -154,7 +152,7 @@ const InteractiveInvoiceTable: React.FC = () => {
     return () => {
       window.removeEventListener('alzhra-open-product-selection', handleTriggerExplorer);
     };
-  }, [searchParams, setSearchParams, items]);
+  }, [searchParams, setSearchParams]);
 
   const handleProductSelect = (product: Product) => {
     setProductForRow(modalState.rowIndex, product);

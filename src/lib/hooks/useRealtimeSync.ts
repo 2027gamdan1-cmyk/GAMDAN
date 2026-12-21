@@ -181,14 +181,18 @@ const applyInvoiceInvalidation = (
   invalidateByPreset(queryClient, 'purchase', { primaryOnlyRefetch: true });
 };
 
+const channelTimersRegistry = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
+
 const bindChannelListeners = (
   channel: RealtimeChannel,
+  channelId: string,
   companyId: string,
   queryClient: QueryClient
 ): RealtimeChannel => {
   // Per-preset coalesce timers so multi-table DB transactions (invoice + stock + journal + party)
   // coalesce cleanly instead of aborting in-flight queries with rapid-fire invalidations.
   const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  channelTimersRegistry.set(channelId, pendingTimers);
   const COALESCE_MS = 1200;
 
   const schedulePresetInvalidation = (key: string, run: () => void): void => {
@@ -245,7 +249,12 @@ const setupCompanyRealtimeChannel = (companyId: string, queryClient: QueryClient
   logger.debug('Realtime', `🔌 Initializing semi-persistent channel for company [${companyId}]`);
   useConnectionStore.getState().setRealtimeStatus('connecting');
 
-  const channel = bindChannelListeners(supabase.channel(channelId), companyId, queryClient);
+  const channel = bindChannelListeners(
+    supabase.channel(channelId),
+    channelId,
+    companyId,
+    queryClient
+  );
 
   channel.subscribe((status, err) => {
     const { setRealtimeStatus } = useConnectionStore.getState();
@@ -290,6 +299,14 @@ export const useRealtimeSync = (): void => {
     return () => {
       const channelId = `global-sync-${companyId}`;
       stopFallbackPolling(channelId);
+      const pendingTimers = channelTimersRegistry.get(channelId);
+      if (pendingTimers) {
+        for (const timer of pendingTimers.values()) {
+          clearTimeout(timer);
+        }
+        pendingTimers.clear();
+        channelTimersRegistry.delete(channelId);
+      }
       const channels = registryRef.__ALZ_CHANNELS__;
       const existing = channels?.get(channelId);
       if (existing && channels) {

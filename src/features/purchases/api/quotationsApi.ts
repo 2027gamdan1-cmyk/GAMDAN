@@ -48,6 +48,19 @@ export const purchaseQuotationsApi = {
     return query;
   },
 
+  getQuotationsSummary: async (companyId: string, branchId?: string | null) => {
+    let query = supabase
+      .from('quotations')
+      .select('status, updated_at, created_at')
+      .eq('company_id', companyId)
+      .eq('type', 'purchase')
+      .is('deleted_at', null);
+    if (branchId) {
+      query = query.eq('branch_id', branchId);
+    }
+    return query;
+  },
+
   getQuotationDetails: async (quotationId: string) =>
     supabase
       .from('quotations')
@@ -77,53 +90,54 @@ export const purchaseQuotationsApi = {
     const quotationNumber = await generateQuotationNumber(companyId, 'purchase');
     const rfqGroupId = dto.rfqGroupId ?? crypto.randomUUID();
 
-    const rpcFn = (supabase as unknown as {
-      rpc?: (
-        fn: string,
-        args: Record<string, unknown>
-      ) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
-    }).rpc;
+    const rpcItems = items.map(item => ({
+      product_id: item.productId !== '' ? item.productId : null,
+      description: item.description,
+      quantity: item.quantity,
+      unit_price: item.unitPrice,
+      discount_percent: item.discountPercent ?? 0,
+      sort_order: item.sortOrder,
+    }));
 
-    if (typeof rpcFn === 'function') {
-      const rpcItems = items.map(item => ({
-        product_id: item.productId !== '' ? item.productId : null,
-        description: item.description,
-        quantity: item.quantity,
-        unit_price: item.unitPrice,
-        discount_percent: item.discountPercent ?? 0,
-        sort_order: item.sortOrder,
-      }));
+    const { data: rpcData, error: rpcError } = await supabase.rpc('create_purchase_quotation_v1', {
+      p_company_id: companyId,
+      p_party_id: dto.partyId ?? '',
+      p_issue_date: dto.issueDate,
+      p_quotation_number: quotationNumber,
+      p_items: rpcItems,
+      ...(dto.validUntil !== undefined && dto.validUntil !== null ? { p_valid_until: dto.validUntil } : {}),
+      p_currency_code: dto.currencyCode ?? 'SAR',
+      p_exchange_rate: dto.exchangeRate ?? 1,
+      ...(dto.notes !== undefined && dto.notes !== null ? { p_notes: dto.notes } : {}),
+      ...(dto.deliveryTerms !== undefined && dto.deliveryTerms !== null
+        ? { p_delivery_terms: dto.deliveryTerms }
+        : {}),
+      ...(dto.paymentTerms !== undefined && dto.paymentTerms !== null
+        ? { p_payment_terms: dto.paymentTerms }
+        : {}),
+      p_rfq_group_id: rfqGroupId,
+    });
 
-      const { data: rpcData, error: rpcError } = await rpcFn('create_purchase_quotation_v1', {
-        p_company_id: companyId,
-        p_party_id: dto.partyId,
-        p_issue_date: dto.issueDate,
-        p_quotation_number: quotationNumber,
-        p_items: rpcItems,
-        p_valid_until: dto.validUntil ?? null,
-        p_currency_code: dto.currencyCode ?? 'SAR',
-        p_exchange_rate: dto.exchangeRate ?? 1,
-        p_notes: dto.notes ?? null,
-        p_delivery_terms: dto.deliveryTerms ?? null,
-        p_payment_terms: dto.paymentTerms ?? null,
-        p_rfq_group_id: rfqGroupId,
-        p_branch_id: dto.branchId ?? null,
-      });
-
-      if (!rpcError && rpcData) {
-        return rpcData as CreatedQuotation;
+    if (!rpcError && rpcData) {
+      const created = rpcData as unknown as CreatedQuotation;
+      if (dto.branchId !== undefined && dto.branchId !== null && dto.branchId !== '') {
+        await supabase
+          .from('quotations')
+          .update({ branch_id: dto.branchId })
+          .eq('id', created.id);
       }
+      return created;
+    }
 
-      if (rpcError) {
-        const errCode = rpcError.code || '';
-        const errMsg = rpcError.message?.toLowerCase() || '';
-        const isMissingRpc =
-          errCode === 'PGRST202' ||
-          errMsg.includes('could not find the function') ||
-          errMsg.includes('404');
-        if (!isMissingRpc) {
-          throw new Error(rpcError.message || 'فشل إنشاء عرض السعر');
-        }
+    if (rpcError) {
+      const errCode = rpcError.code || '';
+      const errMsg = rpcError.message?.toLowerCase() || '';
+      const isMissingRpc =
+        errCode === 'PGRST202' ||
+        errMsg.includes('could not find the function') ||
+        errMsg.includes('404');
+      if (!isMissingRpc) {
+        throw new Error(rpcError.message || 'فشل إنشاء عرض السعر');
       }
     }
 

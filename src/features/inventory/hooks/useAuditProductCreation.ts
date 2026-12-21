@@ -11,6 +11,19 @@ import { useFeedbackStore } from '../../feedback/store';
 import type { Product, ProductFormData } from '../types';
 import { firstFilled, toNumber, toText } from '../utils/valueCoercion';
 
+/** يبني بيانات مبدئية لنموذج إنشاء منتج جديد انطلاقاً من نص البحث أو الباركود. */
+export const buildInitialProductFromQuery = (query: string): Product | null => {
+  const trimmed = query.trim();
+  if (trimmed === '') return null;
+  const isBarcode = /^\d{6,}$/.test(trimmed);
+  return {
+    name: isBarcode ? '' : trimmed,
+    name_ar: isBarcode ? '' : trimmed,
+    barcode: isBarcode ? trimmed : '',
+    sku: isBarcode ? '' : trimmed,
+  } as unknown as Product;
+};
+
 /** يبني منتج جرد من نتيجة إنشاء المنتج (بلا `any` وبلا `||` على النصوص). */
 const toAuditProduct = (raw: Record<string, unknown>, companyId: string): Product => {
   const nameAr = firstFilled(toText(raw.name_ar), toText(raw.name));

@@ -148,6 +148,11 @@ export const useAuditSession = (sessionId: string | undefined) => {
       if (entry === undefined) return;
       entry.refCount -= 1;
       if (entry.refCount <= 0) {
+        const pending = pendingAuditInvalidations.get(sessionId);
+        if (pending !== undefined) {
+          clearTimeout(pending);
+          pendingAuditInvalidations.delete(sessionId);
+        }
         channelRegistry.delete(channelKey);
         void supabase.removeChannel(entry.channel);
       }

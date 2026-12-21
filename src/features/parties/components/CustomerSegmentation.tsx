@@ -1,21 +1,60 @@
 import React from 'react';
-import { useParties } from '../hooks';
+import { useQuery } from '@tanstack/react-query';
 import { Users, UserCheck, Crown } from 'lucide-react';
+import { supabase } from '../../../lib/supabaseClient';
+import { useAuthStore } from '../../auth/store';
 
 interface CustomerSegmentationProps {
   companyId?: string;
 }
 
-export const CustomerSegmentation: React.FC<CustomerSegmentationProps> = () => {
-  const { data: customers, isLoading } = useParties('customer');
+export const CustomerSegmentation: React.FC<CustomerSegmentationProps> = ({ companyId: propCompanyId }) => {
+  const authCompanyId = useAuthStore(s => s.user?.company_id);
+  const companyId = propCompanyId || authCompanyId;
+
+  const { data: counts, isLoading } = useQuery({
+    queryKey: ['customer_segmentation_counts', companyId],
+    queryFn: async () => {
+      if (!companyId) return { total: 0, active: 0, vip: 0 };
+      const [totalRes, activeRes, vipRes] = await Promise.all([
+        supabase
+          .from('parties')
+          .select('id', { count: 'exact', head: true })
+          .eq('company_id', companyId)
+          .in('type', ['customer', 'both'])
+          .is('deleted_at', null),
+        supabase
+          .from('parties')
+          .select('id', { count: 'exact', head: true })
+          .eq('company_id', companyId)
+          .in('type', ['customer', 'both'])
+          .is('deleted_at', null)
+          .or('status.eq.active,status.is.null'),
+        supabase
+          .from('party_balances')
+          .select('party_id', { count: 'exact', head: true })
+          .eq('company_id', companyId)
+          .in('type', ['customer', 'both'])
+          .gt('balance', 10000),
+      ]);
+      return {
+        total: totalRes.count ?? 0,
+        active: activeRes.count ?? 0,
+        vip: vipRes.count ?? 0,
+      };
+    },
+    enabled: Boolean(companyId),
+    staleTime: 2 * 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+  });
 
   if (isLoading) {
     return <div className="h-28 animate-pulse rounded-xl bg-[var(--app-surface)]" />;
   }
 
-  const totalCustomers = customers?.length || 0;
-  const activeCustomers = customers?.filter(c => (c.status ?? 'active') === 'active').length || 0;
-  const vipCustomers = customers?.filter(c => (c.balance || 0) > 10000).length || 0;
+  const totalCustomers = counts?.total ?? 0;
+  const activeCustomers = counts?.active ?? 0;
+  const vipCustomers = counts?.vip ?? 0;
 
   return (
     <div className="rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4 transition-colors">

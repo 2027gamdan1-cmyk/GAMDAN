@@ -9,7 +9,7 @@ import type {
   StatementTransactionItem,
 } from '../services/statementTypes';
 
-const CHUNK_SIZE = 25;
+const CHUNK_SIZE = 75;
 const INVOICE_KEYWORDS = ['invoice', 'sale', 'purchase'];
 const BOND_KEYWORDS = ['bond', 'payment', 'receipt', 'voucher'];
 

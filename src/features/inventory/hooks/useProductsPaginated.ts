@@ -35,6 +35,7 @@ export interface UseProductsPaginatedOptions {
   isCore?: boolean | undefined;
   branchId?: string | null | undefined;
   warehouseId?: string | null | undefined;
+  enabled?: boolean | undefined;
 }
 
 // ── Query key factory ────────────────────────────────────────────────────────
@@ -75,6 +76,7 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
     isCore,
     branchId: propBranchId,
     warehouseId: propWarehouseId,
+    enabled: propEnabled = true,
   } = options;
 
   const { user } = useAuthStore();
@@ -135,7 +137,7 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
         isCore,
       });
     },
-    enabled: !!companyId,
+    enabled: Boolean(companyId) && propEnabled,
     staleTime: 60 * 1000, // 60s - centralized product cache
     gcTime: 10 * 60 * 1000,
     placeholderData: prev => prev, // Keep previous data while loading new page (no flicker)
@@ -144,7 +146,7 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
   // ── Prefetch next page ───────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!query.data || page >= (query.data.totalPages ?? 1)) return;
+    if (!propEnabled || !query.data || page >= (query.data.totalPages ?? 1)) return;
     const nextKey = productsPageKey(
       companyId,
       page + 1,
@@ -184,6 +186,7 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
     effectiveBranchId,
     effectiveWarehouseId,
     isCore,
+    propEnabled,
     queryClient,
   ]);
 

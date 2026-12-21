@@ -131,29 +131,20 @@ export const productsApi = {
   },
 
   deleteProduct: async (id: string) => {
-    const rpcFn = (supabase as unknown as {
-      rpc?: (
-        fn: string,
-        args: Record<string, unknown>
-      ) => Promise<{ data: unknown; error: { code?: string; message?: string } | null }>;
-    }).rpc;
+    const { data, error } = await supabase.rpc('delete_product_safe', { p_product_id: id });
+    if (!error) {
+      return { data, error: null };
+    }
 
-    if (typeof rpcFn === 'function') {
-      const { data, error } = await rpcFn('delete_product_safe', { p_product_id: id });
-      if (!error) {
-        return { data, error: null };
-      }
+    const errCode = error.code || '';
+    const errMsg = error.message?.toLowerCase() || '';
+    const isMissingRpc =
+      errCode === 'PGRST202' ||
+      errMsg.includes('could not find the function') ||
+      errMsg.includes('404');
 
-      const errCode = error.code || '';
-      const errMsg = error.message?.toLowerCase() || '';
-      const isMissingRpc =
-        errCode === 'PGRST202' ||
-        errMsg.includes('could not find the function') ||
-        errMsg.includes('404');
-
-      if (!isMissingRpc) {
-        return { data: null, error };
-      }
+    if (!isMissingRpc) {
+      return { data: null, error };
     }
 
     // Fallback when delete_product_safe RPC is not deployed yet:

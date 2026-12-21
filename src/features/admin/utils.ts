@@ -101,11 +101,11 @@ export const subscriptionStatusLabel = (status: AdminCompany['subscription_statu
 export const companyStatusLabel = (
   company: Pick<AdminCompany, 'is_active' | 'subscription_status'>
 ): string => {
-  if (!company.is_active) {
-    if (company.subscription_status === 'active' || company.subscription_status === 'trial') {
-      return 'موقوفة';
-    }
-    return subscriptionStatusLabel(company.subscription_status);
+  if (
+    !company.is_active &&
+    (company.subscription_status === 'active' || company.subscription_status === 'trial')
+  ) {
+    return 'موقوفة';
   }
   return subscriptionStatusLabel(company.subscription_status);
 };

@@ -9,12 +9,12 @@ import type { ItemMovementRow } from '../../types';
  * بدل `any` كي تبقى كل قراءة معروفة النوع ولا تتسرّب قيم غير متوقعة إلى التصدير.
  */
 export interface AuditLogProduct {
-  name_ar?: string | null;
-  name?: string | null;
-  sku?: string | null;
-  part_number?: string | null;
-  brand?: string | null;
-  stock_quantity?: number | null;
+  name_ar?: string | null | undefined;
+  name?: string | null | undefined;
+  sku?: string | null | undefined;
+  part_number?: string | null | undefined;
+  brand?: string | null | undefined;
+  stock_quantity?: number | null | undefined;
 }
 
 interface AuditLogHeaderProps {

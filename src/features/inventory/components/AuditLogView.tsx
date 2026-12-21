@@ -3,9 +3,11 @@ import { useItemMovement } from '../hooks/index';
 import { Info, RefreshCw, Search } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { cn, formatLocalDate, formatNumberDisplay } from '../../../core/utils';
+import ErrorDisplay from '../../../ui/base/ErrorDisplay';
 import AuditLogHeader from './audit/AuditLogHeader';
 import AuditLogTable from './audit/AuditLogTable';
 import GeneralMovementsFeed from './audit/GeneralMovementsFeed';
+import type { MovementSelectedProduct } from './audit/movements/docTypeLabels';
 import { resolveMovementDocumentAction } from './audit/movements/movementDocumentUtils';
 import {
   MovementDocumentModals,
@@ -13,7 +15,7 @@ import {
 } from './audit/movements/MovementDocumentModals';
 
 const AuditLogView: React.FC = () => {
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [selectedProduct, setSelectedProduct] = useState<MovementSelectedProduct | null>(null);
   const [isMaximized, setIsMaximized] = useState(false);
 
   const [search, setSearch] = useState('');
@@ -27,6 +29,8 @@ const AuditLogView: React.FC = () => {
   const {
     data: log,
     isLoading: isLogLoading,
+    isError: isLogError,
+    error: logError,
     isRefetching,
     refetch,
   } = useItemMovement(selectedProduct?.id || null);
@@ -247,6 +251,17 @@ const AuditLogView: React.FC = () => {
                 <span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-mono text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
                   صادر: -{formatNumberDisplay(logStats.totalOut)}
                 </span>
+                <span
+                  className={cn(
+                    'rounded-lg border px-2.5 py-1 font-mono',
+                    logStats.net >= 0
+                      ? 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300'
+                      : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300'
+                  )}
+                >
+                  صافي: {logStats.net >= 0 ? '+' : ''}
+                  {formatNumberDisplay(logStats.net)}
+                </span>
               </div>
             </div>
 
@@ -258,6 +273,12 @@ const AuditLogView: React.FC = () => {
                     جاري تجهيز البيانات التدقيقية...
                   </p>
                 </div>
+              ) : isLogError ? (
+                <ErrorDisplay
+                  error={logError instanceof Error ? logError.message : 'تعذر تحميل سجل حركة الصنف'}
+                  onRetry={() => void refetch()}
+                  variant="full"
+                />
               ) : filteredLog.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-20 text-gray-400">
                   <Info size={40} className="mb-3 opacity-10" />

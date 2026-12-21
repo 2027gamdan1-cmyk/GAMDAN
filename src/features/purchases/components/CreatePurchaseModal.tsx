@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { Suspense, lazy, useState, useCallback, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useReactToPrint } from 'react-to-print';
 import { AlertTriangle, Edit, Eye, FilePlus2, Loader2, Printer } from 'lucide-react';
@@ -18,7 +18,7 @@ import InvoiceHeader from '../../sales/components/create/InvoiceHeader';
 import InvoiceActions from '../../sales/components/create/InvoiceActions';
 import { InvoiceNavigatorBar } from '../../sales/components/create/InvoiceNavigatorBar';
 import { useInvoiceNavigation } from '../../sales/hooks/useInvoiceNavigation';
-import EditInvoiceModal from '../../sales/components/edit/EditInvoiceModal';
+const EditInvoiceModal = lazy(() => import('../../sales/components/edit/EditInvoiceModal'));
 import PurchaseMeta from './create/PurchaseMeta';
 import InteractivePurchaseTable from './create/InteractivePurchaseTable';
 import { getDefaultExchangeOperator } from '../../../core/utils/currencyUtils';
@@ -519,15 +519,17 @@ const CreatePurchaseModal: React.FC<Props> = ({ onSuccess }) => {
       />
 
       {editingPreviousId && (
-        <EditInvoiceModal
-          invoiceId={editingPreviousId}
-          mode="purchase"
-          isOpen={true}
-          onClose={() => setEditingPreviousId(null)}
-          onSuccess={() => {
-            setEditingPreviousId(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <EditInvoiceModal
+            invoiceId={editingPreviousId}
+            mode="purchase"
+            isOpen={true}
+            onClose={() => setEditingPreviousId(null)}
+            onSuccess={() => {
+              setEditingPreviousId(null);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Interactive Invoice Confirmation Modal */}

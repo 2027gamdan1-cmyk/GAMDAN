@@ -21,7 +21,8 @@ import { useFeedbackStore } from '../../feedback/store';
 import { parseError } from '../../../core/utils/errorUtils';
 import { useDebounce } from '../../../lib/hooks/useDebounce';
 import { parseCountedInput } from '../utils/auditQuantity';
-import type { Product, ProductFormData } from '../types';
+import { buildInitialProductFromQuery } from '../hooks/useAuditProductCreation';
+import type { ProductFormData } from '../types';
 
 const getQuickAuditDraftKey = (companyId: string | undefined, branchId: string | null | undefined) =>
   `quick_audit_draft_${companyId ?? 'anon'}_${branchId ?? 'all'}`;
@@ -41,32 +42,28 @@ const QuickAuditPage: React.FC = () => {
     [user?.company_id, activeBranchId]
   );
 
-  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>(() => {
+  const readDraftOnce = () => {
     try {
       const raw = sessionStorage.getItem(getQuickAuditDraftKey(user?.company_id, activeBranchId));
-      if (!raw) return '';
-      const parsed = JSON.parse(raw) as { warehouseId?: string };
-      return parsed.warehouseId ?? '';
+      if (!raw) return { warehouseId: '', items: [] as AdjustedItem[] };
+      const parsed = JSON.parse(raw) as { warehouseId?: string; items?: AdjustedItem[] };
+      return {
+        warehouseId: parsed.warehouseId ?? '',
+        items: Array.isArray(parsed.items) ? parsed.items : [],
+      };
     } catch {
-      return '';
+      return { warehouseId: '', items: [] as AdjustedItem[] };
     }
-  });
+  };
+  const [initialDraft] = useState(readDraftOnce);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>(initialDraft.warehouseId);
   const [filter, setFilter] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const debouncedFilter = useDebounce(filter.trim(), 250);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [pendingWarehouseChange, setPendingWarehouseChange] = useState<string | null>(null);
-  const [items, setItems] = useState<AdjustedItem[]>(() => {
-    try {
-      const raw = sessionStorage.getItem(getQuickAuditDraftKey(user?.company_id, activeBranchId));
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as { items?: AdjustedItem[] };
-      return Array.isArray(parsed.items) ? parsed.items : [];
-    } catch {
-      return [];
-    }
-  });
+  const [items, setItems] = useState<AdjustedItem[]>(initialDraft.items);
 
   // حفظ فوري لمسودة الجرد السريع في sessionStorage حتى لا تضيع عند التحديث أو التنقل
   useEffect(() => {
@@ -240,17 +237,7 @@ const QuickAuditPage: React.FC = () => {
     });
   }, [selectedWarehouseId, items, quickAdjustStock, showToast, draftKey, navigate]);
 
-  const newProductInitialData = useMemo(() => {
-    const trimmed = filter.trim();
-    if (!trimmed) return null;
-    const isBarcode = /^\d{6,}$/.test(trimmed);
-    return {
-      name: !isBarcode ? trimmed : '',
-      name_ar: !isBarcode ? trimmed : '',
-      barcode: isBarcode ? trimmed : '',
-      sku: isBarcode ? '' : trimmed,
-    } as unknown as Product;
-  }, [filter]);
+  const newProductInitialData = useMemo(() => buildInitialProductFromQuery(filter), [filter]);
 
   const handleCreateNewProduct = async (formData: ProductFormData) => {
     try {

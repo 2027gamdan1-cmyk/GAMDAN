@@ -94,10 +94,10 @@ export const useFixedAssetMutations = () => {
     mutationFn: async (periodDate?: string | void): Promise<DepreciationBatchResult | null> => {
       if (user?.company_id === undefined || user.company_id === '') throw new Error('No Company ID');
       await assertPermission('accounting:create', 'تشغيل الإهلاك الدوري');
-      return await fixedAssetService.runAllAssetsDepreciation(
+      return (await fixedAssetService.runAllAssetsDepreciation(
         user.company_id,
         typeof periodDate === 'string' && periodDate !== '' ? periodDate : undefined
-      );
+      )) as unknown as DepreciationBatchResult | null;
     },
     onSuccess: (data: DepreciationBatchResult | null) => {
       invalidateAssetsAndReports();

@@ -159,14 +159,12 @@ export const AppRoutes: React.FC = () => {
           </MaintenanceGuard>
         }
       >
-        {/* Dashboard — مؤجّل جلب البيانات لإعطاء الأولوية القصوى للشاشات التشغيلية الأساسية */}
+        {/* Dashboard — جلب مباشر بعد تسريع get_dashboard_summary في الخادم */}
         <Route
           index
           element={
             <FeatureBoundary name="dashboard">
-              <DeferredRouteGate delayMs={500} variant="dashboard">
-                <DashboardPage />
-              </DeferredRouteGate>
+              <DashboardPage />
             </FeatureBoundary>
           }
         />

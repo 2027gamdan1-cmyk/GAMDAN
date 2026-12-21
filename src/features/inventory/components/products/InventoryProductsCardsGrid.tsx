@@ -1,4 +1,4 @@
-import type { FC } from 'react';
+import { memo, type FC } from 'react';
 import { Edit, Eye, Package, Trash2 } from 'lucide-react';
 import type { Product } from '../../types';
 import { cn, formatCurrency } from '../../../../core/utils';
@@ -138,7 +138,7 @@ const InventoryProductCard: FC<{
   onEdit?: ((product: Product) => void) | undefined;
   onDeleteRequest?: ((product: Product) => void) | undefined;
   onRowClick?: ((product: Product) => void) | undefined;
-}> = ({ product, onViewDetails, onEdit, onDeleteRequest, onRowClick }) => {
+}> = memo(({ product, onViewDetails, onEdit, onDeleteRequest, onRowClick }) => {
   const stock = getStockStyle(product.stock_quantity);
   const activate = (): void => {
     if (onRowClick) onRowClick(product);
@@ -171,7 +171,8 @@ const InventoryProductCard: FC<{
       />
     </div>
   );
-};
+});
+InventoryProductCard.displayName = 'InventoryProductCard';
 
 export const InventoryProductsCardsGrid: FC<InventoryProductsCardsGridProps> = ({
   products,
@@ -182,7 +183,7 @@ export const InventoryProductsCardsGrid: FC<InventoryProductsCardsGridProps> = (
 }) => (
   <div className="custom-scrollbar flex-1 overflow-y-auto p-1.5 sm:p-2">
     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-3">
-      {products.slice(0, 120).map(product => (
+      {products.map(product => (
         <InventoryProductCard
           key={product.id}
           product={product}

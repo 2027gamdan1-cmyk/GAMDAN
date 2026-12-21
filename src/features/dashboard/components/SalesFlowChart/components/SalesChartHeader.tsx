@@ -46,7 +46,7 @@ export const SalesChartHeader: React.FC<SalesChartHeaderProps> = ({
             className={cn(
               'flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1 text-[10px] font-bold transition-all',
               visibleSeries[s]
-                ? 'border-opacity-20 bg-opacity-10'
+                ? ''
                 : 'border-transparent bg-[var(--app-surface-hover)] opacity-60 grayscale'
             )}
             style={{

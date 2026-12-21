@@ -14,6 +14,21 @@ export interface InvoiceCurrencyTotals {
   remaining: number;
 }
 
+type UnpaidInvoiceRow = NonNullable<ReturnType<typeof useUnpaidPartyInvoices>['data']>[number];
+
+export type NormalizedPartyInvoice = UnpaidInvoiceRow & {
+  _currency: string;
+  _total: number;
+  _paid: number;
+  _remaining: number;
+  _docTotal: number;
+  _docPaid: number;
+  _docRemaining: number;
+  _displayRate: number;
+  _isForeign: boolean;
+  _isPartial: boolean;
+};
+
 /**
  * Fetches unpaid party invoices and handles status filtering, currency filtering,
  * smart item/number search, column sorting, and strict per-currency totals computation.
@@ -35,10 +50,10 @@ export const usePartyInvoicesFilter = (partyId: string, partyType: 'customer' | 
     }
   };
 
-  const normalizedInvoices = useMemo(() => {
+  const normalizedInvoices = useMemo<NormalizedPartyInvoice[]>(() => {
     if (!invoices) return [];
 
-    return invoices.map((inv: any) => {
+    return invoices.map(inv => {
       const resolved = resolveInvoiceDocumentAmounts(inv);
       return {
         ...inv,
@@ -58,7 +73,7 @@ export const usePartyInvoicesFilter = (partyId: string, partyType: 'customer' | 
 
   const availableCurrencies = useMemo(() => {
     const set = new Set<string>();
-    normalizedInvoices.forEach((inv: any) => {
+    normalizedInvoices.forEach(inv => {
       if (inv._currency) set.add(inv._currency);
     });
     return Array.from(set).sort();
@@ -68,35 +83,35 @@ export const usePartyInvoicesFilter = (partyId: string, partyType: 'customer' | 
     let list = [...normalizedInvoices];
 
     if (currencyFilter !== 'ALL') {
-      list = list.filter((inv: any) => inv._currency === currencyFilter);
+      list = list.filter(inv => inv._currency === currencyFilter);
     }
 
     if (statusFilter === 'partial') {
-      list = list.filter((inv: any) => inv._isPartial);
+      list = list.filter(inv => inv._isPartial);
     } else if (statusFilter === 'unpaid') {
-      list = list.filter((inv: any) => !inv._isPartial);
+      list = list.filter(inv => !inv._isPartial);
     }
 
     if (searchQuery.trim()) {
       const lowerQuery = searchQuery.toLowerCase().trim();
-      list = list.filter((inv: any) => {
+      list = list.filter(inv => {
         if (inv.invoice_number?.toLowerCase().includes(lowerQuery)) return true;
         if (inv.notes?.toLowerCase().includes(lowerQuery)) return true;
         if (inv.issue_date?.includes(lowerQuery)) return true;
         if (inv._currency?.toLowerCase().includes(lowerQuery)) return true;
         if (inv._total.toString().includes(lowerQuery)) return true;
         if (inv._remaining.toString().includes(lowerQuery)) return true;
-        if (inv._docTotal?.toString().includes(lowerQuery)) return true;
-        if (inv._docRemaining?.toString().includes(lowerQuery)) return true;
+        if (inv._docTotal.toString().includes(lowerQuery)) return true;
+        if (inv._docRemaining.toString().includes(lowerQuery)) return true;
 
-        if (inv.invoice_items && inv.invoice_items.length > 0) {
-          return inv.invoice_items.some((item: any) => {
-            const product = item.product || {};
+        if (Array.isArray(inv.invoice_items) && inv.invoice_items.length > 0) {
+          return inv.invoice_items.some(item => {
+            const product = item.product;
             return (
-              product.name_ar?.toLowerCase().includes(lowerQuery) ||
-              product.sku?.toLowerCase().includes(lowerQuery) ||
-              product.part_number?.toLowerCase().includes(lowerQuery) ||
-              product.brand?.toLowerCase().includes(lowerQuery)
+              product?.name_ar?.toLowerCase().includes(lowerQuery) ||
+              product?.sku?.toLowerCase().includes(lowerQuery) ||
+              product?.part_number?.toLowerCase().includes(lowerQuery) ||
+              product?.brand?.toLowerCase().includes(lowerQuery)
             );
           });
         }
@@ -104,7 +119,7 @@ export const usePartyInvoicesFilter = (partyId: string, partyType: 'customer' | 
       });
     }
 
-    list.sort((a: any, b: any) => {
+    list.sort((a, b) => {
       let comparison = 0;
       if (sortField === 'issue_date') {
         comparison = new Date(a.issue_date || 0).getTime() - new Date(b.issue_date || 0).getTime();

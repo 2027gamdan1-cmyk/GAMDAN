@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import InvoiceDetailsModal from '../../../../sales/components/details/InvoiceDetailsModal';
-import EditInvoiceModal from '../../../../sales/components/edit/EditInvoiceModal';
 import { PurchaseDetailsModal } from '../../../../purchases/components/PurchaseDetailsModal';
 import type { MovementDocumentKind } from './movementDocumentUtils';
+
+const EditInvoiceModal = lazy(
+  () => import('../../../../sales/components/edit/EditInvoiceModal')
+);
 
 export interface ActiveMovementDocument {
   kind: MovementDocumentKind;
@@ -56,12 +59,14 @@ export const MovementDocumentModals: React.FC<MovementDocumentModalsProps> = ({
       )}
 
       {editingSalesInvoiceId && (
-        <EditInvoiceModal
-          invoiceId={editingSalesInvoiceId}
-          isOpen={true}
-          onClose={onCloseEditInvoice}
-          onSuccess={handleEditSuccess}
-        />
+        <Suspense fallback={null}>
+          <EditInvoiceModal
+            invoiceId={editingSalesInvoiceId}
+            isOpen={true}
+            onClose={onCloseEditInvoice}
+            onSuccess={handleEditSuccess}
+          />
+        </Suspense>
       )}
     </>
   );

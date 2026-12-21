@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '../../../auth/store';
 import { useBranchFilter } from '../../../branches/hooks/useBranchFilter';
-import { useSuppliers } from '../../../parties/hooks';
+import { supabase } from '../../../../lib/supabaseClient';
 import { useBrandSuggestions } from '../../hooks/useBrandSuggestions';
 import {
   useProductMutations,
@@ -69,9 +69,26 @@ export function useCoreProductsController({
     [rawWarehouses]
   );
 
-  const { data: rawSuppliers } = useSuppliers('');
+  const { data: rawSuppliers } = useQuery({
+    queryKey: ['core_products_supplier_options', companyId],
+    queryFn: async () => {
+      if (!companyId) return [];
+      const { data, error } = await supabase
+        .from('parties')
+        .select('id, name')
+        .eq('company_id', companyId)
+        .in('type', ['supplier', 'both'])
+        .is('deleted_at', null)
+        .order('name', { ascending: true });
+      if (error) return [];
+      return data ?? [];
+    },
+    enabled: Boolean(companyId),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 15 * 60 * 1000,
+  });
   const suppliers = useMemo(
-    () => rawSuppliers.map(s => ({ id: s.id, name: s.name })),
+    () => (rawSuppliers ?? []).map(s => ({ id: s.id, name: s.name })),
     [rawSuppliers]
   );
 

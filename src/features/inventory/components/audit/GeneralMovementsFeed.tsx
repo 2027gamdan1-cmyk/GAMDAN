@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { exportGenericTableToExcel } from '@/core/utils/genericExcelExporter';
 import { formatLocalDate } from '@/core/utils/dateUtils';
+import ErrorDisplay from '../../../../ui/base/ErrorDisplay';
 import type { InventoryMovementsFilterParams } from '../../types';
 import { useInventoryMovementsFeed } from '../../hooks';
 import {
+  formatMovementDateTime,
   getDocTypeMeta,
   type MovementSelectedProduct,
   type MovementsStats,
@@ -59,6 +61,8 @@ export const GeneralMovementsFeed: React.FC<GeneralMovementsFeedProps> = ({ onSe
   const {
     data: movements = [],
     isLoading,
+    isError,
+    error,
     isRefetching,
     refetch,
   } = useInventoryMovementsFeed(filterParams);
@@ -67,8 +71,10 @@ export const GeneralMovementsFeed: React.FC<GeneralMovementsFeedProps> = ({ onSe
     let totalIn = 0;
     let totalOut = 0;
     for (const m of movements) {
-      if (m.movement_type === 'in') totalIn += Number(m.quantity || 0);
-      else totalOut += Number(m.quantity || 0);
+      if (m.movement_type === 'transfer') continue;
+      const qty = Math.abs(Number(m.quantity || 0));
+      if (m.movement_type === 'in') totalIn += qty;
+      else totalOut += qty;
     }
     return {
       count: movements.length,
@@ -90,15 +96,15 @@ export const GeneralMovementsFeed: React.FC<GeneralMovementsFeedProps> = ({ onSe
   const handleExport = () => {
     if (!movements.length) return;
     const exportRows = movements.map(m => [
-      new Date(m.date).toLocaleString('ar-SA'),
+      formatMovementDateTime(m.date),
       getDocTypeMeta(m.doc_type).label,
       m.doc_number,
       m.product_name,
       m.product_sku,
       m.product_part_number || '',
       m.product_brand || '',
-      m.movement_type === 'in' ? 'وارد' : 'صادر',
-      m.quantity,
+      m.movement_type === 'transfer' ? 'مناقلة' : m.movement_type === 'in' ? 'وارد' : 'صادر',
+      Math.abs(Number(m.quantity || 0)),
       m.current_stock,
       m.party_name,
       m.user_name?.split('@')[0] || 'النظام',
@@ -136,14 +142,22 @@ export const GeneralMovementsFeed: React.FC<GeneralMovementsFeedProps> = ({ onSe
         stats={stats}
       />
 
-      <MovementsTable
-        movements={movements}
-        isLoading={isLoading}
-        onResetFilters={handleResetFilters}
-        onSelectProduct={onSelectProduct}
-        onOpenDocument={setActiveDocument}
-        onEditInvoice={setEditingSalesInvoiceId}
-      />
+      {isError ? (
+        <ErrorDisplay
+          error={error instanceof Error ? error.message : 'تعذر تحميل سجل الحركات المخزنية'}
+          onRetry={() => void refetch()}
+          variant="full"
+        />
+      ) : (
+        <MovementsTable
+          movements={movements}
+          isLoading={isLoading}
+          onResetFilters={handleResetFilters}
+          onSelectProduct={onSelectProduct}
+          onOpenDocument={setActiveDocument}
+          onEditInvoice={setEditingSalesInvoiceId}
+        />
+      )}
 
       <MovementDocumentModals
         activeDocument={activeDocument}

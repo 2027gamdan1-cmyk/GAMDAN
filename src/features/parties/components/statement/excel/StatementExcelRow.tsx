@@ -59,7 +59,7 @@ const COLOR_OPTIONS: Array<{ key: string; title: string; className: string }> = 
   { key: 'blue', title: 'أزرق', className: 'bg-blue-500' },
 ];
 
-export const StatementExcelRow: React.FC<StatementExcelRowProps> = ({
+const StatementExcelRowComponent: React.FC<StatementExcelRowProps> = ({
   row,
   idx,
   partyName: _partyName,
@@ -482,3 +482,5 @@ export const StatementExcelRow: React.FC<StatementExcelRowProps> = ({
     </>
   );
 };
+
+export const StatementExcelRow = React.memo(StatementExcelRowComponent);

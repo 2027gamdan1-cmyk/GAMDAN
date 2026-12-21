@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback, useState, useEffect } from 'react';
+import React, { Suspense, lazy, useMemo, useCallback, useState, useEffect } from 'react';
 import SalesStats from './SalesStats';
 import ExcelTable from '../../../../ui/common/ExcelTable';
 import { useInvoices, useDeleteInvoice } from '../../hooks/index';
@@ -18,7 +18,7 @@ import { getDateRangeForPreset } from '@/core/utils/dateUtils';
 import { useInvoiceListColumns } from './useInvoiceListColumns';
 import { SalesCardsGrid } from './SalesCardsGrid';
 import { ViewModeToggle, useResponsiveViewMode } from '../../../../ui/common/ViewModeToggle';
-import EditInvoiceModal from '../edit/EditInvoiceModal';
+const EditInvoiceModal = lazy(() => import('../edit/EditInvoiceModal'));
 
 interface InvoiceListViewProps {
   viewType: InvoiceType;
@@ -383,15 +383,17 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
         />
       )}
       {editingInvoiceId && (
-        <EditInvoiceModal
-          invoiceId={editingInvoiceId}
-          isOpen={true}
-          onClose={() => setEditingInvoiceId(null)}
-          onSuccess={() => {
-            setEditingInvoiceId(null);
-            void refetch();
-          }}
-        />
+        <Suspense fallback={null}>
+          <EditInvoiceModal
+            invoiceId={editingInvoiceId}
+            isOpen={true}
+            onClose={() => setEditingInvoiceId(null)}
+            onSuccess={() => {
+              setEditingInvoiceId(null);
+              void refetch();
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

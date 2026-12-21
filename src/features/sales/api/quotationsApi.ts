@@ -95,6 +95,21 @@ export const salesQuotationsApi = {
     return { data: data as QuotationRow[] | null, error };
   },
 
+  getQuotationsSummary: async (companyId: string, branchId?: string | null) => {
+    let query = supabase
+      .from('quotations')
+      .select('status, updated_at, created_at')
+      .eq('company_id', companyId)
+      .eq('type', 'sales')
+      .is('deleted_at', null);
+
+    if (branchId) {
+      query = query.eq('branch_id', branchId);
+    }
+
+    return query;
+  },
+
   /**
    * Get quotation details with items
    */

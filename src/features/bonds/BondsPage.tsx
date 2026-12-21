@@ -131,7 +131,7 @@ const BondsPage: React.FC = () => {
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useBonds(isJournalTab ? 'receipt' : activeTab);
+  } = useBonds(isJournalTab ? 'receipt' : activeTab, { enabled: !isJournalTab });
   const { mutate: createBond, isPending: isCreating } = useBondMutation();
   const { createJournal, isCreating: isCreatingJournal } = useJournalMutation();
   const { data: serverAnalytics } = useBondsAnalytics();

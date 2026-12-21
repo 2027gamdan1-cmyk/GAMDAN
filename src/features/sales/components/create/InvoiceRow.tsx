@@ -299,4 +299,4 @@ const InvoiceRow: React.FC<InvoiceRowProps> = ({
   );
 };
 
-export default InvoiceRow;
+export default React.memo(InvoiceRow);

@@ -190,7 +190,7 @@ const SidebarNav: React.FC<SidebarNavProps> = ({ isCollapsed }) => {
   };
 
   return (
-    <nav className="scrollbar-hide flex-1 space-y-3 overflow-y-auto px-2 py-3">
+    <nav className="no-scrollbar flex-1 space-y-3 overflow-y-auto px-2 py-3">
       {isCollapsed ? (
         <div className="space-y-1.5">{groupedSections.flatMap(s => s.items).map(renderItem)}</div>
       ) : (

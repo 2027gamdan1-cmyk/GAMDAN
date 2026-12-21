@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import type { Product, ProductFormData } from '../types';
 import ExcelTable from '../../../ui/common/ExcelTable';
 import TableSkeleton from '../../../ui/base/TableSkeleton';
@@ -36,6 +36,8 @@ interface Props {
   onToggleCore?: ((product: Product, isCore: boolean) => void) | undefined;
 }
 
+const EMPTY_COLUMNS: never[] = [];
+
 const ProductExcelGrid: React.FC<Props> = ({
   products,
   isLoading,
@@ -45,7 +47,7 @@ const ProductExcelGrid: React.FC<Props> = ({
   onRowClick,
   hideActions = false,
   hideBulkActions = false,
-  extraColumns = [],
+  extraColumns = EMPTY_COLUMNS,
   title = 'المنتجات',
   subtitle = `${products.length} منتج في المستودع`,
   colorTheme = 'indigo',
@@ -67,13 +69,16 @@ const ProductExcelGrid: React.FC<Props> = ({
     type: 'single' | 'bulk';
   } | null>(null);
 
-  const handleToggleCore = async (product: Product, isCore: boolean) => {
-    if (onToggleCore) {
-      onToggleCore(product, isCore);
-      return;
-    }
-    await toggleCoreProduct({ id: product.id, isCore });
-  };
+  const handleToggleCore = useCallback(
+    async (product: Product, isCore: boolean) => {
+      if (onToggleCore) {
+        onToggleCore(product, isCore);
+        return;
+      }
+      await toggleCoreProduct({ id: product.id, isCore });
+    },
+    [onToggleCore, toggleCoreProduct]
+  );
 
   const { selectedRowIds, setSelectedRowIds, handleCopy, handleSend, clearSelection } =
     useProductBulkActions(products);
@@ -206,7 +211,8 @@ const ProductExcelGrid: React.FC<Props> = ({
         title={title}
         subtitle={subtitle}
         colorTheme={colorTheme as any}
-        pageSize={100}
+        enablePagination={false}
+        pageSize={products.length > 0 ? products.length : 100}
         onRowDoubleClick={onViewDetails}
         onRowClick={product => {
           if (onRowClick) {

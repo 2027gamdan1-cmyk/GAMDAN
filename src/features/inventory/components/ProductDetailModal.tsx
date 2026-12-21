@@ -6,6 +6,7 @@ import StockStatusBadge from './product_detail/StockStatusBadge';
 import ProductDetailsContent from './product_detail/ProductDetailsContent';
 import { cn } from '../../../core/utils';
 import { allocateModalZIndex } from '../../../ui/base/Modal';
+import { ConfirmModal } from '../../../ui/base/ConfirmModal';
 
 interface Props {
     product: Product | null;
@@ -17,6 +18,7 @@ interface Props {
 const ProductDetailModal: React.FC<Props> = ({ product, onClose, onEdit, onDelete }) => {
     const [isMaximized, setIsMaximized] = useState(false);
     const [isClosing, setIsClosing] = useState(false);
+    const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
     const [overlayZIndex, setOverlayZIndex] = useState(() => (product ? allocateModalZIndex() : 10050));
 
     useEffect(() => {
@@ -140,7 +142,7 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onEdit, onDelet
                         )}
                         {onDelete && (
                             <button
-                                onClick={() => { if (confirm('هل أنت متأكد من حذف هذا المنتج؟')) { onDelete(product.id); onClose(); } }}
+                                onClick={() => { setConfirmDeleteOpen(true); }}
                                 className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-lg border border-transparent hover:border-rose-200 dark:hover:border-rose-800 transition-all active:scale-95"
                                 title="حذف"
                                 aria-label="حذف المنتج"
@@ -203,6 +205,22 @@ const ProductDetailModal: React.FC<Props> = ({ product, onClose, onEdit, onDelet
                     ESC لإغلاق
                 </div>
             </div>
+            <ConfirmModal
+                isOpen={confirmDeleteOpen}
+                onClose={() => { setConfirmDeleteOpen(false); }}
+                onConfirm={() => {
+                    setConfirmDeleteOpen(false);
+                    if (onDelete) {
+                        onDelete(product.id);
+                        onClose();
+                    }
+                }}
+                title="حذف المنتج"
+                message="هل أنت متأكد من حذف هذا المنتج؟"
+                confirmLabel="حذف"
+                cancelLabel="إلغاء"
+                variant="danger"
+            />
         </div>,
         document.body
     );

@@ -15,9 +15,10 @@ import { buildQueryScopeMeta, keepPreviousDataIfSameScope } from '../../core/lib
 
 const BONDS_PAGE_SIZE = 200;
 
-export const useBonds = (type?: BondType) => {
+export const useBonds = (type?: BondType, options?: { enabled?: boolean }) => {
   const { user } = useAuthStore();
   const { branchId } = useBranchFilter();
+  const isEnabled = options?.enabled ?? true;
 
   const query = useInfiniteQuery({
     queryKey: ['bonds', user?.company_id, branchId, type],
@@ -39,7 +40,7 @@ export const useBonds = (type?: BondType) => {
       }
       return undefined;
     },
-    enabled: !!user?.company_id,
+    enabled: Boolean(user?.company_id) && isEnabled,
     staleTime: 60 * 1000,
     gcTime: 10 * 60 * 1000,
   });
@@ -64,7 +65,7 @@ export const useBondsAnalytics = (period?: 'today' | 'week' | 'month' | 'quarter
       user?.company_id
         ? bondsService.getBondsStats(user.company_id, branchId, period)
         : Promise.resolve(null),
-    enabled: !!user?.company_id,
+    enabled: Boolean(user?.company_id),
     staleTime: 5 * 60 * 1000,
     gcTime: 15 * 60 * 1000,
     placeholderData: keepPreviousDataIfSameScope(user?.company_id, branchId),

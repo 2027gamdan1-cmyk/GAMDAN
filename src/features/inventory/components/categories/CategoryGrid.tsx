@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Layers, Trash2, AlertCircle, TrendingUp, BarChart3 } from 'lucide-react';
+import { ConfirmModal } from '../../../../ui/base/ConfirmModal';
 
 interface Category {
     id: string;
@@ -17,6 +18,7 @@ interface Props {
 }
 
 const CategoryGrid: React.FC<Props> = ({ categories, onFilterProduct, deleteCategory }) => {
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
     if (categories.length === 0) {
         return (
             <div className="col-span-full p-12 text-center border-2 border-dashed dark:border-slate-800 flex flex-col items-center gap-2">
@@ -49,7 +51,7 @@ const CategoryGrid: React.FC<Props> = ({ categories, onFilterProduct, deleteCate
                             </div>
                         </div>
                         <button
-                            onClick={(e) => { e.stopPropagation(); if (confirm('حذف القسم؟')) deleteCategory(cat.id); }}
+                            onClick={(e) => { e.stopPropagation(); setPendingDeleteId(cat.id); }}
                             className="p-1 text-gray-300 hover:text-rose-500 transition-colors shrink-0"
                         >
                             <Trash2 size={12} />
@@ -82,6 +84,19 @@ const CategoryGrid: React.FC<Props> = ({ categories, onFilterProduct, deleteCate
                     </button>
                 </div>
             ))}
+            <ConfirmModal
+                isOpen={pendingDeleteId !== null}
+                onClose={() => { setPendingDeleteId(null); }}
+                onConfirm={() => {
+                    if (pendingDeleteId !== null) deleteCategory(pendingDeleteId);
+                    setPendingDeleteId(null);
+                }}
+                title="حذف القسم"
+                message="هل أنت متأكد من حذف هذا القسم؟"
+                confirmLabel="حذف"
+                cancelLabel="إلغاء"
+                variant="danger"
+            />
         </div>
     );
 };

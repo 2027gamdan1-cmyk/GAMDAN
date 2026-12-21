@@ -89,7 +89,7 @@ const BondsAnalyticsView: React.FC<Props> = ({ onSwitchToList }) => {
         }
       />
 
-      <div className="scrollbar-hide flex-1 overflow-y-auto p-8 pb-20">
+      <div className="no-scrollbar flex-1 overflow-y-auto p-8 pb-20">
         {isLoading ? (
           <div className="flex h-48 items-center justify-center">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-200 border-t-blue-600" />

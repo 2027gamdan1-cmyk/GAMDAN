@@ -3048,3 +3048,13 @@ html:not(.dark) :is(table, .excel-cell-content, .printable-invoice-container, [d
     display: none !important;
   }
 }
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

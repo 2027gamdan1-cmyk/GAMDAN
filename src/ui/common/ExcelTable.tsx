@@ -56,6 +56,8 @@ interface ExcelTableProps<T> {
   isLoading?: boolean;
 }
 
+const EMPTY_SELECTED_IDS: Set<string> = new Set();
+
 function ExcelTable<T>({
   columns,
   data,
@@ -74,7 +76,7 @@ function ExcelTable<T>({
   enablePagination = true,
   pageSize = 20,
   enableSelection = false,
-  selectedRowIds = new Set(),
+  selectedRowIds = EMPTY_SELECTED_IDS,
   onSelectionChange,
   getRowId,
   isRTL = false,

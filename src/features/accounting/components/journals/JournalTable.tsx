@@ -5,6 +5,7 @@ import JournalEntryRow, { TRANSACTION_TYPE_LABELS } from './JournalEntryRow';
 import { formatNumberDisplay } from '../../../../core/utils';
 import MobileCardList, { MobileCardRow } from '../../../../ui/base/MobileCardList';
 import type { UIJournalEntry, UIJournalLine } from '../../types/models';
+import { filterAndSortJournals } from './journalFilters';
 import type { DatePreset } from '../../../../core/types/invoiceSearch';
 import { getDateRangeForPreset } from '../../../../core/utils/dateUtils';
 import { CustomizableTableWrapper } from '@/ui/table-settings/TableSettingsButton';
@@ -49,105 +50,19 @@ const JournalTable: React.FC = () => {
 
   const journals: UIJournalEntry[] = useMemo(() => data?.pages?.flat() || [], [data]);
 
-  const getEntryTotal = (j: UIJournalEntry): number => {
-    return (j.journal_entry_lines || []).reduce(
-      (sum: number, l: UIJournalLine) => sum + (l.debit_amount || 0),
-      0
-    );
-  };
-
   // Filter & Sort Logic
-  const filteredJournals = useMemo(() => {
-    if (!journals.length) return [];
-
-    let result = [...journals];
-
-    // 1. Search
-    if (searchTerm && searchTerm.trim() !== '') {
-      const lowerTerm = searchTerm.toLowerCase();
-      result = result.filter(
-        j =>
-          j.description?.toLowerCase().includes(lowerTerm) ||
-          j.party_name?.toLowerCase().includes(lowerTerm) ||
-          j.entry_number?.toString().includes(lowerTerm) ||
-          j.journal_entry_lines?.some(
-            (l: UIJournalLine) =>
-              l.description?.toLowerCase().includes(lowerTerm) ||
-              l.party?.name?.toLowerCase().includes(lowerTerm) ||
-              l.account?.name?.toLowerCase().includes(lowerTerm) ||
-              l.account?.name_ar?.toLowerCase().includes(lowerTerm) ||
-              l.account?.code?.toLowerCase().includes(lowerTerm)
-          )
-      );
-    }
-
-    // 2. Transaction Type filter (aligned 1:1 with TYPE_FILTER_MAP in journalsApi.ts)
-    if (typeFilter !== 'all') {
-      result = result.filter(j => {
-        const t = j.reference_type || '';
-        if (typeFilter === 'sale')
-          return (
-            t === 'sale' ||
-            t === 'sales_invoice' ||
-            t === 'invoice' ||
-            t === 'sale_return' ||
-            t === 'sales_return'
-          );
-        if (typeFilter === 'purchase')
-          return (
-            t === 'purchase' ||
-            t === 'purchase_invoice' ||
-            t === 'bill' ||
-            t === 'purchase_return'
-          );
-        if (typeFilter === 'receipt')
-          return (
-            t === 'receipt' ||
-            t === 'receipt_voucher' ||
-            t === 'receipt_bond' ||
-            t === 'receipt_bond_void'
-          );
-        if (typeFilter === 'payment')
-          return (
-            t === 'payment' ||
-            t === 'payment_voucher' ||
-            t === 'payment_bond' ||
-            t === 'payment_bond_void'
-          );
-        if (typeFilter === 'expense')
-          return t === 'expense' || t === 'expenses' || t === 'expense_void';
-        if (typeFilter === 'manual') return t === 'manual' || t === 'journal' || !t;
-        return t === typeFilter;
-      });
-    }
-
-    // 3. Date Range
-    if (dateFrom) {
-      result = result.filter(j => (j.entry_date || '') >= dateFrom);
-    }
-    if (dateTo) {
-      result = result.filter(j => (j.entry_date || '') <= dateTo);
-    }
-
-    // 4. Multi-field Sort
-    result.sort((a, b) => {
-      let cmp = 0;
-      if (sortBy === 'amount') {
-        cmp = getEntryTotal(a) - getEntryTotal(b);
-      } else if (sortBy === 'number') {
-        const numA = String(a.entry_number || '');
-        const numB = String(b.entry_number || '');
-        cmp = numA.localeCompare(numB, undefined, { numeric: true });
-      } else {
-        const dateA = new Date(a.entry_date).getTime() || 0;
-        const dateB = new Date(b.entry_date).getTime() || 0;
-        cmp = dateA - dateB;
-      }
-      return sortOrder === 'desc' ? -cmp : cmp;
-    });
-
-    return result;
-  }, [journals, searchTerm, typeFilter, dateFrom, dateTo, sortBy, sortOrder]);
+  const filteredJournals = useMemo(
+    () =>
+      filterAndSortJournals(journals, {
+        searchTerm,
+        typeFilter,
+        dateFrom,
+        dateTo,
+        sortBy,
+        sortOrder,
+      }),
+    [journals, searchTerm, typeFilter, dateFrom, dateTo, sortBy, sortOrder]
+  );
 
   const hasActiveFilters = Boolean(
     (searchTerm && searchTerm.trim() !== '') ||

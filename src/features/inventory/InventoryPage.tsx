@@ -98,7 +98,11 @@ const InventoryPage: React.FC = () => {
     error,
     handleSearchChange,
     goToPage,
-  } = useProductsPaginated({ pageSize, initialSearch: searchTerm });
+  } = useProductsPaginated({
+    pageSize,
+    initialSearch: searchTerm,
+    enabled: activeView === 'products',
+  });
 
   // Bridge: MicroHeader sets searchTerm in useInventoryView;
   // useProductsPaginated handles debounced server search.
@@ -252,6 +256,14 @@ const InventoryPage: React.FC = () => {
                 </div>
                 {/* Table/Grid — right side */}
                 <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                  {activeView === 'products' && isError ? (
+                    <ErrorDisplay
+                      error={error?.message || null}
+                      onRetry={() => goToPage(page)}
+                      variant="full"
+                    />
+                  ) : (
+                    <>
                   {activeView === 'products' && (
                     <div className="mb-1.5 flex flex-wrap items-center gap-1.5 px-1">
                       <span className="text-[10px] font-bold text-slate-400">تدقيق التسعير:</span>
@@ -303,6 +315,8 @@ const InventoryPage: React.FC = () => {
                       onPageSizeChange={setPageSize}
                       pageSizeOptions={[25, 50, 100, 200]}
                     />
+                  )}
+                    </>
                   )}
                 </div>
               </div>

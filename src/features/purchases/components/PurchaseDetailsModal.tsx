@@ -1,4 +1,4 @@
-import React, { useRef, useState, useMemo } from 'react';
+import React, { Suspense, lazy, useRef, useState, useMemo } from 'react';
 import { FileText, Printer, Loader2, Building2, Table as TableIcon } from 'lucide-react';
 import Modal from '@/ui/base/Modal';
 import { usePurchaseDetails } from '../hooks';
@@ -21,7 +21,7 @@ import { InvoiceMetaCards, type PurchaseDetailInvoice } from './details/InvoiceM
 import { InvoiceItemsTable } from './details/InvoiceItemsTable';
 import { InvoiceActionToolbar } from './details/InvoiceActionToolbar';
 import { PdfCaptureHost } from '../../../core/components/PdfCaptureHost';
-import EditInvoiceModal from '../../sales/components/edit/EditInvoiceModal';
+const EditInvoiceModal = lazy(() => import('../../sales/components/edit/EditInvoiceModal'));
 
 interface PurchaseDetailsModalProps {
   invoiceId: string | null;
@@ -375,15 +375,17 @@ export const PurchaseDetailsModal: React.FC<PurchaseDetailsModalProps> = ({
 
       {/* Embedded Edit Purchase Modal */}
       {invoice && isEditModalOpen && (
-        <EditInvoiceModal
-          invoiceId={invoice.id}
-          mode="purchase"
-          isOpen={isEditModalOpen}
-          onClose={() => setIsEditModalOpen(false)}
-          onSuccess={() => {
-            setIsEditModalOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <EditInvoiceModal
+            invoiceId={invoice.id}
+            mode="purchase"
+            isOpen={isEditModalOpen}
+            onClose={() => setIsEditModalOpen(false)}
+            onSuccess={() => {
+              setIsEditModalOpen(false);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Embedded Advanced Return Modal for 1-Click Purchase Return (mounted only when opened) */}

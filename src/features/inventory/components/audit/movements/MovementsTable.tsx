@@ -1,9 +1,9 @@
 import React from 'react';
 import { CustomizableTableWrapper } from '@/ui/table-settings/TableSettingsButton';
-import { ArrowDownLeft, ArrowUpRight, ChevronLeft, Edit, FileText, Package } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, Edit, FileText, Package } from 'lucide-react';
 import { cn, formatNumberDisplay } from '../../../../../core/utils';
 import type { InventoryMovementFeedItem } from '../../../types';
-import { getDocTypeMeta, type MovementSelectedProduct } from './docTypeLabels';
+import { formatMovementDateTime, type MovementSelectedProduct } from './docTypeLabels';
 import { resolveMovementDocumentAction } from './movementDocumentUtils';
 import type { ActiveMovementDocument } from './MovementDocumentModals';
 
@@ -104,7 +104,8 @@ export const MovementsTable: React.FC<MovementsTableProps> = ({
             ) : (
               movements.map((m, idx) => {
                 const isIncoming = m.movement_type === 'in';
-                const docMeta = getDocTypeMeta(m.doc_type);
+                const isTransfer = m.movement_type === 'transfer';
+                const absQty = Math.abs(Number(m.quantity || 0));
                 const selectedProduct = buildSelectedProduct(m);
                 const docAction = resolveMovementDocumentAction({
                   reference_id: m.reference_id,
@@ -124,14 +125,7 @@ export const MovementsTable: React.FC<MovementsTableProps> = ({
                     </td>
 
                     <td className="whitespace-nowrap border border-slate-200/80 px-3 py-2.5 font-mono text-[11px] text-slate-600 dark:border-slate-800/80 dark:text-slate-400">
-                      {new Date(m.date).toLocaleString('en-GB', {
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: true,
-                      })}
+                      {formatMovementDateTime(m.date)}
                     </td>
 
                     <td className="border border-slate-200/80 px-3 py-2.5 dark:border-slate-800/80">
@@ -139,10 +133,10 @@ export const MovementsTable: React.FC<MovementsTableProps> = ({
                         <span
                           className={cn(
                             'inline-block w-fit rounded-md border px-1.5 py-0.5 text-[10px] font-black',
-                            docMeta.badge
+                            docAction.badgeClass
                           )}
                         >
-                          {docMeta.label}
+                          {docAction.badgeLabel}
                         </span>
                         {docAction.canOpenDocument && onOpenDocument ? (
                           <button
@@ -205,17 +199,21 @@ export const MovementsTable: React.FC<MovementsTableProps> = ({
                       <span
                         className={cn(
                           'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black',
-                          isIncoming
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                            : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                          isTransfer
+                            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                            : isIncoming
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
                         )}
                       >
-                        {isIncoming ? (
+                        {isTransfer ? (
+                          <ArrowLeftRight size={10} strokeWidth={3} />
+                        ) : isIncoming ? (
                           <ArrowDownLeft size={10} strokeWidth={3} />
                         ) : (
                           <ArrowUpRight size={10} strokeWidth={3} />
                         )}
-                        {isIncoming ? 'وارد' : 'صادر'}
+                        {isTransfer ? 'مناقلة' : isIncoming ? 'وارد' : 'صادر'}
                       </span>
                     </td>
 
@@ -223,11 +221,15 @@ export const MovementsTable: React.FC<MovementsTableProps> = ({
                       dir="ltr"
                       className={cn(
                         'border border-slate-200/80 px-3 py-2.5 text-left font-mono text-xs font-black dark:border-slate-800/80',
-                        isIncoming ? 'text-emerald-600' : 'text-rose-600'
+                        isTransfer
+                          ? 'text-blue-600'
+                          : isIncoming
+                            ? 'text-emerald-600'
+                            : 'text-rose-600'
                       )}
                     >
-                      {isIncoming ? '+' : '-'}
-                      {formatNumberDisplay(m.quantity)}
+                      {isTransfer ? '⇄' : isIncoming ? '+' : '-'}
+                      {formatNumberDisplay(absQty)}
                     </td>
 
                     <td

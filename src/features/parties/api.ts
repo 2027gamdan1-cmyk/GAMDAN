@@ -485,43 +485,45 @@ export const partiesApi = {
   },
 
   getTransactionDetails: async (partyId: string) => {
-    const { data: invoices, error: invError } = await supabase
-      .from('invoices')
-      .select(
-        'id, invoice_number, issue_date, total_amount, type, status, payment_method, currency_code, exchange_rate'
-      )
-      .eq('party_id', partyId)
-      .order('issue_date', { ascending: true });
-
-    if (invError) throw invError;
-
-    const { data: payments, error: payError } = await supabase
-      .from('payments')
-      .select(
-        'id, payment_number, payment_date, amount, type, notes, currency_code, exchange_rate, payment_method'
-      )
-      .eq('party_id', partyId)
-      .neq('status', 'void')
-      .is('deleted_at', null)
-      .order('payment_date', { ascending: true });
-
-    if (payError) throw payError;
-
-    const { data: journalLines, error: journalError } = await supabase
-      .from('journal_entry_lines')
-      .select(
-        `
+    const [invRes, payRes, journalRes] = await Promise.all([
+      supabase
+        .from('invoices')
+        .select(
+          'id, invoice_number, issue_date, total_amount, type, status, payment_method, currency_code, exchange_rate'
+        )
+        .eq('party_id', partyId)
+        .order('issue_date', { ascending: true }),
+      supabase
+        .from('payments')
+        .select(
+          'id, payment_number, payment_date, amount, type, notes, currency_code, exchange_rate, payment_method'
+        )
+        .eq('party_id', partyId)
+        .neq('status', 'void')
+        .is('deleted_at', null)
+        .order('payment_date', { ascending: true }),
+      supabase
+        .from('journal_entry_lines')
+        .select(
+          `
         id, description, debit_amount, credit_amount, currency_code, exchange_rate,
         journal_entries(id, entry_date, entry_number, reference_type, reference_id),
         account:accounts(id, code, type)
       `
-      )
-      .eq('party_id', partyId)
-      .is('deleted_at', null);
+        )
+        .eq('party_id', partyId)
+        .is('deleted_at', null),
+    ]);
 
-    if (journalError) throw journalError;
+    if (invRes.error) throw invRes.error;
+    if (payRes.error) throw payRes.error;
+    if (journalRes.error) throw journalRes.error;
 
-    return { invoices, payments, journalLines };
+    return {
+      invoices: invRes.data,
+      payments: payRes.data,
+      journalLines: journalRes.data,
+    };
   },
 
   // دمج طرفين مكررين ذرياً ونقل كافة الفواتير والقيود للطرف الأساسي

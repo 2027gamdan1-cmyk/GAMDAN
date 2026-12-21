@@ -3,6 +3,7 @@ import type { Product } from '../../types';
 import { useKitComponents, useKitMutations } from '../../hooks/index';
 import { Plus, Package, Trash2, Layers, X } from 'lucide-react';
 import ProductSearch from '../../../../features/sales/components/create/ProductSearch';
+import { ConfirmModal } from '../../../../ui/base/ConfirmModal';
 import { cn } from '../../../../core/utils';
 
 interface ProductKitListProps {
@@ -16,6 +17,7 @@ export const ProductKitList: React.FC<ProductKitListProps> = ({ product }) => {
     const [isAdding, setIsAdding] = useState(false);
     const [selectedProduct, setSelectedProduct] = useState<any>(null);
     const [quantity, setQuantity] = useState<number>(1);
+    const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
 
     const handleSave = async () => {
         if (!selectedProduct || quantity <= 0) return;
@@ -117,7 +119,7 @@ export const ProductKitList: React.FC<ProductKitListProps> = ({ product }) => {
                                     </td>
                                     <td className="px-2 py-1.5 text-left">
                                         <button
-                                            onClick={() => { if (window.confirm('إزالة من الباقة؟')) removeKitComponent(item.id) }}
+                                            onClick={() => { setPendingRemoveId(item.id); }}
                                             className="opacity-0 group-hover:opacity-100 p-1 text-rose-500 max-md:opacity-100 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded transition-all"
                                         >
                                             <Trash2 size={11} />
@@ -129,6 +131,19 @@ export const ProductKitList: React.FC<ProductKitListProps> = ({ product }) => {
                     </tbody>
                 </table>
             </div>
+            <ConfirmModal
+                isOpen={pendingRemoveId !== null}
+                onClose={() => { setPendingRemoveId(null); }}
+                onConfirm={() => {
+                    if (pendingRemoveId !== null) removeKitComponent(pendingRemoveId);
+                    setPendingRemoveId(null);
+                }}
+                title="إزالة مكون من الباقة"
+                message="هل أنت متأكد من إزالة هذا المكون من الباقة التجميعية؟"
+                confirmLabel="إزالة"
+                cancelLabel="إلغاء"
+                variant="danger"
+            />
         </div>
     );
 };

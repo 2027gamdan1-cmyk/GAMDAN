@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Dispatch, MouseEvent, SetStateAction } from 'react';
+import type { MouseEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../../auth/store';
 import { bondsService } from '../../bonds/service';
@@ -18,7 +18,14 @@ import { cleanStatementReversalPairs } from '../utils/statementCleanFilter';
 import { classifyStatementMovement } from '../components/statement/excel/statementExcelHelpers';
 import type { StatementBulkInvoiceModalMode } from '../components/statement/StatementBulkInvoiceModal';
 import { DEFAULT_PERIOD_START } from '../../../core/utils/dateUtils';
-import { logger } from '../../../core/utils/logger';
+import {
+  applyColorToKeys,
+  buildStatementStateKey,
+  persistRowColors,
+  readPersistedStatementState,
+  toggleIdInSet,
+  writePersistedStatementState,
+} from './statementStorageHelpers';
 
 import { DEFAULT_COMPANY_NAME_AR, DEFAULT_COMPANY_NAME_EN } from '@/core/branding';
 export type StatementPartyScope = 'all' | 'customer' | 'supplier';
@@ -36,93 +43,6 @@ interface UseStatementControllerParams {
   initialPartyId?: string | undefined;
   initialCurrency?: string | undefined;
 }
-
-interface PersistedStatementState {
-  partyId: string;
-  currency: string;
-  startDate: string;
-  endDate: string;
-}
-
-const buildStatementStateKey = (
-  companyId: string,
-  partyType: PartyType,
-  branchId?: string | null
-) =>
-  `erp_last_statement_state_${companyId}_${partyType}${branchId ? `_${branchId}` : ''}`;
-
-const readPersistedStatementState = (key: string): PersistedStatementState | null => {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<PersistedStatementState>;
-    return {
-      partyId: typeof parsed.partyId === 'string' ? parsed.partyId : '',
-      currency: typeof parsed.currency === 'string' && parsed.currency ? parsed.currency : 'ALL',
-      startDate: typeof parsed.startDate === 'string' ? parsed.startDate : '',
-      endDate: typeof parsed.endDate === 'string' ? parsed.endDate : '',
-    };
-  } catch {
-    return null;
-  }
-};
-
-const writePersistedStatementState = (key: string, state: PersistedStatementState) => {
-  try {
-    if (!state.partyId) {
-      localStorage.removeItem(key);
-    } else {
-      localStorage.setItem(key, JSON.stringify(state));
-    }
-  } catch {
-    // ignore quota errors
-  }
-};
-
-const applyColorToKeys = (
-  colorMap: Map<string, string>,
-  keys: Array<string | undefined | null>,
-  color: string | null
-) => {
-  keys.forEach(key => {
-    if (!key) return;
-    if (color) {
-      colorMap.set(key, color);
-    } else {
-      colorMap.delete(key);
-    }
-  });
-};
-
-const toggleIdInSet = (
-  setter: Dispatch<SetStateAction<Set<string>>>,
-  id: string,
-  e?: MouseEvent
-) => {
-  e?.stopPropagation();
-  setter(prev => {
-    const next = new Set(prev);
-    if (next.has(id)) {
-      next.delete(id);
-    } else {
-      next.add(id);
-    }
-    return next;
-  });
-};
-
-const persistRowColors = (storageKey: string | null, colorMap: Map<string, string>) => {
-  if (!storageKey) return;
-  try {
-    if (colorMap.size === 0) {
-      localStorage.removeItem(storageKey);
-    } else {
-      localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(colorMap.entries())));
-    }
-  } catch (err) {
-    logger.warn('StatementController', 'Failed to save statement row colors to storage', err);
-  }
-};
 
 /** Controller hook managing statement state, filtering, row coloring, printing, and exports. */
 export const useStatementController = ({

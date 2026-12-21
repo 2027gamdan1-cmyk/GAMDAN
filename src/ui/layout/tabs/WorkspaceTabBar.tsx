@@ -217,7 +217,7 @@ export const WorkspaceTabBar: React.FC = React.memo(() => {
       {/* Tabs Container */}
       <div
         ref={scrollContainerRef}
-        className="custom-scrollbar-hide flex flex-1 items-center gap-1 overflow-x-auto scroll-smooth px-1 py-0.5"
+        className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto scroll-smooth px-1 py-0.5"
       >
         {tabs.map(tab => {
           const isActive = tab.id === activeTabId;

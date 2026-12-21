@@ -1,28 +1,12 @@
 import { supabase } from '../../../lib/supabaseClient';
 import { parseError } from '../../../core/utils/errorUtils';
 import { formatLocalDate } from '../../../core/utils/dateUtils';
+import type { Database } from '../../../core/database.types';
 
-export interface FixedAsset {
-  id: string;
-  company_id: string;
-  branch_id?: string | null;
-  name: string;
-  asset_code: string;
-  category: string;
-  purchase_date: string;
-  purchase_cost: number;
-  salvage_value: number;
-  useful_life_months: number;
-  depreciation_method: string;
-  asset_account_id: string;
-  accumulated_depr_account_id: string;
-  depreciation_expense_account_id: string;
-  last_depreciation_date: string | null;
-  total_depreciated: number;
+export type FixedAssetRow = Database['public']['Tables']['fixed_assets']['Row'];
+
+export interface FixedAsset extends Omit<FixedAssetRow, 'status'> {
   status: 'active' | 'fully_depreciated' | 'disposed';
-  notes?: string | null;
-  created_at: string;
-  updated_at: string;
 }
 
 export interface CreateFixedAssetInput {
@@ -37,9 +21,15 @@ export interface CreateFixedAssetInput {
   branch_id?: string | null;
 }
 
+const toFixedAsset = (row: FixedAssetRow): FixedAsset => ({
+  ...row,
+  status:
+    row.status === 'fully_depreciated' || row.status === 'disposed' ? row.status : 'active',
+});
+
 export const fixedAssetService = {
   getAssets: async (companyId: string, branchId?: string | null): Promise<FixedAsset[]> => {
-    let query = (supabase as unknown as { from: (table: string) => any })
+    let query = supabase
       .from('fixed_assets')
       .select('*')
       .eq('company_id', companyId)
@@ -52,7 +42,7 @@ export const fixedAssetService = {
     const { data, error } = await query.order('created_at', { ascending: false });
 
     if (error) throw parseError(error);
-    return (data as unknown as FixedAsset[]) ?? [];
+    return (data ?? []).map(toFixedAsset);
   },
 
   createAsset: async (companyId: string, input: CreateFixedAssetInput): Promise<FixedAsset> => {
@@ -76,7 +66,7 @@ export const fixedAssetService = {
     }
 
     const { data, error } = await supabase
-      .from('fixed_assets' as 'accounts')
+      .from('fixed_assets')
       .insert({
         company_id: companyId,
         ...(input.branch_id ? { branch_id: input.branch_id } : {}),
@@ -90,37 +80,31 @@ export const fixedAssetService = {
         asset_account_id: assetAcc.id,
         accumulated_depr_account_id: accumAcc.id,
         depreciation_expense_account_id: expAcc.id,
-        notes: input.notes,
+        notes: input.notes ?? null,
         status: 'active',
-      } as never)
+      })
       .select()
       .single();
 
     if (error) throw parseError(error);
-    return data as unknown as FixedAsset;
+    return toFixedAsset(data);
   },
 
   postAssetDepreciation: async (assetId: string, periodDate?: string) => {
-    const { data, error } = await supabase.rpc(
-      'fn_post_asset_depreciation' as never,
-      {
-        p_asset_id: assetId,
-        p_period_date: periodDate || formatLocalDate(new Date()),
-      } as never
-    );
+    const { data, error } = await supabase.rpc('fn_post_asset_depreciation', {
+      p_asset_id: assetId,
+      p_period_date: periodDate || formatLocalDate(new Date()),
+    });
 
     if (error) throw parseError(error);
     return data;
   },
 
   runAllAssetsDepreciation: async (companyId: string, periodDate?: string) => {
-    const { data, error } = await supabase.rpc(
-      'fn_run_all_assets_depreciation' as never,
-      {
-        p_company_id: companyId,
-        p_period_date: periodDate || formatLocalDate(new Date()),
-      } as never
-    );
+    const { data, error } = await supabase.rpc('fn_run_all_assets_depreciation', {
+      p_company_id: companyId,
+      p_period_date: periodDate || formatLocalDate(new Date()),
+    });
 
     if (error) throw parseError(error);
     return data;

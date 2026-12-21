@@ -395,6 +395,26 @@ const PERSISTED_ALLOWLIST_PREFIXES = new Set([
   'user_preferences',
 ]);
 
+const SyncQueueRunner: React.FC<{ client: QueryClient }> = ({ client }) => {
+  useSyncQueue(client);
+  return null;
+};
+
+const PERSIST_DEHYDRATE_OPTIONS = {
+  shouldDehydrateQuery: (query: { state: { status: string }; queryKey: readonly unknown[] }) => {
+    if (query.state.status !== 'success') return false;
+    const rootKey = query.queryKey[0];
+    return typeof rootKey === 'string' && PERSISTED_ALLOWLIST_PREFIXES.has(rootKey);
+  },
+};
+
+const DEFAULT_PERSIST_OPTIONS = {
+  persister,
+  maxAge: QUERY_PERSIST_MAX_AGE_MS,
+  buster: QUERY_PERSIST_BUSTER,
+  dehydrateOptions: PERSIST_DEHYDRATE_OPTIONS,
+};
+
 export const ReactQueryProvider: React.FC<ReactQueryProviderProps> = ({ children, client }) => {
   // Single shared client + persister instance. This is THE client used by the
   // whole app (and by src/features/auth/store.ts on logout), so clearing it on
@@ -408,25 +428,12 @@ export const ReactQueryProvider: React.FC<ReactQueryProviderProps> = ({ children
     void del('alzhra-query-cache');
   }, []);
 
-  // Initialize sync queue
-  useSyncQueue(activeClient);
-
   return (
     <PersistQueryClientProvider
       client={activeClient}
-      persistOptions={{
-        persister,
-        maxAge: QUERY_PERSIST_MAX_AGE_MS,
-        buster: QUERY_PERSIST_BUSTER,
-        dehydrateOptions: {
-          shouldDehydrateQuery: query => {
-            if (query.state.status !== 'success') return false;
-            const rootKey = query.queryKey[0];
-            return typeof rootKey === 'string' && PERSISTED_ALLOWLIST_PREFIXES.has(rootKey);
-          },
-        },
-      }}
+      persistOptions={DEFAULT_PERSIST_OPTIONS}
     >
+      <SyncQueueRunner client={activeClient} />
       {children}
     </PersistQueryClientProvider>
   );

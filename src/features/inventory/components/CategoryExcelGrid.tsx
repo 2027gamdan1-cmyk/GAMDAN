@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Layers, Trash2, TrendingUp, AlertCircle, Package, Box, BarChart3 } from 'lucide-react';
 import { formatNumberDisplay } from '../../../core/utils';
 import { cn } from '../../../core/utils';
 import ExcelTable, { type Column } from '../../../ui/common/ExcelTable';
+import { ConfirmModal } from '../../../ui/base/ConfirmModal';
 import { useInventoryCategoryMutations } from '../hooks/index';
 
 interface Category {
@@ -21,6 +22,7 @@ interface Props {
 
 const CategoryExcelGrid: React.FC<Props> = ({ categories, onFilterProduct }) => {
   const { deleteCategory } = useInventoryCategoryMutations();
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const columns: Array<Column<Category>> = [
     {
@@ -105,7 +107,7 @@ const CategoryExcelGrid: React.FC<Props> = ({ categories, onFilterProduct }) => 
           </button>
           <button
             onClick={() => {
-              if (confirm('هل أنت متأكد من حذف هذا القسم؟')) deleteCategory(c.id);
+              setPendingDeleteId(c.id);
             }}
             className="rounded-lg border border-rose-100 bg-rose-50 p-1.5 text-rose-600 transition-colors hover:bg-rose-100 dark:border-rose-800/50 dark:bg-rose-900/30 dark:hover:bg-rose-800/50"
             title="حذف"
@@ -128,6 +130,21 @@ const CategoryExcelGrid: React.FC<Props> = ({ categories, onFilterProduct }) => 
         colorTheme="blue"
         pageSize={100}
         getRowId={c => c.id}
+      />
+      <ConfirmModal
+        isOpen={pendingDeleteId !== null}
+        onClose={() => {
+          setPendingDeleteId(null);
+        }}
+        onConfirm={() => {
+          if (pendingDeleteId !== null) deleteCategory(pendingDeleteId);
+          setPendingDeleteId(null);
+        }}
+        title="حذف القسم"
+        message="هل أنت متأكد من حذف هذا القسم؟"
+        confirmLabel="حذف"
+        cancelLabel="إلغاء"
+        variant="danger"
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { type FC, useEffect, useState } from 'react';
+import { type FC, useEffect, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   BellRing,
@@ -196,24 +196,38 @@ const AlertCardActions: FC<{
   </div>
 );
 
-const useAutoDismissProgress = (
+const useAutoDismissBar = (
   alert: LiveAlertItem,
   onDismiss: (id: string) => void
-): number => {
-  const [progress, setProgress] = useState(100);
+): { started: boolean; durationMs: number } => {
+  const [started, setStarted] = useState(false);
+  const remainingRef = useRef(
+    alert.sticky || alert.autoDismissMs <= 0
+      ? 0
+      : Math.max(0, alert.createdAt + alert.autoDismissMs - Date.now())
+  );
+
   useEffect(() => {
     if (alert.sticky || alert.autoDismissMs <= 0) return;
-    const endAt = alert.createdAt + alert.autoDismissMs;
-    const timer = window.setInterval(() => {
-      const remaining = Math.max(0, endAt - Date.now());
-      setProgress((remaining / alert.autoDismissMs) * 100);
-      if (remaining <= 0) onDismiss(alert.id);
-    }, 100);
+    const remaining = Math.max(0, alert.createdAt + alert.autoDismissMs - Date.now());
+    remainingRef.current = remaining;
+    if (remaining <= 0) {
+      onDismiss(alert.id);
+      return;
+    }
+    const raf = window.requestAnimationFrame(() => {
+      setStarted(true);
+    });
+    const timer = window.setTimeout(() => {
+      onDismiss(alert.id);
+    }, remaining);
     return () => {
-      window.clearInterval(timer);
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
     };
   }, [alert.id, alert.sticky, alert.autoDismissMs, alert.createdAt, onDismiss]);
-  return progress;
+
+  return { started, durationMs: remainingRef.current };
 };
 
 const AlertCardHeader: FC<{
@@ -257,7 +271,7 @@ const AlertMetaTags: FC<{ alertId: string; tags: string[] }> = ({ alertId, tags 
 
 const LiveAlertCard: FC<AlertCardProps> = ({ alert, onDismiss, onSnooze }) => {
   const theme = ALERT_THEMES[alert.kind];
-  const progress = useAutoDismissProgress(alert, onDismiss);
+  const { started, durationMs } = useAutoDismissBar(alert, onDismiss);
   const pulseClass = alert.sticky ? 'animate-pulse' : '';
   const showProgress = !alert.sticky && alert.autoDismissMs > 0;
 
@@ -292,8 +306,11 @@ const LiveAlertCard: FC<AlertCardProps> = ({ alert, onDismiss, onSnooze }) => {
       {showProgress && (
         <div className="h-1 w-full bg-slate-100 dark:bg-slate-800">
           <div
-            className={`h-full bg-gradient-to-l ${theme.accentBar} transition-all duration-100 ease-linear`}
-            style={{ width: `${String(progress)}%` }}
+            className={`h-full bg-gradient-to-l ${theme.accentBar} transition-[width] ease-linear`}
+            style={{
+              width: started ? '0%' : '100%',
+              transitionDuration: `${String(durationMs)}ms`,
+            }}
           />
         </div>
       )}
@@ -371,12 +388,18 @@ const useAlertReminderLoop = (
   markRepeated: (id: string) => void
 ): number => {
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const prevTickRef = useRef(nowTick);
   useEffect(() => {
     if (alertCount === 0) return;
     const id = window.setInterval(() => {
       const now = Date.now();
-      setNowTick(now);
-      const pendingUrgent = useLiveAlertsStore.getState().alerts.find(
+      const prev = prevTickRef.current;
+      prevTickRef.current = now;
+      const alerts = useLiveAlertsStore.getState().alerts;
+      if (alerts.some(a => a.snoozedUntil !== null && a.snoozedUntil > prev && a.snoozedUntil <= now)) {
+        setNowTick(now);
+      }
+      const pendingUrgent = alerts.find(
         a =>
           a.sticky &&
           a.repeatCount < MAX_REMINDER_REPEATS &&

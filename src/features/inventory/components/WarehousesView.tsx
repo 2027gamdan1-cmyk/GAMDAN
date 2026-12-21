@@ -4,6 +4,7 @@ import WarehouseDetailView from './warehouses/WarehouseDetailView';
 import WarehouseModal from './WarehouseModal';
 import { Loader2 } from 'lucide-react';
 import Button from '../../../ui/base/Button';
+import { ConfirmModal } from '../../../ui/base/ConfirmModal';
 import FullscreenContainer from '../../../ui/base/FullscreenContainer';
 import { cn } from '../../../core/utils';
 import WarehouseListHeader from './warehouses/WarehouseListHeader';
@@ -17,6 +18,7 @@ const WarehousesView: React.FC = () => {
   const [editingWarehouse, setEditingWarehouse] = useState<any | null>(null);
   const { saveWarehouse, deleteWarehouse, isSaving } = useWarehouseMutations();
   const [isMaximized, setIsMaximized] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const handleSave = (data: any) => {
     const payload = editingWarehouse ? { ...data, id: editingWarehouse.id } : data;
@@ -33,19 +35,24 @@ const WarehousesView: React.FC = () => {
   };
 
   const handleDelete = (id: string) => {
-    if (window.confirm('هل أنت متأكد من حذف هذا المستودع؟')) {
-      deleteWarehouse(
-        { id },
-        {
-          onSuccess: () => {
-            if (selectedWarehouseId === id) {
-              setSelectedWarehouseId(null);
-              setViewMode('list');
-            }
-          },
-        }
-      );
-    }
+    setPendingDeleteId(id);
+  };
+
+  const confirmDeleteWarehouse = () => {
+    if (pendingDeleteId === null) return;
+    const id = pendingDeleteId;
+    setPendingDeleteId(null);
+    deleteWarehouse(
+      { id },
+      {
+        onSuccess: () => {
+          if (selectedWarehouseId === id) {
+            setSelectedWarehouseId(null);
+            setViewMode('list');
+          }
+        },
+      }
+    );
   };
 
   const handleViewDetails = (id: string) => {
@@ -123,6 +130,18 @@ const WarehousesView: React.FC = () => {
           onSave={handleSave}
           isSaving={isSaving}
           initialData={editingWarehouse}
+        />
+        <ConfirmModal
+          isOpen={pendingDeleteId !== null}
+          onClose={() => {
+            setPendingDeleteId(null);
+          }}
+          onConfirm={confirmDeleteWarehouse}
+          title="حذف المستودع"
+          message="هل أنت متأكد من حذف هذا المستودع؟ لا يمكن التراجع عن هذه العملية."
+          confirmLabel="حذف"
+          cancelLabel="إلغاء"
+          variant="danger"
         />
       </div>
     </FullscreenContainer>

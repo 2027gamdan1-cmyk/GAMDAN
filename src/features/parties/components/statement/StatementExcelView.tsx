@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { StatementKindLegend } from './StatementKindLegend';
 import {
   ArrowDownUp,
@@ -13,7 +13,7 @@ import {
 import type { StatementMovement, StatementTransactionDetails } from '../../service';
 import type { PartyType } from '../../types';
 import { cn, formatCurrency } from '@/core/utils';
-import EditInvoiceModal from '@/features/sales/components/edit/EditInvoiceModal';
+const EditInvoiceModal = lazy(() => import('@/features/sales/components/edit/EditInvoiceModal'));
 import {
   EXCEL_COL_LETTERS,
   EXCEL_COL_TITLES,
@@ -618,16 +618,18 @@ export const StatementExcelView: React.FC<StatementExcelViewProps> = ({
       </div>
 
       {!onEditInvoice && editingInvoiceId && (
-        <EditInvoiceModal
-          invoiceId={editingInvoiceId}
-          isOpen={true}
-          onClose={() => {
-            setEditingInvoiceId(null);
-          }}
-          onSuccess={() => {
-            setEditingInvoiceId(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <EditInvoiceModal
+            invoiceId={editingInvoiceId}
+            isOpen={true}
+            onClose={() => {
+              setEditingInvoiceId(null);
+            }}
+            onSuccess={() => {
+              setEditingInvoiceId(null);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

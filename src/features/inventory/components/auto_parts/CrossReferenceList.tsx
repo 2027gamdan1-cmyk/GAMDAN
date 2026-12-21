@@ -3,6 +3,7 @@ import type { Product } from '../../types';
 import { useCrossReferences, useCrossReferenceMutations } from '../../hooks/index';
 import { Plus, Link as LinkIcon, Trash2, X } from 'lucide-react';
 import ProductSearch from '../../../../features/sales/components/create/ProductSearch';
+import { ConfirmModal } from '../../../../ui/base/ConfirmModal';
 import { cn } from '../../../../core/utils';
 
 interface CrossReferenceListProps {
@@ -17,6 +18,7 @@ export const CrossReferenceList: React.FC<CrossReferenceListProps> = ({ product 
     const [selectedProduct, setSelectedProduct] = useState<any>(null);
     const [matchQuality, setMatchQuality] = useState('exact');
     const [notes, setNotes] = useState('');
+    const [pendingRemoveId, setPendingRemoveId] = useState<string | null>(null);
 
     const getMatchQualityDetails = (quality: string) => {
         switch (quality) {
@@ -136,7 +138,7 @@ export const CrossReferenceList: React.FC<CrossReferenceListProps> = ({ product 
                                         </td>
                                         <td className="px-2 py-1.5 whitespace-nowrap text-left">
                                             <button
-                                                onClick={() => { if (window.confirm('فك الارتباط؟')) removeCrossReference(ref.id) }}
+                                                onClick={() => { setPendingRemoveId(ref.id); }}
                                                 className="opacity-0 group-hover:opacity-100 p-1 text-rose-500 max-md:opacity-100 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded transition-all"
                                             >
                                                 <Trash2 size={11} />
@@ -149,6 +151,19 @@ export const CrossReferenceList: React.FC<CrossReferenceListProps> = ({ product 
                     </tbody>
                 </table>
             </div>
+            <ConfirmModal
+                isOpen={pendingRemoveId !== null}
+                onClose={() => { setPendingRemoveId(null); }}
+                onConfirm={() => {
+                    if (pendingRemoveId !== null) removeCrossReference(pendingRemoveId);
+                    setPendingRemoveId(null);
+                }}
+                title="فك ارتباط البديل"
+                message="هل أنت متأكد من فك ارتباط هذه القطعة البديلة؟"
+                confirmLabel="فك الارتباط"
+                cancelLabel="إلغاء"
+                variant="danger"
+            />
         </div>
     );
 };

@@ -14,9 +14,9 @@ const RETURN_REASONS = [
 ];
 
 const RETURN_STATUSES = [
-    { value: 'processing', label: 'جاري المعالجة', color: 'blue', bgColor: 'bg-blue-100 dark:bg-blue-900/30', textColor: 'text-blue-700 dark:text-blue-400', icon: Clock },
-    { value: 'accepted', label: 'مقبول', color: 'green', bgColor: 'bg-green-100 dark:bg-green-900/30', textColor: 'text-green-700 dark:text-green-400', icon: Check },
-    { value: 'rejected', label: 'مرفوض', color: 'red', bgColor: 'bg-red-100 dark:bg-red-900/30', textColor: 'text-red-700 dark:text-red-400', icon: XCircle },
+    { value: 'processing', label: 'جاري المعالجة', activeBorder: 'border-blue-500', bgColor: 'bg-blue-100 dark:bg-blue-900/30', textColor: 'text-blue-700 dark:text-blue-400', icon: Clock },
+    { value: 'accepted', label: 'مقبول', activeBorder: 'border-green-500', bgColor: 'bg-green-100 dark:bg-green-900/30', textColor: 'text-green-700 dark:text-green-400', icon: Check },
+    { value: 'rejected', label: 'مرفوض', activeBorder: 'border-red-500', bgColor: 'bg-red-100 dark:bg-red-900/30', textColor: 'text-red-700 dark:text-red-400', icon: XCircle },
 ];
 
 export const ReturnDetailsStep: React.FC = () => {
@@ -70,7 +70,7 @@ export const ReturnDetailsStep: React.FC = () => {
                                         type="button"
                                         onClick={() => { setValue('status', status.value, { shouldValidate: true }); }}
                                         className={`flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all ${isSelected
-                                            ? `border-${status.color}-500 ${status.bgColor}`
+                                            ? `${status.activeBorder} ${status.bgColor}`
                                             : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                                             }`}
                                     >

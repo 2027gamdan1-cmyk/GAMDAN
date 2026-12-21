@@ -7,34 +7,42 @@ import { purchaseQuotationsApi } from '../../purchases/api/quotationsApi';
 import { useAuthStore } from '../../auth/store';
 import { useBranchFilter } from '../../branches/hooks/useBranchFilter';
 
+interface QuotationSummaryRow {
+  status: string;
+  updated_at?: string | null;
+  created_at?: string | null;
+}
+
 const QuotationSummaryWidget: React.FC = () => {
   const { user } = useAuthStore();
   const { branchId } = useBranchFilter();
   const navigate = useNavigate();
   const companyId = user?.company_id;
 
-  const { data: salesQuots, isLoading: salesLoading } = useQuery({
+  const { data: salesQuots, isLoading: salesLoading } = useQuery<{
+    data: QuotationSummaryRow[];
+  }>({
     queryKey: ['sales_quotations_summary', companyId, branchId],
-    queryFn: () =>
-      companyId
-        ? salesQuotationsApi.getQuotations(companyId, branchId)
-        : Promise.resolve({ data: [], error: null }),
-    enabled: !!companyId,
+    queryFn: async () => {
+      if (!companyId) return { data: [] };
+      const res = await salesQuotationsApi.getQuotationsSummary(companyId, branchId);
+      return { data: (res.data ?? []) as QuotationSummaryRow[] };
+    },
+    enabled: Boolean(companyId),
+    staleTime: 2 * 60 * 1000,
   });
 
   const { data: purchaseQuots, isLoading: purchaseLoading } = useQuery<{
-    data: Array<Record<string, unknown>>;
-    error: unknown;
+    data: QuotationSummaryRow[];
   }>({
     queryKey: ['purchase_quotations_summary', companyId, branchId],
-    queryFn: () =>
-      companyId
-        ? (purchaseQuotationsApi.getQuotations(companyId, branchId) as unknown as Promise<{
-            data: Array<Record<string, unknown>>;
-            error: unknown;
-          }>)
-        : Promise.resolve({ data: [], error: null }),
-    enabled: !!companyId,
+    queryFn: async () => {
+      if (!companyId) return { data: [] };
+      const res = await purchaseQuotationsApi.getQuotationsSummary(companyId, branchId);
+      return { data: (res.data ?? []) as QuotationSummaryRow[] };
+    },
+    enabled: Boolean(companyId),
+    staleTime: 2 * 60 * 1000,
   });
 
   const salesStats = React.useMemo(() => {

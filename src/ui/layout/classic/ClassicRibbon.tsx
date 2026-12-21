@@ -9,7 +9,7 @@ interface ClassicRibbonProps {
 }
 
 const ClassicRibbon: React.FC<ClassicRibbonProps> = ({ groups, activePath, onNavigate }) => (
-  <div className="classic-ribbon no-print overflow-x-auto custom-scrollbar-hide">
+  <div className="classic-ribbon no-print overflow-x-auto no-scrollbar">
     <div className="flex items-stretch px-1 py-1">
       {groups.map(group => (
         <section key={group.id} className="classic-ribbon-group" aria-label={group.label}>

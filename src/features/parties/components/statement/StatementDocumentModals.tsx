@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/strict-boolean-expressions */
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BondVoucherModal } from '../../../bonds/components/BondVoucherModal';
 import type { Bond } from '../../../bonds/types';
 import InvoiceDetailsModal from '../../../sales/components/details/InvoiceDetailsModal';
-import EditInvoiceModal from '../../../sales/components/edit/EditInvoiceModal';
+
+const EditInvoiceModal = lazy(() => import('../../../sales/components/edit/EditInvoiceModal'));
 
 interface StatementDocumentModalsProps {
   activeInvoiceId: string | null;
@@ -35,15 +36,17 @@ export const StatementDocumentModals: React.FC<StatementDocumentModalsProps> = (
 
       {/* Direct Invoice Edit Modal */}
       {editingInvoiceId && onCloseEditInvoiceModal && (
-        <EditInvoiceModal
-          invoiceId={editingInvoiceId}
-          isOpen={true}
-          onClose={onCloseEditInvoiceModal}
-          onSuccess={() => {
-            onEditInvoiceSuccess?.();
-            onCloseEditInvoiceModal();
-          }}
-        />
+        <Suspense fallback={null}>
+          <EditInvoiceModal
+            invoiceId={editingInvoiceId}
+            isOpen={true}
+            onClose={onCloseEditInvoiceModal}
+            onSuccess={() => {
+              onEditInvoiceSuccess?.();
+              onCloseEditInvoiceModal();
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Bond Voucher Modal */}

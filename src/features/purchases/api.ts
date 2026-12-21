@@ -8,6 +8,11 @@ import { treasuryApi } from '../accounting/api/treasuryApi';
 import type { MatchedInvoiceItem, SearchInvoiceResultRow } from '@/core/types/invoiceSearch';
 import { optArg } from '@/core/utils/rpcArgs';
 import { broadcastCrossBranchActivity } from '@/features/branches/api';
+import {
+  findDuplicateByInvoiceNumber,
+  findDuplicateBySupplierDateTotal,
+  type DuplicatePurchaseInvoiceCandidate,
+} from './api/duplicateCheck';
 
 type PurchaseItem = CreatePurchaseDTO['items'][number];
 interface PurchaseItemPayload {
@@ -61,82 +66,7 @@ const requireText = (value: string | null | undefined, field: string): string =>
   if (!hasText(value)) throw new Error(`${field} is required`);
   return value;
 };
-const asError = (error: unknown): Error => {
-  if (error instanceof Error) return error;
-  if (typeof error === 'object' && error !== null && 'message' in error) {
-    return new Error(String((error as { message?: unknown }).message));
-  }
-  return new Error(String(error));
-};
 
-interface DuplicatePurchaseInvoiceCandidate {
-  id: string;
-  invoice_number: string | null;
-  issue_date: string;
-  total_amount: number | null;
-  total_document_amount: number | null;
-  currency_code: string | null;
-  party: { name: string | null } | null;
-}
-
-const DUPLICATE_PURCHASE_SELECT =
-  'id, invoice_number, issue_date, total_amount, total_document_amount, currency_code, party:party_id(name)';
-
-const findDuplicateByInvoiceNumber = async (
-  companyId: string,
-  trimmedInvNum: string,
-  branchId?: string | null
-): Promise<{ reason: 'number'; invoice: DuplicatePurchaseInvoiceCandidate } | null> => {
-  let query = supabase
-    .from('invoices')
-    .select(DUPLICATE_PURCHASE_SELECT)
-    .eq('company_id', companyId)
-    .eq('type', 'purchase')
-    .eq('invoice_number', trimmedInvNum)
-    .neq('status', 'void')
-    .neq('status', 'cancelled')
-    .is('deleted_at', null);
-  if (hasText(branchId)) {
-    query = query.eq('branch_id', branchId);
-  }
-  const { data: numMatches } = await query.limit(1);
-  if (numMatches !== null && numMatches.length > 0) {
-    return {
-      reason: 'number',
-      invoice: numMatches[0] as unknown as DuplicatePurchaseInvoiceCandidate,
-    };
-  }
-  return null;
-};
-
-const findDuplicateBySupplierDateTotal = async (
-  companyId: string,
-  supplierId: string,
-  issueDate: string,
-  grandTotal: number,
-  branchId?: string | null
-): Promise<{ reason: 'supplier_date_total'; invoice: DuplicatePurchaseInvoiceCandidate } | null> => {
-  let query = supabase
-    .from('invoices')
-    .select(DUPLICATE_PURCHASE_SELECT)
-    .eq('company_id', companyId)
-    .eq('type', 'purchase')
-    .eq('party_id', supplierId)
-    .eq('issue_date', issueDate)
-    .neq('status', 'void')
-    .neq('status', 'cancelled')
-    .is('deleted_at', null);
-  if (hasText(branchId)) {
-    query = query.eq('branch_id', branchId);
-  }
-  const { data: sameDayMatches } = await query.limit(20);
-  const candidates = (sameDayMatches ?? []) as unknown as DuplicatePurchaseInvoiceCandidate[];
-  const matched = candidates.find(row => {
-    const docAmt = row.total_document_amount ?? row.total_amount ?? 0;
-    return Math.abs(docAmt - grandTotal) <= 0.05;
-  });
-  return matched !== undefined ? { reason: 'supplier_date_total', invoice: matched } : null;
-};
 const warehousePayload = (
   warehouseId: string | null | undefined
 ): Pick<PurchaseItemPayload, 'warehouse_id'> =>
@@ -304,7 +234,7 @@ export const purchasesApi = {
       p_offset: params.offset ?? 0,
     });
 
-    if (error) throw asError(parseError(error));
+    if (error) throw parseError(error);
     // `matched_items` is a jsonb column on the RPC contract; the API layer
     // exposes it as the typed MatchedInvoiceItem[] the search views consume.
     return (data ?? []).map(row => ({
@@ -389,7 +319,7 @@ export const purchasesApi = {
       ...(payload.paidAmount != null ? { p_paid_amount: payload.paidAmount } : {}),
     });
 
-    if (error) throw asError(parseError(error));
+    if (error) throw parseError(error);
     return data;
   },
 
@@ -398,7 +328,7 @@ export const purchasesApi = {
       ...buildPurchaseParams(companyId, userId, data),
       p_idempotency_key: data.idempotencyKey || `pur_${Date.now()}_${crypto.randomUUID()}`,
     });
-    if (error) throw asError(parseError(error));
+    if (error) throw parseError(error);
 
     // إعادة إرسال ناجحة: الخادم أعاد الفاتورة الأصلية — لا بث «فاتورة جديدة» مكرر
     if (isIdempotentReplay(result)) {
@@ -435,7 +365,7 @@ export const purchasesApi = {
       ...buildReturnParams(companyId, userId, data),
       p_idempotency_key: data.idempotencyKey || `pur_ret_${Date.now()}_${crypto.randomUUID()}`,
     });
-    if (error) throw asError(parseError(error));
+    if (error) throw parseError(error);
     return result;
   },
 
@@ -467,7 +397,7 @@ export const purchasesApi = {
         companyId,
         paymentData.branchId
       );
-      if (cashboxError !== null) throw asError(parseError(cashboxError));
+      if (cashboxError !== null) throw parseError(cashboxError);
       const targetCurrency = (paymentData.currencyCode ?? 'SAR').trim().toUpperCase();
       const matchingBoxes = (cashboxes ?? []).filter(
         cb =>
@@ -513,7 +443,7 @@ export const purchasesApi = {
       ...(hasText(paymentData.branchId) ? { p_branch_id: paymentData.branchId } : {}),
     });
     // [FIX] سابقاً كان خطأ الـ RPC يعود كقيمة بدون رمي → نجاح وهمي في الواجهة
-    if (error !== null) throw asError(parseError(error));
+    if (error !== null) throw parseError(error);
     return { data, error: null };
   },
 
@@ -578,7 +508,7 @@ export const purchasesApi = {
 
   deletePurchase: async (id: string) => {
     const { data, error } = await supabase.rpc('void_invoice', { p_invoice_id: id });
-    if (error) throw asError(parseError(error));
+    if (error) throw parseError(error);
     return { data, error: null };
   },
 };

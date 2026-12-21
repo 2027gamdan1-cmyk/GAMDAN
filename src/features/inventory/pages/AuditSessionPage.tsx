@@ -17,7 +17,10 @@ import { useProductMutations, useSearchProducts } from '../hooks/useProducts';
 import { useInventorySession } from '../hooks/useInventorySession';
 import { useAuditSessionForm } from '../hooks/useAuditSessionForm';
 import { useAuditItemActions } from '../hooks/useAuditItemActions';
-import { useAuditProductCreation } from '../hooks/useAuditProductCreation';
+import {
+  buildInitialProductFromQuery,
+  useAuditProductCreation,
+} from '../hooks/useAuditProductCreation';
 import { useAuditProgressPersistence } from '../hooks/useAuditProgressPersistence';
 import { useAuthStore } from '../../auth/store';
 import { useWorkspaceTabStore } from '../../../core/store/workspaceTabStore';
@@ -27,7 +30,7 @@ import { itemProductId } from '../utils/auditItemHelpers';
 import { AuditSessionLayout } from '../components/audit/AuditSessionLayout';
 import type { AuditStatusFilter } from '../components/audit/AuditItemsTable';
 import type { SearchResultProduct } from '../services/productSearchService';
-import type { Product, ProductFormData } from '../types';
+import type { ProductFormData } from '../types';
 import Button from '../../../ui/base/Button';
 
 const isManagementRole = (role: string | undefined): boolean =>
@@ -292,17 +295,10 @@ const AuditSessionPageInner: React.FC<{ sessionId: string | undefined }> = ({ se
     });
   }, [sessionId, saveNowAsync, populateWarehouseItems]);
 
-  const newProductInitialData = useMemo(() => {
-    const trimmed = actions.filter.trim();
-    if (trimmed === '') return null;
-    const isBarcode = /^\d{6,}$/.test(trimmed);
-    return {
-      name: isBarcode ? '' : trimmed,
-      name_ar: isBarcode ? '' : trimmed,
-      barcode: isBarcode ? trimmed : '',
-      sku: isBarcode ? '' : trimmed,
-    } as unknown as Product;
-  }, [actions.filter]);
+  const newProductInitialData = useMemo(
+    () => buildInitialProductFromQuery(actions.filter),
+    [actions.filter]
+  );
 
   const handleCreateProduct = useCallback(
     (formData: ProductFormData): void => {
