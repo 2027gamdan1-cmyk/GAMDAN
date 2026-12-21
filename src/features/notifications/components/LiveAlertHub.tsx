@@ -314,7 +314,7 @@ const UrgentBeaconBar: FC<{
       dir="rtl"
       className="no-print fixed left-0 right-0 top-0 z-[360] flex items-center justify-center gap-3 bg-gradient-to-l from-amber-500 via-orange-600 to-indigo-600 px-3 py-1.5 text-white shadow-lg"
     >
-      <span className="flex h-2.5 w-2.5 shrink-0">
+      <span className="relative flex h-2.5 w-2.5 shrink-0">
         <span className="absolute inline-flex h-2.5 w-2.5 animate-ping rounded-full bg-white opacity-80" />
         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
       </span>

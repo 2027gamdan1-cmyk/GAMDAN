@@ -61,9 +61,9 @@ const DetailRow: FC<{ label: string; value: string; mono?: boolean; highlight?: 
 
 const resolveRouteLabel = (order: InterbranchFulfillmentOrder): string => {
   const fromWh = order.fulfilling_warehouse?.name_ar;
-  const fromBr = order.fulfilling_branch?.name_ar;
+  const fromBr = order.fulfilling_branch?.name;
   const fromLabel = fromWh ?? fromBr ?? '---';
-  const toLabel = order.selling_branch?.name_ar ?? '---';
+  const toLabel = order.selling_branch?.name ?? '---';
   return `${fromLabel} ← ${toLabel}`;
 };
 
@@ -91,7 +91,7 @@ const HandoverHeader: FC<{ shortCode: string; onClose: () => void }> = ({ shortC
       type="button"
       onClick={onClose}
       aria-label="إغلاق"
-      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800"
+      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 no-print"
     >
       <X size={16} />
     </button>
@@ -103,7 +103,7 @@ const HandoverFooter: FC<{
   isPending: boolean;
   onConfirm: () => void;
 }> = ({ canDeliver, isPending, onConfirm }) => (
-  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+  <div className="no-print flex flex-wrap items-center justify-between gap-2 pt-1">
     <button
       type="button"
       onClick={() => {
@@ -146,7 +146,10 @@ export const FulfillmentHandoverQrModal: FC<FulfillmentHandoverQrModalProps> = (
       aria-modal="true"
       className="fixed inset-0 z-[280] flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md space-y-3 rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+      <div
+        id="qr-handover-printable"
+        className="w-full max-w-md space-y-3 rounded-2xl border border-indigo-200 bg-white p-4 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+      >
         <HandoverHeader shortCode={order.id.slice(0, 8).toUpperCase()} onClose={onClose} />
         <div className="flex flex-col items-center gap-1.5 py-1">
           {qrUrl !== '' && (
@@ -166,7 +169,6 @@ export const FulfillmentHandoverQrModal: FC<FulfillmentHandoverQrModalProps> = (
           isPending={isPending}
           onConfirm={() => {
             onConfirmDelivered(order.id);
-            onClose();
           }}
         />
       </div>

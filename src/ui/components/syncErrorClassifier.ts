@@ -10,7 +10,18 @@ interface DiagnosisRule {
   diagnosis: SyncErrorDiagnosis;
 }
 
+// Ordered from most-specific (permission/duplicate/network) to broader (stock/currency/validation)
+// so e.g. `42501 insufficient_privilege` never matches `stock` and `سند صرف` never matches `currency`.
 const DIAGNOSIS_RULES: DiagnosisRule[] = [
+  {
+    keywords: ['42501', 'access_denied', 'insufficient_privilege', 'insufficient permission', 'permission', 'unauthorized', 'صلاحية'],
+    diagnosis: {
+      category: 'permission',
+      labelAr: 'نقص صلاحية',
+      adviceAr: 'حسابك لا يملك صلاحية تنفيذ هذه العملية أو انتهت الجلسة. سجّل الدخول مجدداً أو راجع المدير.',
+      badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-300',
+    },
+  },
   {
     keywords: ['network', 'fetch', 'timeout', 'econn', 'offline'],
     diagnosis: {
@@ -30,7 +41,7 @@ const DIAGNOSIS_RULES: DiagnosisRule[] = [
     },
   },
   {
-    keywords: ['stock', 'quantity', 'مخزون', 'insufficient'],
+    keywords: ['stock', 'quantity', 'insufficient stock', 'insufficient_stock', 'مخزون', 'رصيد غير كاف'],
     diagnosis: {
       category: 'stock',
       labelAr: 'نقص مخزون',
@@ -39,7 +50,7 @@ const DIAGNOSIS_RULES: DiagnosisRule[] = [
     },
   },
   {
-    keywords: ['currency', 'exchange', 'عملة', 'صرف'],
+    keywords: ['currency', 'exchange rate', 'exchange_rate', 'سعر صرف', 'عملة'],
     diagnosis: {
       category: 'currency',
       labelAr: 'خطأ عملة/صرف',
@@ -48,16 +59,7 @@ const DIAGNOSIS_RULES: DiagnosisRule[] = [
     },
   },
   {
-    keywords: ['42501', 'access_denied', 'permission', 'صلاحية'],
-    diagnosis: {
-      category: 'permission',
-      labelAr: 'نقص صلاحية',
-      adviceAr: 'حسابك لا يملك صلاحية تنفيذ هذه العملية أو انتهت الجلسة. سجّل الدخول مجدداً أو راجع المدير.',
-      badgeClass: 'bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-300',
-    },
-  },
-  {
-    keywords: ['check', 'invalid', 'null', 'required'],
+    keywords: ['check constraint', 'invalid', 'not-null', 'null value', 'required'],
     diagnosis: {
       category: 'validation',
       labelAr: 'بيانات ناقصة',
@@ -77,8 +79,9 @@ const FALLBACK_DIAGNOSIS: SyncErrorDiagnosis = {
 /**
  * Classifies offline sync dead-letter error messages into actionable Arabic guidance.
  */
-export const classifySyncError = (rawReason: string): SyncErrorDiagnosis => {
-  const msg = rawReason.toLowerCase();
+export const classifySyncError = (rawReason: string | null | undefined): SyncErrorDiagnosis => {
+  const msg = (rawReason ?? '').toLowerCase();
+  if (msg === '') return FALLBACK_DIAGNOSIS;
   const matched = DIAGNOSIS_RULES.find(rule => rule.keywords.some(kw => msg.includes(kw)));
   return matched?.diagnosis ?? FALLBACK_DIAGNOSIS;
 };

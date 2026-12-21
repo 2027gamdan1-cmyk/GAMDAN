@@ -3,6 +3,7 @@ import type { CreateInvoiceDTO, InvoiceStatus, InvoiceType, MatchedInvoiceItem }
 import { messagingService } from '../notifications/messagingService';
 import { notificationService } from '../notifications/service';
 import { formatLocalDate } from '../../core/utils/dateUtils';
+import { convertFromBaseCurrency } from '../../core/utils/currencyUtils';
 import { netUnitPrices } from '../../core/utils/invoiceDiscount';
 import { validateSalePayload, assertValid } from '../../core/utils/validationUtils';
 import { resolveStrictPaymentAccount, type RoutableAccount } from '../../core/utils/accountRouting';
@@ -77,7 +78,16 @@ export const salesService = {
             if (!foreign) return base;
             if (doc > 0) return doc;
             const rate = Number(_inv.exchange_rate) || 1;
-            return rate > 0 && rate !== 1 ? Math.round((base / rate) * 100) / 100 : base;
+            if (rate <= 0 || rate === 1) return base;
+            try {
+              return convertFromBaseCurrency({
+                amount: base,
+                currencyCode: _inv.currency_code || 'SAR',
+                exchangeRate: rate,
+              });
+            } catch {
+              return base;
+            }
           })(),
           baseTotal: Number(_inv.total_amount) || 0,
           status:
@@ -174,7 +184,16 @@ export const salesService = {
             if (exactItemsSum > 0) return Math.round(exactItemsSum * 100) / 100;
           }
           const rate = Number(r.exchange_rate) || 1;
-          return rate > 0 && rate !== 1 ? Math.round((base / rate) * 100) / 100 : base;
+          if (rate <= 0 || rate === 1) return base;
+          try {
+            return convertFromBaseCurrency({
+              amount: base,
+              currencyCode: r.currency_code || 'SAR',
+              exchangeRate: rate,
+            });
+          } catch {
+            return base;
+          }
         })(),
         baseTotal: Number(r.total_amount) || 0,
         status: r.status as InvoiceStatus,

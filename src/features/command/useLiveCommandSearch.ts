@@ -4,13 +4,14 @@ import { FileText, Package, Users } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuthStore } from '@/features/auth/store';
 import { ROUTES } from '@/core/routes/paths';
+import { convertFromBaseCurrency } from '@/core/utils/currencyUtils';
 import type { CommandAction } from './store';
 
 const MIN_QUERY_LEN = 2;
 const DEBOUNCE_MS = 260;
 
 const sanitizePattern = (raw: string): string =>
-  raw.replace(/[%_,()]/g, ' ').trim();
+  raw.replace(/[%_,()*\\:]/g, ' ').trim();
 
 const fetchProductActions = async (
   companyId: string,
@@ -18,15 +19,16 @@ const fetchProductActions = async (
   go: (path: string) => void
 ): Promise<CommandAction[]> => {
   const like = `%${term}%`;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('products')
     .select('id, name_ar, part_number, sku, brand')
     .eq('company_id', companyId)
     .is('deleted_at', null)
     .or(`name_ar.ilike.${like},part_number.ilike.${like},sku.ilike.${like},brand.ilike.${like}`)
     .limit(5);
+  if (error !== null) return [];
 
-  return (data ?? []).map(p => ({
+  return data.map(p => ({
     id: `live-prod-${p.id}`,
     title: `${p.name_ar}${p.part_number !== null && p.part_number !== '' ? ` — ${p.part_number}` : ''}`,
     section: 'الأصناف وقطع الغيار',
@@ -44,15 +46,16 @@ const fetchPartyActions = async (
   go: (path: string) => void
 ): Promise<CommandAction[]> => {
   const like = `%${term}%`;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('parties')
     .select('id, name, phone, type')
     .eq('company_id', companyId)
     .is('deleted_at', null)
     .or(`name.ilike.${like},phone.ilike.${like}`)
     .limit(5);
+  if (error !== null) return [];
 
-  return (data ?? []).map(pt => ({
+  return data.map(pt => ({
     id: `live-party-${pt.id}`,
     title: `${pt.name}${pt.phone !== null && pt.phone !== '' ? ` (${pt.phone})` : ''}`,
     section: 'العملاء والموردون',
@@ -64,26 +67,56 @@ const fetchPartyActions = async (
   }));
 };
 
+const resolveDisplayInvoiceTotal = (inv: {
+  total_amount: number;
+  total_document_amount: number | null;
+  currency_code: string;
+  exchange_rate: number | null;
+}): number => {
+  const curr = inv.currency_code.toUpperCase();
+  if (curr === 'SAR') return inv.total_amount;
+  if (inv.total_document_amount !== null && inv.total_document_amount > 0) {
+    return inv.total_document_amount;
+  }
+  const rate = inv.exchange_rate ?? 0;
+  if (rate > 0) {
+    try {
+      return convertFromBaseCurrency({ amount: inv.total_amount, currencyCode: curr, exchangeRate: rate });
+    } catch {
+      return inv.total_amount;
+    }
+  }
+  return inv.total_amount;
+};
+
 const fetchInvoiceActions = async (
   companyId: string,
   term: string,
   go: (path: string) => void
 ): Promise<CommandAction[]> => {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('invoices')
-    .select('id, invoice_number, type, total_amount, currency_code')
+    .select('id, invoice_number, type, total_amount, total_document_amount, exchange_rate, currency_code, status')
     .eq('company_id', companyId)
+    .neq('status', 'void')
     .is('deleted_at', null)
     .ilike('invoice_number', `%${term}%`)
     .limit(5);
+  if (error !== null) return [];
 
-  return (data ?? []).map(inv => {
+  return data.map(inv => {
     const isPurchase = inv.type === 'purchase' || inv.type === 'purchase_return';
-    const amt = inv.total_amount.toLocaleString('en-US');
+    const docTotal = resolveDisplayInvoiceTotal(inv);
     const invNum = inv.invoice_number ?? inv.id.slice(0, 8);
+    const hasDoc = inv.total_document_amount !== null && inv.total_document_amount > 0;
+    const hasRate = inv.exchange_rate > 0;
+    const currLabel =
+      inv.currency_code.toUpperCase() !== 'SAR' && !hasDoc && !hasRate
+        ? 'SAR'
+        : inv.currency_code;
     return {
       id: `live-inv-${inv.id}`,
-      title: `${invNum} — ${amt} ${inv.currency_code}`,
+      title: `${invNum} — ${docTotal.toLocaleString('en-US')} ${currLabel}`,
       section: 'الفواتير والمستندات',
       icon: FileText,
       keywords: invNum,
@@ -95,7 +128,7 @@ const fetchInvoiceActions = async (
 };
 
 /**
- * Live debounced global entity search for CommandPalette (Ctrl+K).
+ * Live debounced global entity search for CommandPalette (Ctrl+Shift+K).
  * Zero network cost when closed or query < 2 chars.
  */
 export const useLiveCommandSearch = (
@@ -110,8 +143,8 @@ export const useLiveCommandSearch = (
 
   useEffect(() => {
     const term = sanitizePattern(rawQuery);
+    setLiveActions([]);
     if (!isOpen || companyId === '' || term.length < MIN_QUERY_LEN) {
-      setLiveActions([]);
       setIsSearching(false);
       return;
     }

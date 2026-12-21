@@ -3,17 +3,16 @@ import { useCallback } from 'react';
 import { useNotificationStore } from '../../notifications/store';
 import { playAlertSound } from '../../notifications/alertAudioService';
 import { useLiveAlertsStore } from '../../notifications/liveAlertsStore';
-import { showDesktopNotification } from '../../notifications/desktopNotificationService';
 import { useAuthStore } from '../../auth/store';
 import { useChatStore } from '../stores/chatStore';
 
-// Cooldown so a burst of messages does not stack beeps/desktop popups.
+// Per-channel cooldown so bursts in one room don't mute other conversations.
 const NOTIFY_COOLDOWN_MS = 2500;
-let lastNotifyAt = 0;
+const lastNotifyByChannel = new Map<string, number>();
 
 /**
- * Hook for playing distinctive chat audio chime and triggering eye-catching live popups
- * + native desktop notifications for incoming chat messages.
+ * Hook for playing distinctive chat audio chime and triggering a single deduplicated
+ * live popup + notification-center entry for incoming chat messages.
  */
 export const useChatNotifications = () => {
   const playIncomingBeep = useCallback(async () => {
@@ -22,9 +21,11 @@ export const useChatNotifications = () => {
 
   const notifyIncomingMessage = useCallback(
     (senderName: string, messageText: string, conversationId?: string) => {
+      const channelKey = conversationId || 'default';
       const now = Date.now();
-      if (now - lastNotifyAt < NOTIFY_COOLDOWN_MS) return;
-      lastNotifyAt = now;
+      const prevAt = lastNotifyByChannel.get(channelKey) ?? 0;
+      if (now - prevAt < NOTIFY_COOLDOWN_MS) return;
+      lastNotifyByChannel.set(channelKey, now);
 
       const chatState = useChatStore.getState();
       const isViewingActiveChannel =
@@ -35,10 +36,11 @@ export const useChatNotifications = () => {
       if (!isViewingActiveChannel) {
         const preview =
           messageText.length > 90 ? `${messageText.slice(0, 90)}...` : messageText;
-        const targetLink = conversationId ? `#/chat/${conversationId}` : '#/chat';
+        // Route is strictly `/chat` (no `:channelId` param in App routes).
+        const targetLink = '#/chat';
 
         useLiveAlertsStore.getState().pushAlert({
-          dedupKey: `chat_${conversationId || 'channel'}_${String(Math.floor(now / 1500))}`,
+          dedupKey: `chat_${channelKey}_${String(Math.floor(now / 1500))}`,
           kind: 'chat',
           urgency: 'high',
           soundPattern: 'chat',
@@ -60,32 +62,25 @@ export const useChatNotifications = () => {
         if (user?.company_id) {
           useNotificationStore.getState().addNotification({
             companyId: user.company_id,
-            title: `💬 رسالة محادثة - ${senderName}`,
-            message: messageText,
+            title: `رسالة من ${senderName}`,
+            message: preview || 'أرسل مرفقاً أو رسالة جديدة',
             type: 'info',
             category: 'system',
-            priority: 'normal',
-            link: targetLink,
-            tag: `chat_${conversationId || 'channel'}`,
+            priority: 'high',
+            link: '/chat',
+            tag: `chat_${channelKey}`,
+            silent: true, // LiveAlertHub already played melody & OS toast!
           });
         }
       } else {
-        // Still play a gentle distinctive chime even when viewing the channel
         void playAlertSound('chat', false);
-      }
-
-      if (typeof document !== 'undefined' && document.hidden) {
-        showDesktopNotification({
-          title: `💬 رسالة جديدة من: ${senderName}`,
-          body: messageText,
-          link: conversationId ? `#/chat/${conversationId}` : '#/chat',
-          requireInteraction: true,
-          silent: true,
-        });
       }
     },
     []
   );
 
-  return { playIncomingBeep, notifyIncomingMessage };
+  return {
+    playIncomingBeep,
+    notifyIncomingMessage,
+  };
 };

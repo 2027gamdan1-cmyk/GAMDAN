@@ -1488,12 +1488,14 @@ a:focus-visible {
 
   /* Universal modal print isolation — exclude self as well as ancestors so react-to-print iframes (where the target is a direct child of body) are never hidden */
   body:has(#bond-printable-voucher) > *:not(#bond-printable-voucher):not(:has(#bond-printable-voucher)),
-  body:has(#bond-printable-voucher-isolated) > *:not(#bond-printable-voucher-isolated):not(:has(#bond-printable-voucher-isolated)) {
+  body:has(#bond-printable-voucher-isolated) > *:not(#bond-printable-voucher-isolated):not(:has(#bond-printable-voucher-isolated)),
+  body:has(#qr-handover-printable) > *:not(#qr-handover-printable):not(:has(#qr-handover-printable)) {
     display: none !important;
   }
 
   #bond-printable-voucher,
-  #bond-printable-voucher-isolated {
+  #bond-printable-voucher-isolated,
+  #qr-handover-printable {
     display: block !important;
     visibility: visible !important;
     position: static !important;

@@ -49,26 +49,27 @@ export const attachLiveSumFormula = ({
   targetRef,
   startRef,
   endRef,
-  numFmt = '#,##0.00',
+  numFmt,
 }: LiveSumFormulaParams): void => {
   // Dynamic Excel A1 coordinates require property assignment by spec.
   // eslint-disable-next-line security/detect-object-injection
   const existing = (sheet[targetRef] as XlsxCell | undefined) ?? {};
+  const { v: _dropBlank, ...rest } = existing;
   // eslint-disable-next-line security/detect-object-injection
   sheet[targetRef] = {
-    ...existing,
+    ...rest,
     t: 'n',
     f: `SUM(${startRef}:${endRef})`,
-    z: numFmt,
+    z: numFmt ?? existing.z ?? '#,##0.00',
   };
 };
 
 /**
- * Freezes header rows in Excel views so titles stay pinned while scrolling long reports.
+ * NOTE: `xlsx-js-style` does not emit OOXML `<pane ySplit="..." state="frozen"/>`.
+ * Kept as an intentional no-op API so callers never rely on broken `!freeze` metadata.
  */
-export const applyFreezeRows = (sheet: XlsxSheet, frozenRowCount: number): void => {
-  if (frozenRowCount <= 0) return;
-  sheet['!freeze'] = { xSplit: 0, ySplit: frozenRowCount };
+export const applyFreezeRows = (_sheet: XlsxSheet, _frozenRowCount: number): void => {
+  // Intentionally a no-op until migrating to a writer supporting OOXML sheetView panes (e.g. ExcelJS).
 };
 
 export interface XlsxSheet {

@@ -130,17 +130,13 @@ const SOUND_PATTERN_MAP = new Map<AlertSoundPattern, ToneStep[]>(
 
 const shouldAllowPlayback = (pattern: AlertSoundPattern, force: boolean): boolean => {
   const state = useSoundStore.getState();
-  if (!state.isSoundEnabled || !canStartWebAudio()) return false;
+  if (!state.isSoundEnabled || state.volume <= 0 || !canStartWebAudio()) return false;
+  if (!state.hasUserInteracted && !force) return false;
 
   const nowMs = Date.now();
   const lastAt = lastPlayedByPattern.get(pattern) ?? 0;
   if (!force && nowMs - lastAt < PATTERN_COOLDOWN_MS) return false;
   lastPlayedByPattern.set(pattern, nowMs);
-
-  if (!state.hasUserInteracted) {
-    if (!force) return false;
-    state.setUserInteracted();
-  }
   return true;
 };
 
@@ -156,7 +152,9 @@ export async function playAlertSound(
   try {
     const ctx = await getOrResumeContext();
     if (ctx === null) return false;
-    const vol = Math.max(0.15, Math.min(1, useSoundStore.getState().volume));
+    useSoundStore.getState().setUserInteracted();
+    const vol = Math.max(0, Math.min(1, useSoundStore.getState().volume));
+    if (vol <= 0) return false;
     const steps = SOUND_PATTERN_MAP.get(pattern) ?? [];
     const baseTime = ctx.currentTime + 0.01;
     for (const step of steps) {

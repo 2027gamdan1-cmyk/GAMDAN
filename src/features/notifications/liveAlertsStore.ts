@@ -169,7 +169,10 @@ const createLiveAlertsSlice = (
     if (existing !== undefined) return existing.id;
     const newAlert = buildLiveAlertItem(input, dedupKey);
     set(state => {
-      const next = [newAlert, ...state.alerts].slice(0, MAX_STORED_ALERTS);
+      const merged = [newAlert, ...state.alerts];
+      const sticky = merged.filter(a => a.sticky);
+      const routine = merged.filter(a => !a.sticky);
+      const next = [...sticky, ...routine.slice(0, Math.max(0, MAX_STORED_ALERTS - sticky.length))];
       syncDocumentFlash(next);
       return { alerts: next, isMinimized: false };
     });

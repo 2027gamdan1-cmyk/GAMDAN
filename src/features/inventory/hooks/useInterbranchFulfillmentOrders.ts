@@ -19,8 +19,8 @@ export interface InterbranchFulfillmentOrder {
   dispatched_at: string | null;
   invoice?: { invoice_number: string | null; party?: { name: string | null } | null } | null;
   product?: { name_ar: string | null; part_number: string | null; sku: string | null } | null;
-  selling_branch?: { name?: string | null; name_ar?: string | null } | null;
-  fulfilling_branch?: { name?: string | null; name_ar?: string | null } | null;
+  selling_branch?: { name: string | null } | null;
+  fulfilling_branch?: { name: string | null } | null;
   fulfilling_warehouse?: { name_ar: string | null } | null;
 }
 

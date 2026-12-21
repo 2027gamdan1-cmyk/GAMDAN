@@ -470,10 +470,10 @@ export function useRespondToTransferBatch() {
         void qc.invalidateQueries({ queryKey: ['dashboard_summary'] });
       }
 
-      if (user?.company_id) {
+      if (user?.company_id && vars.action !== 'cancel') {
         const isApprove = vars.action === 'approve';
         void broadcastCrossBranchActivity(user.company_id, {
-          id: `batch_resp_${Date.now()}`,
+          id: `batch_resp_${String(Date.now())}`,
           company_id: user.company_id,
           branch_id: user.branch_id ?? null,
           target_branch_id: vars.requesterBranchId ?? null,

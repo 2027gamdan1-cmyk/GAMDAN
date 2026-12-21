@@ -48,6 +48,21 @@ describe('assessRowMargin', () => {
     expect(res.status).toBe('thin');
   });
 
+  it('flags loss when selling a stocked item for 0.00', () => {
+    const res = assessRowMargin({
+      productId: 'p1',
+      quantity: 1,
+      price: 0,
+      discount: 0,
+      costPrice: 50,
+      currency: 'SAR',
+      exchangeRate: 1,
+      exchangeOperator: 'multiply',
+      showDiscount: false,
+    });
+    expect(res.status).toBe('loss');
+  });
+
   it('converts YER price back to base SAR before comparing with WAC', () => {
     const res = assessRowMargin({
       productId: 'p1',

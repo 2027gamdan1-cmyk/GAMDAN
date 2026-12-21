@@ -117,7 +117,11 @@ export const subscribeToCrossBranchActivity = (
         if (!id || isDuplicate(`${id}:${status}`)) return;
 
         const createdBy = typeof row.created_by === 'string' ? row.created_by : null;
-        if (currentUserId && createdBy === currentUserId && payload.eventType === 'INSERT') return;
+        const reviewedBy = typeof row.reviewed_by === 'string' ? row.reviewed_by : null;
+        const isInsert = payload.eventType === 'INSERT';
+        if (isInsert && currentUserId && createdBy === currentUserId) return;
+        if (!isInsert && currentUserId && reviewedBy === currentUserId) return;
+        if (!isInsert && status === 'pending') return;
 
         const requesterBranchId = typeof row.requester_branch_id === 'string' ? row.requester_branch_id : null;
         const sourceBranchId = typeof row.source_branch_id === 'string' ? row.source_branch_id : null;

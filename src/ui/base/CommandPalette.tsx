@@ -14,11 +14,14 @@ const CommandPalette: React.FC = () => {
 
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 100);
-    } else {
-      setQuery('');
-      setSelectedIndex(0);
+      const timer = window.setTimeout(() => inputRef.current?.focus(), 100);
+      return () => {
+        window.clearTimeout(timer);
+      };
     }
+    setQuery('');
+    setSelectedIndex(0);
+    return undefined;
   }, [isOpen]);
 
   const { liveActions, isSearching } = useLiveCommandSearch(isOpen, query, closePalette);
@@ -49,31 +52,39 @@ const CommandPalette: React.FC = () => {
     }, {});
   }, [filteredActions]);
 
+  const orderedActions = useMemo(
+    () => Object.values(groupedActions).flat(),
+    [groupedActions]
+  );
+
   useEffect(() => {
-    if (selectedIndex >= filteredActions.length) {
+    if (selectedIndex >= orderedActions.length || Number.isNaN(selectedIndex)) {
       setSelectedIndex(0);
     }
-  }, [filteredActions, selectedIndex]);
+  }, [orderedActions.length, selectedIndex]);
 
   // Scroll selected item into view
   useEffect(() => {
-    const selectedItem = resultsRef.current?.querySelector(`[data-index="${selectedIndex}"]`);
+    const selectedItem = resultsRef.current?.querySelector(`[data-index="${String(selectedIndex)}"]`);
     selectedItem?.scrollIntoView({ block: 'nearest' });
   }, [selectedIndex]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      closePalette();
+      return;
+    }
+    if (orderedActions.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev + 1) % filteredActions.length);
+      setSelectedIndex(prev => (prev + 1) % orderedActions.length);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setSelectedIndex(prev => (prev - 1 + filteredActions.length) % filteredActions.length);
+      setSelectedIndex(prev => (prev - 1 + orderedActions.length) % orderedActions.length);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const action = filteredActions[selectedIndex];
-      if (action) action.onSelect();
-    } else if (e.key === 'Escape') {
-      closePalette();
+      const action = orderedActions.at(selectedIndex);
+      if (action !== undefined) action.onSelect();
     }
   };
 

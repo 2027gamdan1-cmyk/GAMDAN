@@ -1,4 +1,4 @@
-import { type FC, useCallback, useEffect, useState } from 'react';
+import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertOctagon, CheckCircle2, Clock, RefreshCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuthStore } from '@/features/auth/store';
@@ -96,9 +96,11 @@ const useDeadLetterController = (
   const [items, setItems] = useState<DeadLetterItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isBusy, setIsBusy] = useState(false);
+  const reqSeqRef = useRef(0);
 
   const load = useCallback(async (): Promise<void> => {
     if (companyId === '') return;
+    const seq = ++reqSeqRef.current;
     setIsLoading(true);
     try {
       const { data, error } = await supabase.rpc('get_sync_dead_letter_queue', {
@@ -107,11 +109,13 @@ const useDeadLetterController = (
         p_limit: 80,
       });
       if (error !== null) throw error;
-      setItems(data);
+      if (seq === reqSeqRef.current) setItems(data);
     } catch {
-      showToast('تعذر تحميل سلة أخطاء المزامنة (يتطلب صلاحية إدارة)', 'error');
+      if (seq === reqSeqRef.current) {
+        showToast('تعذر تحميل سلة أخطاء المزامنة (يتطلب صلاحية إدارة)', 'error');
+      }
     } finally {
-      setIsLoading(false);
+      if (seq === reqSeqRef.current) setIsLoading(false);
     }
   }, [companyId, includeResolved, showToast]);
 
@@ -127,11 +131,7 @@ const useDeadLetterController = (
       if (error !== null) throw error;
       setItems(prev => (includeResolved ? prev.map(x => (x.id === id ? { ...x, resolved: true } : x)) : prev.filter(x => x.id !== id)));
       showToast('تم إغلاق سجل الخطأ بنجاح', 'success');
-    } catch {
-      showToast('إغلاق السجل متاح للمالك والمسؤول فقط', 'error');
-    } finally {
-      setIsBusy(false);
-    }
+    } catch { showToast('إغلاق السجل متاح للمالك والمسؤول فقط', 'error'); } finally { setIsBusy(false); }
   };
 
   return { items, isLoading, isBusy, load, resolveItem };

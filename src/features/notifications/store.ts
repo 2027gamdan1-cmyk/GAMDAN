@@ -73,7 +73,10 @@ interface NotificationState {
   notifications: AppNotification[];
   desktopEnabled: boolean;
   setDesktopEnabled: (enabled: boolean) => void;
-  addNotification: (notification: Omit<AppNotification, 'id' | 'timestamp' | 'isRead'>) => void;
+  silent?: boolean | undefined;
+  addNotification: (
+    notification: Omit<AppNotification, 'id' | 'timestamp' | 'isRead'> & { silent?: boolean }
+  ) => void;
   markAsRead: (id: string) => void;
   markAllAsRead: (companyId?: string) => void;
   clearAll: (companyId?: string) => void;
@@ -258,9 +261,11 @@ export const useNotificationStore = create<NotificationState>()(
           };
         });
 
-        // Show native Desktop / Windows Toast Notification above all apps
-        dispatchDesktopNotification(newNotif, get().desktopEnabled);
-        playPrioritySound(newNotif.priority);
+        // Show native Desktop / Windows Toast Notification above all apps (unless LiveAlertHub handles sound/OS toast)
+        if (notification.silent !== true) {
+          dispatchDesktopNotification(newNotif, get().desktopEnabled);
+          playPrioritySound(newNotif.priority);
+        }
       },
 
       getCompanyNotifications: (companyId: string) => {

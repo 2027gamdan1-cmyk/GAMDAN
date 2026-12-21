@@ -21,6 +21,9 @@ export interface AccountingExcelReportOptions {
   sumColumnIndices: number[];
 }
 
+const sanitizeSheetName = (name: string): string =>
+  name.replace(/[:\\/?*[\]]/g, ' ').trim().slice(0, 31) || 'Sheet1';
+
 const wireSumFormulas = (
   XLSX: XlsxLike,
   sheet: XlsxSheet,
@@ -31,6 +34,7 @@ const wireSumFormulas = (
   const dataEndRow = 2 + rowCount;
   const totalRowIndex = 3 + rowCount;
   for (const col of sumColumnIndices) {
+    if (col <= 0) continue; // preserve 'الإجمالي' label in column 0
     attachLiveSumFormula({
       sheet,
       targetRef: XLSX.utils.encode_cell({ r: totalRowIndex, c: col }),
@@ -81,6 +85,6 @@ export const exportAccountingTableExcel = async (
   if (hasSums) wireSumFormulas(XLSX, sheet, opts.rows.length, opts.sumColumnIndices);
   applyFreezeRows(sheet, 3);
   const wb = XLSX.utils.book_new();
-  appendSheetToWorkbook(XLSX, wb, sheet, opts.sheetName);
+  appendSheetToWorkbook(XLSX, wb, sheet, sanitizeSheetName(opts.sheetName));
   await saveWorkbookToFile(wb, opts.fileName);
 };

@@ -1,7 +1,7 @@
 import { type FC, useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Lock, Play, Printer, RefreshCcw, Wallet } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/store';
-import { useBranchFilterStore } from '@/features/branches/store';
+import { useBranchFilter } from '@/features/branches/hooks/useBranchFilter';
 import { useFeedbackStore } from '@/features/feedback/store';
 import {
   closeCashierShift,
@@ -45,7 +45,7 @@ const OpenShiftCard: FC<{
   const [yer, setYer] = useState('0');
   const [notes, setNotes] = useState('');
   return (
-    <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/20">
+    <div className="no-print rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/20">
       <div className="mb-3 flex items-center gap-2 text-sm font-black text-emerald-900 dark:text-emerald-200">
         <Play size={16} />
         <span>فتح وردية كاشير جديدة</span>
@@ -59,7 +59,7 @@ const OpenShiftCard: FC<{
         type="button"
         disabled={isBusy}
         onClick={() => {
-          void onOpen({ SAR: Number(sar) || 0, YER: Number(yer) || 0 }, notes);
+          void onOpen({ SAR: Math.max(0, Number(sar) || 0), YER: Math.max(0, Number(yer) || 0) }, notes);
         }}
         className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700 disabled:opacity-50"
       >
@@ -116,7 +116,7 @@ const CurrencyBreakdownTable: FC<{
 }> = ({ counts, countedInputs, isOpen, onChangeCounted }) => {
   const inputMap = new Map(Object.entries(countedInputs));
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--app-border)]">
+    <div className="no-print overflow-x-auto rounded-xl border border-[var(--app-border)]">
       <table className="w-full text-right text-xs">
         <thead className="bg-slate-50 text-[10px] font-black text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
           <tr>
@@ -173,7 +173,7 @@ const ShiftCardHeader: FC<{
           <span>المصروفات: {String(summary.expenses_count)}</span>
         </div>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="no-print flex items-center gap-1.5">
         <button
           type="button"
           onClick={onRefresh}
@@ -201,7 +201,7 @@ const CloseShiftBar: FC<{
   onNotesChange: (v: string) => void;
   onCloseClick: () => void;
 }> = ({ notes, isBusy, onNotesChange, onCloseClick }) => (
-  <div className="flex flex-wrap items-center gap-2">
+  <div className="no-print flex flex-wrap items-center gap-2">
     <input
       type="text"
       value={notes}
@@ -236,7 +236,8 @@ const ActiveShiftCard: FC<{
     const rawMap = new Map(Object.entries(counted));
     const entries: Array<[string, number]> = summary.counts.map(c => {
       const raw = rawMap.get(c.currency_code);
-      return [c.currency_code, raw !== undefined && raw !== '' ? Number(raw) : c.expected_cash];
+      const parsed = raw !== undefined && raw !== '' ? Number(raw) : c.expected_cash;
+      return [c.currency_code, Number.isFinite(parsed) ? Math.max(0, parsed) : c.expected_cash];
     });
     void onClose(Object.fromEntries(entries), notes);
   };
@@ -417,7 +418,7 @@ const useShiftsController = (
 };
 
 const ShiftsPanelHeader: FC = () => (
-  <div className="flex items-center gap-2.5 border-b border-[var(--app-border)] pb-3">
+  <div className="no-print flex items-center gap-2.5 border-b border-[var(--app-border)] pb-3">
     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
       <Wallet size={20} />
     </div>
@@ -434,8 +435,16 @@ const ShiftsPanelHeader: FC = () => (
 
 export const CashierShiftsPanel: FC = () => {
   const user = useAuthStore(s => s.user);
-  const activeBranchId = useBranchFilterStore(s => s.activeBranchId);
+  const { branchId: activeBranchId } = useBranchFilter();
+  const showToast = useFeedbackStore(s => s.showToast);
   const ctrl = useShiftsController(user?.company_id ?? '', user?.id, activeBranchId);
+  const inspectShift = (id: string): void => {
+    void fetchShiftLiveSummary(id)
+      .then(ctrl.setSelectedSummary)
+      .catch(() => {
+        showToast('تعذر تحميل تفاصيل الوردية', 'error');
+      });
+  };
   return (
     <div className="space-y-3 rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-4 shadow-sm">
       <ShiftsPanelHeader />
@@ -449,17 +458,22 @@ export const CashierShiftsPanel: FC = () => {
           {!ctrl.hasOpenMyShift && <OpenShiftCard onOpen={ctrl.handleOpenShift} isBusy={ctrl.isBusy} />}
           {ctrl.selectedSummary !== null && (
             <ActiveShiftCard
+              key={ctrl.selectedSummary.shift.id}
               summary={ctrl.selectedSummary}
               isBusy={ctrl.isBusy}
               onRefresh={async () => {
                 if (ctrl.selectedSummary === null) return;
-                ctrl.setSelectedSummary(await fetchShiftLiveSummary(ctrl.selectedSummary.shift.id));
+                try {
+                  ctrl.setSelectedSummary(await fetchShiftLiveSummary(ctrl.selectedSummary.shift.id));
+                } catch {
+                  showToast('تعذر تحديث ملخص الوردية', 'error');
+                }
               }}
               onClose={ctrl.handleCloseShift}
             />
           )}
           {ctrl.shifts.length > 0 && (
-            <ShiftsHistoryTable shifts={ctrl.shifts} onInspect={id => { void fetchShiftLiveSummary(id).then(ctrl.setSelectedSummary); }} />
+            <ShiftsHistoryTable shifts={ctrl.shifts} onInspect={inspectShift} />
           )}
         </>
       )}

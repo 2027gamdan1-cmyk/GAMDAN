@@ -1,4 +1,4 @@
-import { convertCurrency } from '@/core/utils/currencyUtils';
+import { convertToBaseCurrency } from '@/core/utils/currencyUtils';
 
 export type MarginStatus = 'none' | 'zero_cost' | 'loss' | 'thin' | 'healthy';
 
@@ -25,28 +25,45 @@ interface MarginInput {
 
 const THIN_MARGIN_THRESHOLD_PCT = 5;
 
-const toBaseUnitPrice = (input: MarginInput): number => {
+const toBaseUnitPrice = (input: MarginInput): number | null => {
   const qty = input.quantity > 0 ? input.quantity : 1;
   const lineDiscount = input.showDiscount ? Math.max(0, input.discount) : 0;
   const effectiveDocUnit = Math.max(0, input.price - lineDiscount / qty);
-  if (input.currency === 'SAR' || input.exchangeRate <= 0) {
+  const curr = input.currency.trim().toUpperCase();
+  if (curr === '' || curr === 'SAR') {
     return effectiveDocUnit;
+  }
+  if (input.exchangeRate <= 0) {
+    return null;
   }
   try {
-    return convertCurrency(effectiveDocUnit, input.exchangeRate, 'toBase', input.exchangeOperator);
+    return convertToBaseCurrency({
+      amount: effectiveDocUnit,
+      currencyCode: curr,
+      exchangeRate: input.exchangeRate,
+      exchangeOperator: input.exchangeOperator,
+    });
   } catch {
-    return effectiveDocUnit;
+    return null;
   }
+};
+
+const NONE_MARGIN: MarginAssessment = {
+  status: 'none',
+  marginPercent: 0,
+  unitProfitBase: 0,
+  badgeText: '',
+  badgeClass: '',
+  tooltip: '',
 };
 
 /**
  * Evaluates a sales invoice row's real-time margin against WAC cost (always in base SAR).
  */
 export const assessRowMargin = (input: MarginInput): MarginAssessment => {
-  if (input.productId === '' || input.price <= 0) {
-    return { status: 'none', marginPercent: 0, unitProfitBase: 0, badgeText: '', badgeClass: '', tooltip: '' };
-  }
+  if (input.productId === '') return NONE_MARGIN;
   if (input.costPrice <= 0) {
+    if (input.price <= 0) return NONE_MARGIN;
     return {
       status: 'zero_cost',
       marginPercent: 0,
@@ -56,11 +73,10 @@ export const assessRowMargin = (input: MarginInput): MarginAssessment => {
       tooltip: 'تكلفة الصنف (WAC) تساوي صفراً — يرجى مراجعة تكلفة الشراء لضمان دقة تقارير الأرباح',
     };
   }
-
   const unitBase = toBaseUnitPrice(input);
+  if (unitBase === null) return NONE_MARGIN;
   const unitProfitBase = unitBase - input.costPrice;
   const marginPercent = unitBase > 0 ? (unitProfitBase / unitBase) * 100 : -100;
-
   if (unitProfitBase < -0.005) {
     return {
       status: 'loss',

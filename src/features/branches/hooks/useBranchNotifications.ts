@@ -51,6 +51,9 @@ export const useBranchNotifications = (): void => {
           const involvesMyBranch =
             payload.branch_id === activeBranchId || payload.target_branch_id === activeBranchId;
           if (!involvesMyBranch) return;
+        } else if (payload.type === 'approval_request') {
+          const isCompanyWide = payload.branch_id === null || payload.branch_id === undefined;
+          if (!isCompanyWide && payload.branch_id !== activeBranchId) return;
         } else if (payload.branch_id !== activeBranchId) {
           return;
         }
@@ -99,6 +102,7 @@ export const useBranchNotifications = (): void => {
               priority: 'urgent',
               link: '/inventory',
               tag: `transfer_in_${payload.id}`,
+              silent: true,
             });
           } else {
             pushLiveAlert({
@@ -158,6 +162,7 @@ export const useBranchNotifications = (): void => {
             priority: isRequester ? 'high' : 'normal',
             link: '/inventory',
             tag: `transfer_app_${payload.id}`,
+            silent: true,
           });
           break;
         }
@@ -189,6 +194,7 @@ export const useBranchNotifications = (): void => {
             priority: 'normal',
             link: '/inventory',
             tag: `transfer_rej_${payload.id}`,
+            silent: true,
           });
           break;
         }
@@ -220,6 +226,7 @@ export const useBranchNotifications = (): void => {
             priority: 'normal',
             link: '/sales',
             tag: `sale_${payload.id}`,
+            silent: true,
           });
           break;
         }
@@ -251,6 +258,7 @@ export const useBranchNotifications = (): void => {
             priority: 'normal',
             link: '/purchases',
             tag: `purchase_${payload.id}`,
+            silent: true,
           });
           break;
         }
@@ -282,6 +290,7 @@ export const useBranchNotifications = (): void => {
             priority: 'normal',
             link: '/bonds',
             tag: `bond_${payload.id}`,
+            silent: true,
           });
           break;
         }
@@ -367,6 +376,7 @@ export const useBranchNotifications = (): void => {
               priority: 'high',
               link: '/sales',
               tag: `internal_sale_${payload.id}`,
+              silent: true,
             });
           }
           break;
@@ -403,6 +413,7 @@ export const useBranchNotifications = (): void => {
               priority: 'urgent',
               link: '/inventory',
               tag: `ful_${payload.id}`,
+              silent: true,
             });
           }
           break;
@@ -442,6 +453,7 @@ export const useBranchNotifications = (): void => {
               priority: 'urgent',
               link: '/daily-reconciliation',
               tag: `apr_${payload.id}`,
+              silent: true,
             });
           }
           break;
@@ -464,7 +476,9 @@ export const useBranchNotifications = (): void => {
   );
 
   const handleActivityRef = useRef(handleActivity);
-  handleActivityRef.current = handleActivity;
+  useEffect(() => {
+    handleActivityRef.current = handleActivity;
+  }, [handleActivity]);
 
   useEffect(() => {
     if (!user?.company_id) return;
