@@ -10,12 +10,12 @@ import type { UseFormReturn } from 'react-hook-form';
 import { useFeedbackStore } from '../../feedback/store';
 import type { Product } from '../types';
 import {
-  accumulateExistingItem,
   addProductToSession,
   itemProductId,
   type AddItemToAudit,
   type AuditItems,
 } from '../utils/auditItemHelpers';
+import { firstFilled } from '../utils/valueCoercion';
 import { toCountedQuantity } from '../utils/auditQuantity';
 import type { AuditFormValues } from './useAuditSessionForm';
 
@@ -25,7 +25,11 @@ export interface UseAuditItemAdditionOptions {
   warehouseId: string | undefined;
   getValues: UseFormReturn<AuditFormValues>['getValues'];
   displayItems?: AuditItems | undefined;
+  liveQuantitiesRef?: React.RefObject<Map<string, number | null>>;
   syncItems: (items: AuditItems) => void;
+  patchServerItemId?: ((productId: string, realId: string) => void) | undefined;
+  /** يُستدعى عند اختيار صنف موجود مسبقاً للتركيز على صفّه بدل زيادة كميته تلقائياً. */
+  onFocusExistingProduct?: ((productId: string) => void) | undefined;
   addItemToAudit: AddItemToAudit;
 }
 
@@ -40,11 +44,12 @@ export interface UseAuditItemAdditionReturn {
 
 const getLiveItemsWithQuantities = (
   getValues: UseFormReturn<AuditFormValues>['getValues'],
-  displayItems?: AuditItems
+  displayItems?: AuditItems,
+  liveMap?: Map<string, number | null> | null
 ): AuditItems => {
   const formItems = getValues('items');
   if (!displayItems || displayItems.length === 0) return formItems;
-  // المطابقة بمعرّف المنتج حصراً (تجنّب التطابق الخاطئ بالفهرس بعد إدراج صنف جديد في أول القائمة).
+  // المطابقة بمعرّف المنتج حصراً (خريطة الكميات الحيّة أولاً ثم النموذج).
   const formByProductId = new Map<string, Record<string, unknown>>();
   for (const f of formItems) {
     const fid = itemProductId(f);
@@ -52,6 +57,9 @@ const getLiveItemsWithQuantities = (
   }
   return displayItems.map((item, idx) => {
     const productId = itemProductId(item);
+    if (productId !== '' && liveMap?.has(productId)) {
+      return { ...item, counted_quantity: liveMap.get(productId) ?? null };
+    }
     const matchedById = productId !== '' ? formByProductId.get(productId) : undefined;
     const byIdx = formItems.length === displayItems.length ? formItems.at(idx) : undefined;
     const matched =
@@ -74,7 +82,10 @@ export const useAuditItemAddition = ({
   warehouseId,
   getValues,
   displayItems,
+  liveQuantitiesRef,
   syncItems,
+  patchServerItemId,
+  onFocusExistingProduct,
   addItemToAudit,
 }: UseAuditItemAdditionOptions): UseAuditItemAdditionReturn => {
   const { showToast } = useFeedbackStore();
@@ -91,24 +102,57 @@ export const useAuditItemAddition = ({
   const handleAddItem = useCallback(
     (product: Product): void => {
       if (isCompleted || sessionId === undefined) return;
-      const currentItems = getLiveItemsWithQuantities(getValues, displayItemsRef.current);
+      const currentItems = getLiveItemsWithQuantities(
+        getValues,
+        displayItemsRef.current,
+        liveQuantitiesRef?.current
+      );
       addProductToSession({
         product,
         sessionId,
         warehouseId,
         items: currentItems,
         accumulateQuantity: (items, index, targetProduct) => {
-          accumulateExistingItem({ items, index, product: targetProduct, syncItems, resetSearch, showToast });
+          // منع الزيادة التلقائية الصامتة (+1) التي كانت تحوّل الكمية 2 إلى 3 أو 4
+          // عند النقر أو البحث عن صنف موجود مسبقاً. بدلاً من ذلك نركّز على صفّه للتعديل اليدوي.
+          const existing = items.at(index);
+          const pid = existing ? itemProductId(existing) : targetProduct.id;
+          const liveQty =
+            liveQuantitiesRef?.current?.has(pid) === true
+              ? liveQuantitiesRef.current.get(pid) ?? null
+              : toCountedQuantity(existing?.counted_quantity);
+          const displayName = firstFilled(targetProduct.name_ar, targetProduct.name, 'الصنف');
+          const qtyLabel = liveQty === null ? 'غير مجرود بعد' : String(liveQty);
+          resetSearch();
+          onFocusExistingProduct?.(pid);
+          showToast(
+            `الصنف "${displayName}" موجود مسبقاً في الجلسة (الكمية الحالية: ${qtyLabel}) — عدّلها يدوياً من صفّه`,
+            'info',
+            { hideAfter: 3000 }
+          );
         },
         syncItems,
         resetSearch,
         showToast,
         addItemToAudit,
+        onServerIdCreated: patchServerItemId,
         currentItemsAfterMutation: () =>
-          getLiveItemsWithQuantities(getValues, displayItemsRef.current),
+          getLiveItemsWithQuantities(getValues, displayItemsRef.current, liveQuantitiesRef?.current),
       });
     },
-    [isCompleted, sessionId, warehouseId, getValues, syncItems, resetSearch, showToast, addItemToAudit]
+    [
+      isCompleted,
+      sessionId,
+      warehouseId,
+      getValues,
+      liveQuantitiesRef,
+      syncItems,
+      patchServerItemId,
+      onFocusExistingProduct,
+      resetSearch,
+      showToast,
+      addItemToAudit,
+    ]
   );
 
   return { filter, setFilter, showResults, setShowResults, resetSearch, handleAddItem };

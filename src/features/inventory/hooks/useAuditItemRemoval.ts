@@ -27,6 +27,7 @@ export interface UseAuditItemRemovalOptions {
   getValues: UseFormReturn<AuditFormValues>['getValues'];
   displayItems?: AuditItems | undefined;
   syncItems: (items: AuditItems) => void;
+  forgetProductQuantity?: ((productId: string) => void) | undefined;
   removeItemFromAudit: RemoveItemFromAudit;
 }
 
@@ -41,6 +42,7 @@ export const useAuditItemRemoval = ({
   getValues,
   displayItems,
   syncItems,
+  forgetProductQuantity,
   removeItemFromAudit,
 }: UseAuditItemRemovalOptions): UseAuditItemRemovalReturn => {
   const [itemToDelete, setItemToDelete] = useState<AuditItemTarget | null>(null);
@@ -69,11 +71,12 @@ export const useAuditItemRemoval = ({
       currentItems,
       syncItems,
       onRemoved: () => {
+        forgetProductQuantity?.(itemToDelete.productId);
         setItemToDelete(null);
       },
       removeItemFromAudit,
     });
-  }, [itemToDelete, sessionId, getValues, syncItems, removeItemFromAudit]);
+  }, [itemToDelete, sessionId, getValues, syncItems, forgetProductQuantity, removeItemFromAudit]);
 
   return { itemToDelete, setItemToDelete, confirmRemoveItem };
 };

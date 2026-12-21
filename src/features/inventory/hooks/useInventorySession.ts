@@ -288,6 +288,27 @@ export function useInventorySession({
     // إعادة ضبط النموذج (reset) والقفز في مؤشر الحقل أثناء الكتابة.
     setItems(prev => (areAuditItemsEquivalent(prev, newItems) ? prev : newItems));
   }, []);
+  const patchItemServerId = useCallback((productId: string, realId: string) => {
+    if (!productId || !realId) return;
+    setItems(prev => {
+      let changed = false;
+      const next = prev.map(item => {
+        const key = identifierOf(item);
+        if (key !== productId) return item;
+        if (item.id === realId && item.audit_item_id === realId) return item;
+        changed = true;
+        return { ...item, id: realId, audit_item_id: realId };
+      });
+      if (changed) {
+        lastItemsRef.current = next;
+        return next;
+      }
+      return prev;
+    });
+  }, []);
+  const markDirty = useCallback(() => {
+    isDirtyRef.current = true;
+  }, []);
   const updateItemQuantity = useCallback((productId: string, quantity: number | null) => {
     setItems(prev =>
       prev.map(item =>
@@ -355,6 +376,8 @@ export function useInventorySession({
     items,
     updateItems,
     updateItemQuantity,
+    patchItemServerId,
+    markDirty,
     addItem,
     removeItem,
     clearSession,

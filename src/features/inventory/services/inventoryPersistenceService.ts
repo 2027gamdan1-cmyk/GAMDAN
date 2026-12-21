@@ -59,7 +59,9 @@ class InventoryPersistenceService {
   }
 
   /**
-   * Synchronous immediate save to sessionStorage (for page unmount / navigation)
+   * Synchronous immediate save to sessionStorage (for page unmount / navigation).
+   * Strictly scoped to `inventory_session_draft_${sessionId}` so multiple open
+   * audit tabs never overwrite each other's drafts.
    */
   saveLocalSync(draft: InventorySessionDraft) {
     if (this.saveDebounceTimer) {
@@ -72,8 +74,11 @@ class InventoryPersistenceService {
         ...draft,
         lastSavedAt: Date.now(),
       });
-      sessionStorage.setItem(this.getStorageKey(draft.sessionId), serialized);
-      sessionStorage.setItem(STORAGE_KEY, serialized);
+      const key = this.getStorageKey(draft.sessionId);
+      sessionStorage.setItem(key, serialized);
+      if (!draft.sessionId) {
+        sessionStorage.setItem(STORAGE_KEY, serialized);
+      }
       this.setStatus('saved');
     } catch (error) {
       logger.error(
@@ -85,7 +90,54 @@ class InventoryPersistenceService {
   }
 
   /**
-   * Debounced save to sessionStorage
+   * Synchronous per-item upsert into the session-scoped sessionStorage draft.
+   * Ensures every single keystroke survives instant refresh, tab switch, or
+   * asynchronous RPC completion without rebuilding the whole items list.
+   */
+  upsertLocalQuantitySync(
+    sessionId: string,
+    warehouseId: string | undefined,
+    productId: string,
+    countedQuantity: number | null
+  ) {
+    if (!sessionId || !productId) return;
+    try {
+      const key = this.getStorageKey(sessionId);
+      const raw = sessionStorage.getItem(key);
+      let draft: InventorySessionDraft;
+      if (raw) {
+        const parsed = JSON.parse(raw) as InventorySessionDraft;
+        draft =
+          parsed.sessionId === sessionId
+            ? { ...parsed, items: Array.isArray(parsed.items) ? [...parsed.items] : [] }
+            : { sessionId, items: [], lastSavedAt: Date.now(), isDirty: true };
+      } else {
+        draft = { sessionId, items: [], lastSavedAt: Date.now(), isDirty: true };
+      }
+      if (warehouseId) draft.warehouseId = warehouseId;
+
+      const idx = draft.items.findIndex(item => item.productId === productId);
+      const entry = {
+        productId,
+        countedQuantity,
+        timestamp: Date.now(),
+        synced: false,
+      };
+      if (idx >= 0) {
+        draft.items[idx] = entry;
+      } else {
+        draft.items.push(entry);
+      }
+      draft.isDirty = true;
+      draft.lastSavedAt = Date.now();
+      sessionStorage.setItem(key, JSON.stringify(draft));
+    } catch (error) {
+      logger.error('inventoryPersistenceService', 'Failed to upsert local quantity:', error);
+    }
+  }
+
+  /**
+   * Debounced save to sessionStorage (strictly session-scoped).
    */
   scheduleLocalSave(draft: InventorySessionDraft) {
     if (this.saveDebounceTimer) {
@@ -99,7 +151,9 @@ class InventoryPersistenceService {
           lastSavedAt: Date.now(),
         });
         sessionStorage.setItem(this.getStorageKey(draft.sessionId), serialized);
-        sessionStorage.setItem(STORAGE_KEY, serialized);
+        if (!draft.sessionId) {
+          sessionStorage.setItem(STORAGE_KEY, serialized);
+        }
         this.setStatus('saved');
       } catch (error) {
         logger.error('inventoryPersistenceService', 'Failed to save to sessionStorage:', error);
@@ -148,7 +202,6 @@ class InventoryPersistenceService {
         lastSavedAt: now,
       };
       sessionStorage.setItem(this.getStorageKey(draft.sessionId), JSON.stringify(updatedDraft));
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(updatedDraft));
 
       return true;
     } catch (error) {
@@ -224,8 +277,8 @@ class InventoryPersistenceService {
         isDirty: false,
       };
 
-      // Cache locally for next time
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+      // Cache locally under the session-specific key (never clobber other tabs)
+      sessionStorage.setItem(this.getStorageKey(sessionId), JSON.stringify(draft));
       this.setStatus('saved');
 
       return draft;
@@ -248,8 +301,17 @@ class InventoryPersistenceService {
     try {
       if (sessionId) {
         sessionStorage.removeItem(this.getStorageKey(sessionId));
+        // Only remove legacy global key if it belonged to this exact session
+        const legacyRaw = sessionStorage.getItem(STORAGE_KEY);
+        if (legacyRaw) {
+          const legacyParsed = JSON.parse(legacyRaw) as { sessionId?: string };
+          if (legacyParsed.sessionId === sessionId) {
+            sessionStorage.removeItem(STORAGE_KEY);
+          }
+        }
+      } else {
+        sessionStorage.removeItem(STORAGE_KEY);
       }
-      sessionStorage.removeItem(STORAGE_KEY);
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to clear session storage:', error);
     }
@@ -289,9 +351,11 @@ class InventoryPersistenceService {
     // Save to sessionStorage synchronously (consistent with scheduleLocalSave)
     try {
       const serialized = JSON.stringify({ ...draft, lastSavedAt: Date.now() });
-      // Write session-specific key first (matches scheduleLocalSave behaviour)
+      // Write session-specific key only (prevents cross-tab draft collisions)
       sessionStorage.setItem(this.getStorageKey(draft.sessionId), serialized);
-      sessionStorage.setItem(STORAGE_KEY, serialized);
+      if (!draft.sessionId) {
+        sessionStorage.setItem(STORAGE_KEY, serialized);
+      }
     } catch (error) {
       logger.error('inventoryPersistenceService', 'Failed to force save:', error);
     }

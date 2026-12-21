@@ -9,7 +9,7 @@
  *  • `useAuditProductCreation` — إنشاء منتج جديد وإضافته للجلسة.
  *  • `AuditSessionWorkspace` — العرض (إحصاءات + مرشّحات + جدول).
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useDebounce } from 'use-debounce';
@@ -26,6 +26,7 @@ import { useAuditProductCreation } from '../hooks/useAuditProductCreation';
 import { useAuditProgressPersistence } from '../hooks/useAuditProgressPersistence';
 import { useAuthStore } from '../../auth/store';
 import { calculateAuditStats } from '../utils/auditStats';
+import { itemProductId } from '../utils/auditItemHelpers';
 import { AuditSessionLayout } from '../components/audit/AuditSessionLayout';
 import type { AuditStatusFilter } from '../components/audit/AuditItemsTable';
 import type { SearchResultProduct } from '../services/productService';
@@ -61,6 +62,22 @@ const AuditSessionPage: React.FC = () => {
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [showFinalizeConfirm, setShowFinalizeConfirm] = useState(false);
   const [showAddProduct, setShowAddProduct] = useState(false);
+  const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  const focusExistingProduct = useCallback((productId: string): void => {
+    setHighlightedProductId(productId);
+    if (highlightTimerRef.current !== null) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedProductId(prev => (prev === productId ? null : prev));
+    }, 2600);
+  }, []);
 
   const session = data?.session;
   const serverItems = useMemo(() => data?.items ?? [], [data?.items]);
@@ -73,6 +90,8 @@ const AuditSessionPage: React.FC = () => {
     isRestoring,
     saveStatus,
     updateItems,
+    patchItemServerId,
+    markDirty,
     mergeWithServer,
     clearSession,
   } = useInventorySession({
@@ -87,26 +106,47 @@ const AuditSessionPage: React.FC = () => {
     getValues,
     displayItems,
     statsItems,
+    quantitiesByProductId,
     syncItemsMutation,
+    patchServerItemId,
+    recordQuantityChange,
+    forgetProductQuantity,
+    liveQuantitiesRef,
+    dirtyProductIdsRef,
     lastSyncedRef,
   } = useAuditSessionForm({
+    sessionId,
+    warehouseId,
     serverItems,
     sessionItems,
     isCompleted,
     isRestoring,
     updateItems,
+    patchItemServerId,
+    markDirty,
     mergeWithServer,
   });
 
-  const { prepareProgressItems, handleSaveProgress } = useAuditProgressPersistence({
-    sessionId,
-    isCompleted,
-    getValues,
-    displayItems,
-    serverItems,
-    updateItems,
-    lastSyncedRef,
-  });
+  const { prepareProgressItems, handleSaveProgress, scheduleAutoSaveProgress } =
+    useAuditProgressPersistence({
+      sessionId,
+      isCompleted,
+      getValues,
+      displayItems,
+      serverItems,
+      updateItems,
+      liveQuantitiesRef,
+      dirtyProductIdsRef,
+      lastSyncedRef,
+    });
+
+  const handleQuantityChange = useCallback(
+    (productId: string, quantity: number | null): void => {
+      recordQuantityChange(productId, quantity);
+      scheduleAutoSaveProgress();
+    },
+    [recordQuantityChange, scheduleAutoSaveProgress]
+  );
 
   const actions = useAuditItemActions({
     sessionId,
@@ -114,10 +154,23 @@ const AuditSessionPage: React.FC = () => {
     warehouseId,
     getValues,
     displayItems,
+    liveQuantitiesRef,
     syncItems: syncItemsMutation,
+    patchServerItemId,
+    forgetProductQuantity,
+    onFocusExistingProduct: focusExistingProduct,
     addItemToAudit,
     removeItemFromAudit,
   });
+
+  const existingProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of displayItems) {
+      const pid = itemProductId(item);
+      if (pid !== '') ids.add(pid);
+    }
+    return ids;
+  }, [displayItems]);
 
   const [debouncedFilter] = useDebounce(actions.filter, 300);
   const sessionBranchId = (session as { branch_id?: string } | undefined)?.branch_id;
@@ -181,18 +234,15 @@ const AuditSessionPage: React.FC = () => {
 
   const handleBulkAddWarehouseProducts = useCallback(async (): Promise<void> => {
     if (sessionId === undefined) return;
-    const currentItems = getValues('items');
-    if (currentItems.length > 0) {
-      const itemsToSave = prepareProgressItems();
-      if (itemsToSave.length > 0) {
-        try {
-          // [FIX] كان النداء المباشر بلا try/catch: عند الفشل يستمر التنفيذ إلى
-          // تعبئة المستودع فتضيع الكميات المكتوبة بصمت. الآن نتوقف ورسالة الخطأ
-          // تصل من الـmutation (parseError + وضع عدم الاتصال).
-          await saveAuditProgressAsync({ sessionId, items: itemsToSave });
-        } catch {
-          return;
-        }
+    const itemsToSave = prepareProgressItems();
+    if (itemsToSave.length > 0) {
+      try {
+        // [FIX] كان النداء المباشر بلا try/catch: عند الفشل يستمر التنفيذ إلى
+        // تعبئة المستودع فتضيع الكميات المكتوبة بصمت. الآن نتوقف ورسالة الخطأ
+        // تصل من الـmutation (parseError + وضع عدم الاتصال).
+        await saveAuditProgressAsync({ sessionId, items: itemsToSave });
+      } catch {
+        return;
       }
     }
     populateWarehouseItems(sessionId, {
@@ -203,7 +253,7 @@ const AuditSessionPage: React.FC = () => {
         setShowBulkConfirm(false);
       },
     });
-  }, [sessionId, getValues, prepareProgressItems, saveAuditProgressAsync, populateWarehouseItems]);
+  }, [sessionId, prepareProgressItems, saveAuditProgressAsync, populateWarehouseItems]);
 
   const newProductInitialData = useMemo(() => {
     const trimmed = actions.filter.trim();
@@ -274,6 +324,8 @@ const AuditSessionPage: React.FC = () => {
               onOpenAddProduct: () => {
                 setShowAddProduct(true);
               },
+              currentBranchId: sessionBranchId,
+              existingProductIds,
             }
       }
       workspace={{
@@ -286,9 +338,12 @@ const AuditSessionPage: React.FC = () => {
         onSelectStatusFilter: setStatusFilter,
         items: displayItems,
         register,
+        quantitiesByProductId,
+        highlightedProductId,
         debouncedFilter,
         isCompleted,
         onRemoveItem: actions.setItemToDelete,
+        onQuantityChange: handleQuantityChange,
         onSave: handleSaveProgress,
         onBackgroundClick: () => {
           actions.setShowResults(false);

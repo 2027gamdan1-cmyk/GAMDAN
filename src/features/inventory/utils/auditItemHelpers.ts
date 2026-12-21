@@ -138,6 +138,8 @@ export const addProductToSession = (options: {
   showToast: (message: string, type: 'success' | 'info', opts: { hideAfter: number }) => void;
   addItemToAudit: AddItemToAudit;
   currentItemsAfterMutation: () => AuditItems;
+  /** تثبيت معرّف الخادم للصنف الجديد دون المساس بكميته أو إعادة ضبط النموذج. */
+  onServerIdCreated?: ((productId: string, realId: string) => void) | undefined;
 }): void => {
   const { product, items, sessionId } = options;
   const existingIndex = items.findIndex(
@@ -160,6 +162,10 @@ export const addProductToSession = (options: {
       onSuccess: (result: unknown) => {
         const realId = createdItemId(result);
         if (realId === '') return;
+        if (options.onServerIdCreated) {
+          options.onServerIdCreated(product.id, realId);
+          return;
+        }
         options.syncItems(applyServerId(options.currentItemsAfterMutation(), product.id, realId));
       },
       onError: () => {

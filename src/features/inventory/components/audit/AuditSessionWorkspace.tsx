@@ -55,9 +55,12 @@ const AuditSessionSummary = ({
 export interface AuditSessionWorkspaceProps extends SummaryProps {
   items: ComponentProps<typeof AuditItemsTable>['items'];
   register: ComponentProps<typeof AuditItemsTable>['register'];
+  quantitiesByProductId?: ComponentProps<typeof AuditItemsTable>['quantitiesByProductId'];
+  highlightedProductId?: ComponentProps<typeof AuditItemsTable>['highlightedProductId'];
   debouncedFilter: string;
   isCompleted: boolean;
   onRemoveItem: (target: AuditItemTarget) => void;
+  onQuantityChange?: (productId: string, quantity: number | null) => void;
   onSave: () => void;
   /** يُستدعى عند النقر داخل المساحة لإغلاق قائمة نتائج البحث. */
   onBackgroundClick: () => void;
@@ -66,9 +69,12 @@ export interface AuditSessionWorkspaceProps extends SummaryProps {
 export const AuditSessionWorkspace = ({
   items,
   register,
+  quantitiesByProductId,
+  highlightedProductId,
   debouncedFilter,
   isCompleted,
   onRemoveItem,
+  onQuantityChange,
   onSave,
   onBackgroundClick,
   ...summary
@@ -86,11 +92,14 @@ export const AuditSessionWorkspace = ({
       <AuditItemsTable
         items={items}
         register={register}
+        quantitiesByProductId={quantitiesByProductId}
+        highlightedProductId={highlightedProductId}
         filter={debouncedFilter}
         category={summary.selectedCategory}
         statusFilter={summary.statusFilter}
         isCompleted={isCompleted}
         onRemoveItem={onRemoveItem}
+        onQuantityChange={onQuantityChange}
         onSave={onSave}
       />
     </div>

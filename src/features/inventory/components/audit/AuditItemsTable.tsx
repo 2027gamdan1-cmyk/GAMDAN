@@ -17,23 +17,262 @@ export type AuditStatusFilter = 'all' | 'discrepancy' | 'matched' | 'uncounted';
 
 interface Props {
   items: any[];
-  register: UseFormRegister<any>;
+  /** @deprecated Kept optional for backward compatibility; table is now 100% controlled by product_id. */
+  register?: UseFormRegister<any> | undefined;
+  /** خريطة الكميات المجرودة مرتبطة بمعرّف المنتج product_id (مصدر الحقيقة الوحيد). */
+  quantitiesByProductId?: Record<string, number | null> | undefined;
+  /** معرّف المنتج المراد تمييزه والتركيز على حقل كميته (عند اختيار صنف موجود مسبقاً). */
+  highlightedProductId?: string | null | undefined;
   filter: string;
   category?: string | null;
   statusFilter?: AuditStatusFilter;
   isCompleted: boolean;
   onRemoveItem?: (target: AuditItemTarget) => void;
+  onQuantityChange?: ((productId: string, quantity: number | null) => void) | undefined;
   onSave?: () => void;
 }
 
+interface AuditItemRowProps {
+  rowIndex: number;
+  productId: string;
+  rowItemId?: string | undefined;
+  product: any;
+  expectedQty: number;
+  countedQty: number | null;
+  isCompleted: boolean;
+  isHighlighted: boolean;
+  showActions: boolean;
+  onRemoveItem?: ((target: AuditItemTarget) => void) | undefined;
+  onQuantityChange?: ((productId: string, quantity: number | null) => void) | undefined;
+  onSave?: (() => void) | undefined;
+}
+
+/**
+ * صف جرد متحكَّم به بالكامل بمفتاح `product_id` (صفر اعتماد على `field.index` أو `defaultValue`).
+ * يحتفظ بنص الإدخال المحلي أثناء التركيز لمنع القفز أو فقدان الأرقام عند إعادة ترتيب الصفوف
+ * أو وصول تحديثات من الخادم/Realtime.
+ */
+const AuditItemRow = React.memo<AuditItemRowProps>(
+  ({
+    rowIndex,
+    productId,
+    rowItemId,
+    product,
+    expectedQty,
+    countedQty,
+    isCompleted,
+    isHighlighted,
+    showActions,
+    onRemoveItem,
+    onQuantityChange,
+    onSave,
+  }) => {
+    const inputRef = React.useRef<HTMLInputElement | null>(null);
+    const rowRef = React.useRef<HTMLTableRowElement | null>(null);
+    const isFocusedRef = React.useRef(false);
+    const [draftText, setDraftText] = React.useState<string>(
+      countedQty === null ? '' : String(countedQty)
+    );
+
+    // مزامنة القيمة القادمة من الخارج فقط عندما لا يكون المستخدم يكتب داخل الحقل.
+    React.useEffect(() => {
+      if (isFocusedRef.current) return;
+      const nextText = countedQty === null ? '' : String(countedQty);
+      setDraftText(prev => (prev === nextText ? prev : nextText));
+    }, [countedQty]);
+
+    // التمرير والتركيز التلقائي عند اختيار صنف موجود مسبقاً من البحث (دون زيادة كميته).
+    React.useEffect(() => {
+      if (!isHighlighted) return;
+      rowRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!isCompleted && inputRef.current) {
+        inputRef.current.focus();
+        inputRef.current.select();
+      }
+    }, [isHighlighted, isCompleted]);
+
+    const isCounted = countedQty !== null;
+    const diff = countedQty === null ? null : countedQty - expectedQty;
+
+    return (
+      <tr
+        ref={rowRef}
+        className={cn(
+          'transition-colors duration-200',
+          isHighlighted && 'ring-2 ring-inset ring-blue-500 bg-blue-50/70 dark:bg-blue-950/40',
+          !isHighlighted && !isCounted && 'bg-amber-50/30 dark:bg-amber-900/5',
+          !isHighlighted && diff !== null && diff !== 0
+            ? diff > 0
+              ? 'bg-emerald-50/40 dark:bg-emerald-900/10'
+              : 'bg-rose-50/40 dark:bg-rose-900/10'
+            : !isHighlighted && isCounted
+              ? 'hover:bg-gray-50/50 dark:hover:bg-slate-800/30'
+              : ''
+        )}
+      >
+        <td className="border-l p-2 text-center font-mono text-[10px] text-gray-400 dark:border-slate-800 sm:p-3 sm:text-[10px]">
+          {rowIndex + 1}
+        </td>
+        <td className="max-w-[140px] border-l p-2 dark:border-slate-800 sm:max-w-none sm:p-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {isCounted ? (
+              <CheckCircle2 size={12} className="shrink-0 text-emerald-500" />
+            ) : (
+              <Clock size={12} className="shrink-0 animate-pulse text-amber-400" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-black leading-tight text-gray-900 dark:text-slate-100 sm:text-sm">
+                {product?.name_ar || product?.name}
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                {product?.part_number && (
+                  <span className="rounded bg-blue-50 px-1 font-mono text-[10px] font-black uppercase tracking-tighter text-blue-600 dark:bg-blue-900/30 sm:hidden">
+                    #{product.part_number}
+                  </span>
+                )}
+                {product?.brand && (
+                  <span className="text-[10px] font-bold uppercase text-blue-500">
+                    {product.brand}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </td>
+        <td className="hidden border-l p-3 text-center font-mono font-bold text-gray-600 dark:border-slate-800 dark:text-slate-400 md:table-cell">
+          <span
+            className={cn(
+              !product?.part_number &&
+                'text-[10px] font-normal italic text-gray-300 dark:text-slate-700'
+            )}
+          >
+            {product?.part_number || 'غير متوفر'}
+          </span>
+        </td>
+        <td className="hidden border-l p-3 text-center font-mono font-bold text-gray-500 dark:border-slate-800 dark:text-slate-500 lg:table-cell">
+          {product?.size || '—'}
+        </td>
+        <td className="hidden border-l p-3 text-center dark:border-slate-800 lg:table-cell">
+          <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-600 dark:bg-teal-900/20 dark:text-teal-400">
+            {product?.category || 'عام'}
+          </span>
+        </td>
+        <td className="border-l bg-blue-50/30 p-2 text-center font-mono text-sm font-black text-blue-600 dark:border-slate-800 dark:bg-blue-900/5 dark:text-blue-400 sm:p-3 sm:text-lg">
+          {formatNumberDisplay(expectedQty)}
+        </td>
+        <td className="border-l bg-emerald-50/20 p-1 text-center dark:border-slate-800 dark:bg-emerald-900/5 sm:p-2">
+          {isCompleted ? (
+            <div className="py-1 text-center sm:py-2">
+              <span className="font-mono text-base font-black text-emerald-600 dark:text-emerald-400 sm:text-2xl">
+                {countedQty === null ? '—' : formatNumberDisplay(countedQty)}
+              </span>
+            </div>
+          ) : (
+            <input
+              ref={inputRef}
+              type="number"
+              min={0}
+              inputMode="numeric"
+              data-audit-product-id={productId}
+              aria-label={`الكمية الفعلية للصنف ${String(product?.name_ar || product?.name || '')}`}
+              value={draftText}
+              onFocus={() => {
+                isFocusedRef.current = true;
+              }}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                const raw = e.target.value;
+                setDraftText(raw);
+                const parsed = parseCountedInput(raw);
+                if (onQuantityChange && productId) {
+                  onQuantityChange(productId, parsed);
+                }
+              }}
+              onBlur={() => {
+                isFocusedRef.current = false;
+                const parsed = parseCountedInput(draftText);
+                setDraftText(parsed === null ? '' : String(parsed));
+                if (onQuantityChange && productId) {
+                  onQuantityChange(productId, parsed);
+                }
+                if (onSave) onSave();
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              className="h-10 w-full rounded-lg border border-emerald-200 bg-white text-center font-mono text-base font-black text-gray-900 shadow-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-emerald-900/50 dark:bg-slate-950 dark:text-white sm:h-14 sm:rounded-xl sm:text-2xl"
+              placeholder="0"
+            />
+          )}
+        </td>
+        <td
+          className={cn(
+            'border-l p-2 text-center font-mono text-sm font-black dark:border-slate-800 sm:p-3 sm:text-lg',
+            diff === null
+              ? 'text-gray-300 dark:text-slate-700'
+              : diff > 0
+                ? 'text-emerald-500'
+                : diff < 0
+                  ? 'text-rose-500'
+                  : 'text-gray-400'
+          )}
+        >
+          {diff !== null ? (diff > 0 ? `+${diff}` : diff) : '—'}
+        </td>
+        {showActions && onRemoveItem && (
+          <td className="p-3 text-center">
+            <button
+              type="button"
+              onClick={() => {
+                onRemoveItem({
+                  ...(rowItemId ? { id: rowItemId } : {}),
+                  productId,
+                  name: product?.name_ar || product?.name,
+                });
+              }}
+              className="rounded-lg border border-transparent p-1.5 text-rose-400 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:hover:border-rose-900/40 dark:hover:bg-rose-900/20"
+              title="إزالة من الجلسة"
+              aria-label={`إزالة ${String(product?.name_ar || product?.name || 'الصنف')} من الجلسة`}
+            >
+              <Trash2 size={14} />
+            </button>
+          </td>
+        )}
+      </tr>
+    );
+  }
+);
+AuditItemRow.displayName = 'AuditItemRow';
+
+const resolveProductId = (field: any): string =>
+  String(field?.product_id || field?.products?.id || field?.id || field?.audit_item_id || '');
+
+const resolveRowCounted = (
+  field: any,
+  productId: string,
+  quantitiesByProductId?: Record<string, number | null>
+): number | null => {
+  if (
+    quantitiesByProductId &&
+    productId !== '' &&
+    Object.prototype.hasOwnProperty.call(quantitiesByProductId, productId)
+  ) {
+    return quantitiesByProductId[productId] ?? null;
+  }
+  return toCountedQuantity(field.counted_quantity);
+};
+
 const AuditItemsTable: React.FC<Props> = ({
   items,
-  register,
+  quantitiesByProductId,
+  highlightedProductId,
   filter,
   category,
   statusFilter = 'all',
   isCompleted,
   onRemoveItem,
+  onQuantityChange,
   onSave,
 }) => {
   // [PERF-FIX] كانت التصفية والمجاميع تُحسب عند كل رسم (3 مرات على الأقل
@@ -57,8 +296,9 @@ const AuditItemsTable: React.FC<Props> = ({
           const matchesSearch = searchTokens.every(token => haystack.includes(token));
           const matchesCategory = !category || product.category === category;
 
-          // Status filter — أي قيمة غير منتهية (NaN/فراغ) تعني «غير مجرود».
-          const counted = toCountedQuantity(field.counted_quantity);
+          // Status filter — قراءة الكمية من خريطة product_id أولاً.
+          const productId = resolveProductId(field);
+          const counted = resolveRowCounted(field, productId, quantitiesByProductId);
           const isCounted = counted !== null;
           const expected = toCountedQuantity(field.expected_quantity) ?? 0;
           const isDiscrepancy = counted !== null && counted !== expected;
@@ -71,7 +311,7 @@ const AuditItemsTable: React.FC<Props> = ({
 
           return matchesSearch && matchesCategory && matchesStatus;
         }),
-    [items, filter, category, statusFilter]
+    [items, filter, category, statusFilter, quantitiesByProductId]
   );
 
   const stats = React.useMemo(() => {
@@ -82,10 +322,11 @@ const AuditItemsTable: React.FC<Props> = ({
     let discrepancyCount = 0;
 
     for (const field of filteredFields) {
+      const productId = resolveProductId(field);
       const expected = toCountedQuantity(field.expected_quantity) ?? 0;
       totalExpected += expected;
 
-      const counted = toCountedQuantity(field.counted_quantity);
+      const counted = resolveRowCounted(field, productId, quantitiesByProductId);
       if (counted === null) continue;
 
       const difference = counted - expected;
@@ -103,7 +344,7 @@ const AuditItemsTable: React.FC<Props> = ({
       pendingCount: filteredFields.length - countedCount,
       discrepancyCount,
     };
-  }, [filteredFields]);
+  }, [filteredFields, quantitiesByProductId]);
 
   const { totalExpected, totalCounted, totalDiff, countedCount, pendingCount, discrepancyCount } =
     stats;
@@ -161,160 +402,32 @@ const AuditItemsTable: React.FC<Props> = ({
           <tbody className="divide-y dark:divide-slate-800">
             {filteredFields.map((field, index) => {
               const product = field.products;
+              const productId = resolveProductId(field);
               const expectedQty = toCountedQuantity(field.expected_quantity) ?? 0;
-              const countedQty = toCountedQuantity(field.counted_quantity);
-              const isCounted = countedQty !== null;
-              const diff = countedQty === null ? null : countedQty - expectedQty;
+              const countedQty = resolveRowCounted(field, productId, quantitiesByProductId);
+              const rowItemId =
+                typeof field.id === 'string' && field.id.length > 0
+                  ? field.id
+                  : typeof field.audit_item_id === 'string' && field.audit_item_id.length > 0
+                    ? field.audit_item_id
+                    : undefined;
 
               return (
-                <tr
-                  key={field.product_id || product?.id || field.id || field.audit_item_id || `item-${index}`}
-                  className={cn(
-                    'transition-colors',
-                    !isCounted && 'bg-amber-50/30 dark:bg-amber-900/5',
-                    diff !== null && diff !== 0
-                      ? diff > 0
-                        ? 'bg-emerald-50/40 dark:bg-emerald-900/10'
-                        : 'bg-rose-50/40 dark:bg-rose-900/10'
-                      : isCounted
-                        ? 'hover:bg-gray-50/50 dark:hover:bg-slate-800/30'
-                        : ''
-                  )}
-                >
-                  <td className="border-l p-2 text-center font-mono text-[10px] text-gray-400 dark:border-slate-800 sm:p-3 sm:text-[10px]">
-                    {index + 1}
-                  </td>
-                  <td className="max-w-[140px] border-l p-2 dark:border-slate-800 sm:max-w-none sm:p-3">
-                    <div className="flex items-center gap-1.5 sm:gap-2">
-                      {isCounted ? (
-                        <CheckCircle2 size={10} className="shrink-0 text-emerald-500" />
-                      ) : (
-                        <Clock size={10} className="shrink-0 animate-pulse text-amber-400" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[10px] font-black leading-tight text-gray-900 dark:text-slate-100 sm:text-xs">
-                          {product?.name_ar || product?.name}
-                        </p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                          {product?.part_number && (
-                            <span className="rounded bg-blue-50 px-1 font-mono text-[10px] font-black uppercase tracking-tighter text-blue-600 dark:bg-blue-900/30 sm:hidden">
-                              #{product.part_number}
-                            </span>
-                          )}
-                          {product?.brand && (
-                            <span className="text-[10px] font-bold uppercase text-blue-500 sm:text-[10px]">
-                              {product.brand}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="hidden border-l p-3 text-center font-mono font-bold text-gray-600 dark:border-slate-800 dark:text-slate-400 md:table-cell">
-                    <span
-                      className={cn(
-                        !product?.part_number &&
-                          'text-[10px] font-normal italic text-gray-300 dark:text-slate-700'
-                      )}
-                    >
-                      {product?.part_number || 'غير متوفر'}
-                    </span>
-                  </td>
-                  <td className="hidden border-l p-3 text-center font-mono font-bold text-gray-500 dark:border-slate-800 dark:text-slate-500 lg:table-cell">
-                    {product?.size || '—'}
-                  </td>
-                  <td className="hidden border-l p-3 text-center dark:border-slate-800 lg:table-cell">
-                    <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-bold text-teal-600 dark:bg-teal-900/20 dark:text-teal-400">
-                      {product?.category || 'عام'}
-                    </span>
-                  </td>
-                  <td className="border-l bg-blue-50/30 p-2 text-center font-mono text-sm font-black text-blue-600 dark:border-slate-800 dark:bg-blue-900/5 dark:text-blue-400 sm:p-3 sm:text-lg">
-                    {formatNumberDisplay(expectedQty)}
-                  </td>
-                  <td className="border-l bg-emerald-50/20 p-1 text-center dark:border-slate-800 dark:bg-emerald-900/5 sm:p-2">
-                    {isCompleted ? (
-                      <div className="py-1 text-center sm:py-2">
-                        <span className="font-mono text-base font-black text-emerald-600 dark:text-emerald-400 sm:text-2xl">
-                          {countedQty === null ? '—' : formatNumberDisplay(countedQty)}
-                        </span>
-                      </div>
-                    ) : (
-                      <>
-                        <input
-                          key={`pid-${String(field.product_id || product?.id || field.index)}-${field.index}`}
-                          type="hidden"
-                          defaultValue={String(field.product_id || product?.id || '')}
-                          {...register(`items.${field.index}.product_id`)}
-                        />
-                        {field.id ? (
-                          <input
-                            key={`iid-${String(field.product_id || product?.id || field.index)}-${field.index}`}
-                            type="hidden"
-                            defaultValue={String(field.id)}
-                            {...register(`items.${field.index}.id`)}
-                          />
-                        ) : null}
-                        <input
-                          key={`qty-${String(field.product_id || product?.id || field.id || field.audit_item_id)}-${field.index}`}
-                          type="number"
-                          min={0}
-                          inputMode="numeric"
-                          aria-label={`الكمية الفعلية للصنف ${String(product?.name_ar || product?.name || '')}`}
-                          defaultValue={countedQty === null ? '' : countedQty}
-                          {...register(`items.${field.index}.counted_quantity`, {
-                            // [FIX — NaN] الحقل الفارغ كان يُرجع `NaN` (valueAsNumber)
-                            // فيظهر «NaN» في الفرق ويُرسل `null` يمسح الكمية المحفوظة.
-                            // الآن الفراغ = `null` صريح، وأي رقم صالح يبقى كما هو.
-                            setValueAs: parseCountedInput,
-                            onBlur: () => {
-                              if (onSave) onSave();
-                            },
-                          })}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') {
-                              (e.target as HTMLInputElement).blur();
-                            }
-                          }}
-                          className="h-10 w-full rounded-lg border border-emerald-200 bg-white text-center font-mono text-base font-black text-gray-900 shadow-sm outline-none transition-all focus:border-emerald-500 dark:border-emerald-900/50 dark:bg-slate-950 dark:text-white sm:h-14 sm:rounded-xl sm:text-2xl"
-                          placeholder="0"
-                        />
-                      </>
-                    )}
-                  </td>
-                  <td
-                    className={cn(
-                      'border-l p-2 text-center font-mono text-sm font-black dark:border-slate-800 sm:p-3 sm:text-lg',
-                      diff === null
-                        ? 'text-gray-300 dark:text-slate-700'
-                        : diff > 0
-                          ? 'text-emerald-500'
-                          : diff < 0
-                            ? 'text-rose-500'
-                            : 'text-gray-400'
-                    )}
-                  >
-                    {diff !== null ? (diff > 0 ? `+${diff}` : diff) : '—'}
-                  </td>
-                  {showActions && (
-                    <td className="p-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onRemoveItem({
-                            id: field.id || field.audit_item_id,
-                            productId: String(field.product_id || product?.id || ''),
-                            name: product?.name_ar || product?.name,
-                          });
-                        }}
-                        className="rounded-lg border border-transparent p-1.5 text-rose-400 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:hover:border-rose-900/40 dark:hover:bg-rose-900/20"
-                        title="إزالة من الجلسة"
-                        aria-label={`إزالة ${String(product?.name_ar || product?.name || 'الصنف')} من الجلسة`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </td>
-                  )}
-                </tr>
+                <AuditItemRow
+                  key={productId || `item-${index}`}
+                  rowIndex={index}
+                  productId={productId}
+                  rowItemId={rowItemId}
+                  product={product}
+                  expectedQty={expectedQty}
+                  countedQty={countedQty}
+                  isCompleted={isCompleted}
+                  isHighlighted={Boolean(highlightedProductId && productId === highlightedProductId)}
+                  showActions={showActions}
+                  onRemoveItem={onRemoveItem}
+                  onQuantityChange={onQuantityChange}
+                  onSave={onSave}
+                />
               );
             })}
           </tbody>

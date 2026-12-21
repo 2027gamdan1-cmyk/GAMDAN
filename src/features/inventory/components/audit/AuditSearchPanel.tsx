@@ -6,6 +6,7 @@ import React, { useState } from 'react';
 import { Database, ScanBarcode, Plus } from 'lucide-react';
 import SearchInput from '../../../../ui/components/SearchInput';
 import SearchDropdown from '../../../../ui/components/SearchDropdown';
+import { formatNumberDisplay } from '../../../../core/utils';
 
 interface Warehouse {
   id: string;
@@ -21,8 +22,18 @@ export interface SearchResult {
   brand?: string;
   alternative_numbers?: string;
   size?: string;
+  purchase_price?: number;
+  cost_price?: number;
+  sale_price?: number;
   stock_quantity?: number;
-  warehouse_distribution?: Array<{ warehouse_id: string; quantity: number }>;
+  warehouse_distribution?: Array<{
+    warehouse_id: string;
+    quantity: number;
+    warehouse_name?: string | undefined;
+    branch_id?: string | undefined;
+    branch_name?: string | undefined;
+    branch_code?: string | undefined;
+  }>;
 }
 
 interface Props {
@@ -166,60 +177,96 @@ const AuditSearchPanel: React.FC<Props> = ({
           }
           className="max-h-[60vh] overflow-hidden"
         >
-          <div className="custom-scrollbar max-h-[60vh] overflow-y-auto">
-            <table className="w-full border-collapse text-right text-xs">
-              <thead className="sticky top-0 z-20 border-b-2 border-slate-200 bg-slate-50 backdrop-blur-sm dark:border-slate-700 dark:bg-slate-800/80">
-                <tr className="font-black text-slate-900 dark:text-gray-100">
-                  <th className="border-l border-slate-200 px-4 py-3 text-start dark:border-slate-800">
+          <div className="custom-scrollbar max-h-[65vh] overflow-x-auto overflow-y-auto">
+            <table className="w-full min-w-[920px] border-collapse text-right text-sm">
+              <thead className="sticky top-0 z-20 border-b-2 border-slate-200 bg-sky-100 backdrop-blur-sm dark:border-slate-700 dark:bg-slate-800">
+                <tr className="text-xs font-black text-slate-900 dark:text-gray-100 sm:text-[13px]">
+                  <th className="min-w-[240px] border-l border-slate-200 px-3 py-2.5 text-start dark:border-slate-700">
                     اسم القطعة
                   </th>
-                  <th className="w-[120px] border-l border-slate-200 px-4 py-3 dark:border-slate-800">
+                  <th className="w-[125px] border-l border-slate-200 px-2.5 py-2.5 text-center dark:border-slate-700">
                     رقم القطعة
                   </th>
-                  <th className="w-[100px] border-l border-slate-200 px-4 py-3 text-center dark:border-slate-800">
+                  <th className="w-[100px] border-l border-slate-200 px-2.5 py-2.5 text-center dark:border-slate-700">
                     الماركة
                   </th>
-                  <th className="w-[80px] border-l border-slate-200 px-4 py-3 text-center dark:border-slate-800">
+                  <th className="w-[80px] border-l border-slate-200 px-2 py-2.5 text-center dark:border-slate-700">
                     المقاس
                   </th>
-                  <th className="w-[150px] border-l border-slate-200 px-4 py-3 dark:border-slate-800">
-                    الأرقام البديلة
+                  <th className="w-[120px] border-l border-slate-200 px-2.5 py-2.5 text-center dark:border-slate-700">
+                    الفرع
                   </th>
-                  <th className="w-[110px] px-4 py-3 text-center">مخزون المستودع</th>
+                  <th className="w-[105px] border-l border-slate-200 bg-emerald-50/80 px-2.5 py-2.5 text-center text-emerald-800 dark:border-slate-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    الكمية الموجودة
+                  </th>
+                  <th className="w-[100px] border-l border-slate-200 bg-amber-50/80 px-2.5 py-2.5 text-center text-amber-800 dark:border-slate-700 dark:bg-amber-950/50 dark:text-amber-300">
+                    سعر الشراء
+                  </th>
+                  <th className="w-[100px] bg-blue-50/80 px-2.5 py-2.5 text-center text-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
+                    سعر البيع
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {searchResults?.map(p => (
-                  <tr
-                    key={p.id}
-                    onClick={() => {
-                      onAddItem(p);
-                      setDropdownOpen(false);
-                    }}
-                    className="group cursor-pointer bg-[var(--app-surface)] transition-colors hover:bg-blue-50 dark:hover:bg-blue-500/10"
-                  >
-                    <td className="border-l border-slate-100 px-4 py-3 text-start font-bold text-slate-900 transition-colors group-hover:text-blue-600 dark:border-slate-800 dark:text-slate-50">
-                      {p.name_ar}
-                    </td>
-                    <td className="border-l border-slate-100 px-4 py-3 font-mono text-slate-600 dark:border-slate-800 dark:text-slate-400">
-                      {p.part_number || p.sku}
-                    </td>
-                    <td className="border-l border-slate-100 px-4 py-3 text-center dark:border-slate-800">
-                      <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                        {p.brand || '-'}
-                      </span>
-                    </td>
-                    <td className="border-l border-slate-100 px-4 py-3 text-center font-bold text-blue-500 dark:border-slate-800">
-                      {p.size || '-'}
-                    </td>
-                    <td className="border-l border-slate-100 px-4 py-3 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      {p.alternative_numbers || '-'}
-                    </td>
-                    <td className="bg-slate-50/30 px-4 py-3 text-center font-mono font-black text-emerald-600 dark:bg-slate-800/30 dark:text-emerald-500">
-                      {getWarehouseStock(p, selectedWarehouseId) ?? '—'}
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {searchResults?.map(p => {
+                  const purchasePrice = Number(p.purchase_price ?? p.cost_price) || 0;
+                  const salePrice = Number(p.sale_price) || 0;
+                  const activeBranches = (p.warehouse_distribution ?? []).filter(
+                    w => w.quantity !== 0 || w.warehouse_id === selectedWarehouseId
+                  );
+                  return (
+                    <tr
+                      key={p.id}
+                      onClick={() => {
+                        onAddItem(p);
+                        setDropdownOpen(false);
+                      }}
+                      className="group cursor-pointer bg-[var(--app-surface)] transition-colors hover:bg-blue-50 dark:hover:bg-blue-500/10"
+                    >
+                      <td className="border-l border-slate-200 px-3 py-3 text-start text-sm font-black leading-snug text-slate-900 transition-colors group-hover:text-blue-600 dark:border-slate-800 dark:text-slate-50 sm:text-[15px]">
+                        {p.name_ar}
+                      </td>
+                      <td className="border-l border-slate-200 px-2.5 py-3 text-center font-mono text-xs font-bold text-slate-700 dark:border-slate-800 dark:text-slate-300 sm:text-sm">
+                        {p.part_number || p.sku}
+                      </td>
+                      <td className="border-l border-slate-200 px-2.5 py-3 text-center dark:border-slate-800">
+                        <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          {p.brand || '-'}
+                        </span>
+                      </td>
+                      <td className="border-l border-slate-200 px-2 py-3 text-center text-xs font-bold text-blue-600 dark:border-slate-800 dark:text-blue-400 sm:text-sm">
+                        {p.size || '-'}
+                      </td>
+                      <td className="border-l border-slate-200 px-2 py-2.5 text-center dark:border-slate-800">
+                        {activeBranches.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1">
+                            {activeBranches.map((w, idx) => (
+                              <span
+                                key={`${w.warehouse_id}-${idx}`}
+                                className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                              >
+                                {w.branch_name || w.branch_code || w.warehouse_name || 'مستودع'}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs font-bold text-gray-400 dark:text-slate-500">
+                            —
+                          </span>
+                        )}
+                      </td>
+                      <td className="border-l border-slate-200 bg-emerald-50/30 px-2.5 py-3 text-center font-mono text-sm font-black text-emerald-700 dark:border-slate-800 dark:bg-emerald-950/15 dark:text-emerald-400 sm:text-[15px]">
+                        {getWarehouseStock(p, selectedWarehouseId) ?? '—'}
+                      </td>
+                      <td className="border-l border-slate-200 bg-amber-50/30 px-2.5 py-3 text-center font-mono text-xs font-black text-amber-700 dark:border-slate-800 dark:bg-amber-950/15 dark:text-amber-300 sm:text-sm">
+                        {purchasePrice > 0 ? formatNumberDisplay(purchasePrice) : '—'}
+                      </td>
+                      <td className="bg-blue-50/30 px-2.5 py-3 text-center font-mono text-xs font-black text-blue-700 dark:bg-blue-950/15 dark:text-blue-300 sm:text-sm">
+                        {salePrice > 0 ? formatNumberDisplay(salePrice) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

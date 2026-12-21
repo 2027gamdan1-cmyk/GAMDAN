@@ -3,6 +3,16 @@ import { logger } from '../../../core/utils/logger';
 import { normalizeArabic } from '../../../core/utils/search';
 
 /** Shape returned by the product search RPC — minimal fields for dropdowns/rows. */
+export interface SearchResultStockEntry {
+  warehouse_id: string;
+  quantity: number;
+  warehouse_name?: string | undefined;
+  location?: string | undefined;
+  branch_id?: string | undefined;
+  branch_name?: string | undefined;
+  branch_code?: string | undefined;
+}
+
 export interface SearchResultProduct {
   id: string;
   name?: string;
@@ -11,12 +21,10 @@ export interface SearchResultProduct {
   sku?: string | null;
   brand?: string | null;
   size?: string | null;
-  warehouse_distribution?: Array<{
-    warehouse_id: string;
-    quantity: number;
-    warehouse_name?: string | undefined;
-    branch_id?: string | undefined;
-  }>;
+  purchase_price?: number;
+  cost_price?: number;
+  sale_price?: number;
+  warehouse_distribution?: SearchResultStockEntry[];
   stock_quantity?: number;
 }
 
@@ -24,9 +32,16 @@ interface RawSearchStockItem {
   warehouse_id: string;
   quantity: number | string;
   warehouse_name?: string;
+  location?: string | null;
   branch_id?: string;
   branch_name?: string;
-  warehouses?: { branch_id?: string | null; name_ar?: string | null } | null;
+  branch_code?: string;
+  warehouses?: {
+    branch_id?: string | null;
+    name_ar?: string | null;
+    location?: string | null;
+    branches?: { name?: string | null; code?: string | null } | null;
+  } | null;
 }
 
 interface SearchRow {
@@ -36,6 +51,9 @@ interface SearchRow {
   part_number?: string | null;
   brand?: string | null;
   size?: string | null;
+  purchase_price?: number | string | null;
+  cost_price?: number | string | null;
+  sale_price?: number | string | null;
   stock?: unknown;
 }
 
@@ -45,10 +63,13 @@ function mapSearchRow(row: SearchRow, branchId?: string | null): SearchResultPro
   const getStockBranchId = (s: RawSearchStockItem): string | undefined =>
     s.branch_id || s.warehouses?.branch_id || undefined;
 
-  const distribution = rawStock.map(s => ({
+  const distribution: SearchResultStockEntry[] = rawStock.map(s => ({
     warehouse_id: s.warehouse_id,
     warehouse_name: s.warehouse_name || s.warehouses?.name_ar || undefined,
+    location: s.location || s.warehouses?.location || undefined,
     branch_id: getStockBranchId(s),
+    branch_name: s.branch_name || s.warehouses?.branches?.name || undefined,
+    branch_code: s.branch_code || s.warehouses?.branches?.code || undefined,
     quantity: Number(s.quantity) || 0,
   }));
 
@@ -58,6 +79,16 @@ function mapSearchRow(row: SearchRow, branchId?: string | null): SearchResultPro
     : rawStock;
 
   const totalStock = relevantStock.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0);
+  const rawCost = Number(row.cost_price);
+  const rawPurchase = Number(row.purchase_price);
+  const purchasePrice =
+    Number.isFinite(rawCost) && rawCost > 0
+      ? rawCost
+      : Number.isFinite(rawPurchase)
+        ? rawPurchase
+        : 0;
+  const rawSale = Number(row.sale_price);
+  const salePrice = Number.isFinite(rawSale) ? rawSale : 0;
 
   return {
     id: row.id,
@@ -67,6 +98,9 @@ function mapSearchRow(row: SearchRow, branchId?: string | null): SearchResultPro
     part_number: row.part_number ?? null,
     brand: row.brand ?? null,
     size: row.size ?? null,
+    purchase_price: purchasePrice,
+    cost_price: purchasePrice,
+    sale_price: salePrice,
     warehouse_distribution: distribution,
     stock_quantity: totalStock,
   };
@@ -81,7 +115,7 @@ async function searchProductsFallback(
   const { data, error } = await supabase
     .from('products')
     .select(
-      'id, name_ar, sku, part_number, brand, size, stock:product_stock(warehouse_id, quantity, warehouses(branch_id))'
+      'id, name_ar, sku, part_number, brand, size, cost_price, purchase_price, sale_price, stock:product_stock(warehouse_id, quantity, warehouses(branch_id, name_ar, location, branches(name, code)))'
     )
     .eq('company_id', companyId)
     .eq('status', 'active')
@@ -94,19 +128,7 @@ async function searchProductsFallback(
     .limit(limit);
 
   if (error) return [];
-  return (data as unknown as SearchRow[]).map(row => {
-    if (branchId && Array.isArray(row.stock)) {
-      const filteredStock = (
-        row.stock as Array<{
-          warehouse_id: string;
-          quantity: number;
-          warehouses?: { branch_id?: string | null } | null;
-        }>
-      ).filter(s => Boolean(s.warehouses && s.warehouses.branch_id === branchId));
-      return mapSearchRow({ ...row, stock: filteredStock }, branchId);
-    }
-    return mapSearchRow(row, branchId);
-  });
+  return (data as unknown as SearchRow[]).map(row => mapSearchRow(row, branchId));
 }
 
 let isSimilarProductsRpcAvailable = true;

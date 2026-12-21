@@ -22,8 +22,12 @@ export interface AuditItemActionsOptions {
   warehouseId: string | undefined;
   getValues: UseFormReturn<AuditFormValues>['getValues'];
   displayItems?: AuditItems | undefined;
-  /** يحدّث النموذج + المسودة + البصمة في خطوة واحدة. */
+  liveQuantitiesRef?: React.RefObject<Map<string, number | null>>;
+  /** يحدّث المسودة المحلية بقائمة الأصناف الجديدة. */
   syncItems: (items: AuditItems) => void;
+  patchServerItemId?: ((productId: string, realId: string) => void) | undefined;
+  forgetProductQuantity?: ((productId: string) => void) | undefined;
+  onFocusExistingProduct?: ((productId: string) => void) | undefined;
   addItemToAudit: AddItemToAudit;
   removeItemFromAudit: RemoveItemFromAudit;
 }
@@ -49,7 +53,12 @@ export const useAuditItemActions = (
     warehouseId: options.warehouseId,
     getValues: options.getValues,
     displayItems: options.displayItems,
+    ...(options.liveQuantitiesRef === undefined
+      ? {}
+      : { liveQuantitiesRef: options.liveQuantitiesRef }),
     syncItems: options.syncItems,
+    patchServerItemId: options.patchServerItemId,
+    onFocusExistingProduct: options.onFocusExistingProduct,
     addItemToAudit: options.addItemToAudit,
   });
   const removal = useAuditItemRemoval({
@@ -57,6 +66,7 @@ export const useAuditItemActions = (
     getValues: options.getValues,
     displayItems: options.displayItems,
     syncItems: options.syncItems,
+    forgetProductQuantity: options.forgetProductQuantity,
     removeItemFromAudit: options.removeItemFromAudit,
   });
 
