@@ -16,7 +16,7 @@ import type {
   InvoicePaymentPreset,
   InvoiceSelectOption,
   SelectedInvoiceSnapshot,
-} from '../useBondForm';
+} from './types';
 
 interface UseBondInvoiceLinkParams {
   type: BondType;

@@ -50,10 +50,13 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useResponsiveViewMode();
 
-  // Reset to page 0 whenever filters or page size change
-  useEffect(() => {
+  // Reset to page 0 synchronously when filters or page size change (prevents stale-page double-fetch)
+  const listResetKey = `${debouncedSearch}|${dateFrom}|${dateTo}|${statusFilter}|${paymentMethodFilter}|${viewType}|${String(limit)}`;
+  const [prevListResetKey, setPrevListResetKey] = useState(listResetKey);
+  if (listResetKey !== prevListResetKey) {
+    setPrevListResetKey(listResetKey);
     setPage(0);
-  }, [debouncedSearch, dateFrom, dateTo, statusFilter, paymentMethodFilter, viewType, limit]);
+  }
 
   useEffect(() => {
     if (searchTerm !== undefined && searchTerm !== internalSearch) {
@@ -155,6 +158,16 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
 
     return result;
   }, [invoices, currencyFilter, sortBy, sortOrder]);
+
+  const normalizedDisplayData = useMemo(
+    () =>
+      displayData.map(item => ({
+        ...item,
+        invoiceNumber: item.invoiceNumber || '',
+        paymentMethod: item.paymentMethod || 'cash',
+      })),
+    [displayData]
+  );
 
   const handleViewDetails = useCallback(
     (id: string) => {
@@ -302,11 +315,7 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
           </div>
           {viewMode === 'cards' ? (
             <SalesCardsGrid
-              data={displayData.map(item => ({
-                ...item,
-                invoiceNumber: item.invoiceNumber || '',
-                paymentMethod: item.paymentMethod || 'cash',
-              }))}
+              data={normalizedDisplayData}
               isDeleting={isDeleting}
               onViewDetails={handleViewDetails}
               onEditInvoice={(id: string) => { setEditingInvoiceId(id); }}
@@ -316,11 +325,7 @@ const InvoiceListView: React.FC<InvoiceListViewProps> = ({
           ) : (
             <ExcelTable
               columns={columns}
-              data={displayData.map(item => ({
-                ...item,
-                invoiceNumber: item.invoiceNumber || '',
-                paymentMethod: item.paymentMethod || 'cash',
-              }))}
+              data={normalizedDisplayData}
               colorTheme={viewType === 'sale' ? 'blue' : 'orange'}
               onRowDoubleClick={row => {
                 handleViewDetails(row.id);

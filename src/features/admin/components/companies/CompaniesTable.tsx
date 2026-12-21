@@ -93,11 +93,12 @@ export const CompaniesTable: React.FC = () => {
   });
 
   const debouncedSearch = useDebounce(searchTerm, 400);
-
-  // Reset page when search or filter changes
-  useEffect(() => {
+  const resetKey = `${debouncedSearch}|${statusFilter}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
     setPage(1);
-  }, [debouncedSearch, statusFilter]);
+  }
 
   const queryParams: {
     search?: string | undefined;

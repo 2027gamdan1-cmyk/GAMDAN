@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { GripVertical } from 'lucide-react';
 import { cn } from '../../core/utils';
 import EmptyState from '../base/EmptyState';
-import type { Column } from './ExcelTable';
+import type { Column } from './excelTableTypes';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 interface ExcelTableBodyProps<T> {

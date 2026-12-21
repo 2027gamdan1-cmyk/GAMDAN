@@ -1,5 +1,5 @@
 import React from 'react';
-import type { Column } from './ExcelTable';
+import type { Column } from './excelTableTypes';
 import { exportGenericTableToExcel } from '../../core/utils/genericExcelExporter';
 import type { ExcelTableColorTheme } from './excelTableThemes';
 

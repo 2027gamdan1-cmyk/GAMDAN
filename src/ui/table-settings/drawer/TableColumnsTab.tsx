@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
-import type { TableColumnDescriptor } from '../TableSettingsDrawer';
+import type { TableColumnDescriptor } from '../tableSettingsTypes';
 import type { TableSettings } from '../tableSettingsStore';
 
 interface TableColumnsTabProps {

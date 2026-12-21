@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -56,11 +56,14 @@ export const UniversalEntityInspectorModal: React.FC = () => {
 
   const { saveProduct, isSaving } = useProductMutations();
 
-  useEffect(() => {
+  const targetKey = currentTarget ? `${currentTarget.type}:${currentTarget.id}` : '';
+  const [prevTargetKey, setPrevTargetKey] = useState(targetKey);
+  if (targetKey !== prevTargetKey) {
+    setPrevTargetKey(targetKey);
     setActiveTab('overview');
     setSheetSearch('');
     setIsEditProductOpen(false);
-  }, [currentTarget?.type, currentTarget?.id]);
+  }
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: [

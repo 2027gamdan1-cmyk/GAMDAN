@@ -5,12 +5,8 @@ import { TableColumnsTab } from './drawer/TableColumnsTab';
 import { TableLayoutTab } from './drawer/TableLayoutTab';
 import { TableColorsTab, TableFontsTab } from './drawer/TableAppearanceTabs';
 
-export interface TableColumnDescriptor {
-  id: string;
-  header: string;
-  isCustom?: boolean;
-  fieldKey?: string;
-}
+import type { TableColumnDescriptor } from './tableSettingsTypes';
+export type { TableColumnDescriptor };
 
 export interface TableSettingsDrawerProps {
   isOpen: boolean;

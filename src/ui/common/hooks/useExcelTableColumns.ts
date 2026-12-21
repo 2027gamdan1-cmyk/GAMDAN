@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import type { Column } from '../ExcelTable';
+import type { Column } from '../excelTableTypes';
 import {
   buildDefaultColumnWidths,
   getColumnIds,

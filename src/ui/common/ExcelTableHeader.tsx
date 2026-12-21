@@ -1,7 +1,7 @@
 import React from 'react';
 import { ChevronUp, ChevronDown } from 'lucide-react';
 import { cn } from '../../core/utils';
-import type { Column } from './ExcelTable';
+import type { Column } from './excelTableTypes';
 
 interface ExcelTableHeaderProps<T> {
   columns: Array<Column<T>>;

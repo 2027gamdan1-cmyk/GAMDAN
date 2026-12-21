@@ -28,10 +28,11 @@ export const GlobalUsersDirectory: React.FC = () => {
   const { showToast } = useFeedbackStore();
 
   const debouncedSearch = useDebounce(searchTerm, 400);
-
-  useEffect(() => {
+  const [prevSearch, setPrevSearch] = useState(debouncedSearch);
+  if (debouncedSearch !== prevSearch) {
+    setPrevSearch(debouncedSearch);
     setPage(1);
-  }, [debouncedSearch]);
+  }
 
   const {
     data: users = [],

@@ -3,7 +3,7 @@
 // العرض المخصص يُحفظ بهوية العمود (accessorKey/header) لا بترتيبه، فيبقى
 // على العمود نفسه عند إخفاء/إظهار أعمدة أو تغيّر ترتيبها أو إضافة أعمدة.
 // ============================================
-import type { Column } from './ExcelTable';
+import type { Column } from './excelTableTypes';
 
 export type ColumnWidths = Record<string, number>;
 

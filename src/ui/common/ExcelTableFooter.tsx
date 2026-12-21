@@ -1,6 +1,6 @@
 import type React from 'react';
 import { cn } from '../../core/utils';
-import type { Column } from './ExcelTable';
+import type { Column } from './excelTableTypes';
 
 interface ExcelTableFooterProps<T> {
   columns: Array<Column<T>>;

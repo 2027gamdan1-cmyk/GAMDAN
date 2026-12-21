@@ -1,6 +1,6 @@
 import type { FC } from 'react';
 import { ArrowLeftRight, Calendar, Edit, Eye, FileSpreadsheet, Package, Printer, Trash2, User } from 'lucide-react';
-import type { PurchaseTableRow } from './PurchasesTable';
+import type { PurchaseTableRow } from './purchasesTableTypes';
 import { cn, formatCurrency } from '../../../core/utils';
 import { CardActionsMenu } from '../../../ui/common/CardActionsMenu';
 

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import type { Column } from './ExcelTable';
+import type { Column } from './excelTableTypes';
 
 export interface CellPosition {
   row: number;

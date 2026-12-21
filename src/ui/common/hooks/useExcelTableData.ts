@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { normalizeSearch } from '../../../core/utils';
-import type { Column } from '../ExcelTable';
+import type { Column } from '../excelTableTypes';
 
 export interface TableSortConfig {
   key: string;

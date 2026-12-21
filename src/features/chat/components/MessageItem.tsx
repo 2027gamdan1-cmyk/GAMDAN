@@ -11,7 +11,7 @@ import {
   Trash2,
   Check,
 } from 'lucide-react';
-import type { ChatMessage, DeliveryStatus } from '../types';
+import type { ChatAttachment, ChatMessage, DeliveryStatus } from '../types';
 import { EntityCardMessage } from './cards/EntityCardMessage';
 import { useChatStore } from '../stores/chatStore';
 import { attachmentService } from '../services/attachmentService';
@@ -19,6 +19,18 @@ import { MessageStatusTicks } from './messages/MessageStatusTicks';
 import { AudioMessage } from './messages/AudioMessage';
 import { MediaLightboxModal } from './modals/MediaLightboxModal';
 import { ForwardMessageModal } from './modals/ForwardMessageModal';
+
+interface MessageMetadataView {
+  forwarded_attachments?: ChatAttachment[];
+  forwarded_from?: string;
+  audio_url?: string;
+  duration?: number;
+  entity_type?: string;
+  [key: string]: unknown;
+}
+
+const asMetadataView = (meta: unknown): MessageMetadataView | null =>
+  meta !== null && typeof meta === 'object' ? (meta as MessageMetadataView) : null;
 
 interface Props {
   message: ChatMessage;
@@ -92,10 +104,11 @@ export const MessageItem: React.FC<Props> = ({
     deliveryStatus = 'delivered';
   }
 
-  const effectiveAttachments = [
-    ...(message.attachments || []),
-    ...(((message.metadata as any)?.forwarded_attachments as any[]) || []),
-  ];
+  const metaView = asMetadataView(message.metadata);
+  const forwardedAttachments = Array.isArray(metaView?.forwarded_attachments)
+    ? metaView.forwarded_attachments
+    : [];
+  const effectiveAttachments = [...(message.attachments || []), ...forwardedAttachments];
 
   const isAudio =
     message.message_type === 'audio' ||
@@ -181,7 +194,7 @@ export const MessageItem: React.FC<Props> = ({
             )}
 
             {/* Forwarded Header */}
-            {message.metadata && (message.metadata as any).forwarded_from && (
+            {metaView?.forwarded_from && (
               <div
                 className={`mb-1 flex min-w-0 items-center gap-1 text-[10px] italic ${
                   isOwn ? 'text-white/70' : 'text-[var(--app-text-secondary)]'
@@ -189,7 +202,7 @@ export const MessageItem: React.FC<Props> = ({
               >
                 <Forward size={11} className="flex-shrink-0" />
                 <span className="truncate">
-                  معاد توجيهها من {(message.metadata as any).forwarded_from}
+                  معاد توجيهها من {metaView.forwarded_from}
                 </span>
               </div>
             )}
@@ -215,15 +228,11 @@ export const MessageItem: React.FC<Props> = ({
               <AudioMessage
                 attachment={audioAttachment || undefined}
                 directUrl={
-                  typeof (message.metadata as any)?.audio_url === 'string'
-                    ? (message.metadata as any).audio_url
-                    : undefined
+                  typeof metaView?.audio_url === 'string' ? metaView.audio_url : undefined
                 }
                 isOwn={isOwn}
                 duration={
-                  typeof (message.metadata as any)?.duration === 'number'
-                    ? (message.metadata as any).duration
-                    : undefined
+                  typeof metaView?.duration === 'number' ? metaView.duration : undefined
                 }
               />
             ) : null}
@@ -236,9 +245,14 @@ export const MessageItem: React.FC<Props> = ({
             )}
 
             {/* ERP Entity Card */}
-            {message.metadata && (message.metadata as any).entity_type && (
-              <EntityCardMessage messageId={message.id} metadata={message.metadata as any} />
-            )}
+            {typeof metaView?.entity_type === 'string' &&
+              typeof metaView.entity_id === 'string' &&
+              typeof metaView.title === 'string' && (
+                <EntityCardMessage
+                  messageId={message.id}
+                  metadata={metaView as unknown as Parameters<typeof EntityCardMessage>[0]['metadata']}
+                />
+              )}
 
             {/* Non-audio Attachments */}
             {effectiveAttachments &&

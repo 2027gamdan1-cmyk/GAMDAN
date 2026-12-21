@@ -92,6 +92,9 @@ export const AccompanyingInfoWindow: React.FC = () => {
           setProductData(res);
         }
       } catch (err) {
+        setPartyData(null);
+        setInvoiceData(null);
+        setProductData(null);
         console.error('Error loading accompanying info:', err);
       } finally {
         setLoading(false);

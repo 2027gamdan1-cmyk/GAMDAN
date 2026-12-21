@@ -52,10 +52,13 @@ export const SecurityAuditingHub: React.FC = () => {
   const alertsTotalPages = Math.max(1, Math.ceil(securityAlertsTotal / SECURITY_LOGS_PAGE_SIZE));
   const cspTotalPages = Math.max(1, Math.ceil(cspTotal / SECURITY_LOGS_PAGE_SIZE));
 
-  // إعادة الضبط إلى الصفحة الأولى عند تغيير فلتر حالة المعالجة أو مصطلح البحث
-  useEffect(() => {
+  // إعادة الضبط الفوري إلى الصفحة الأولى عند تغيير فلتر الحالة أو البحث (يمنع الاستعلام المزدوج)
+  const alertsResetKey = `${statusFilter}|${searchTerm}`;
+  const [prevAlertsResetKey, setPrevAlertsResetKey] = useState(alertsResetKey);
+  if (alertsResetKey !== prevAlertsResetKey) {
+    setPrevAlertsResetKey(alertsResetKey);
     setAlertsPage(1);
-  }, [statusFilter, searchTerm]);
+  }
 
   // منع البقاء في صفحة فارغة إذا تقلص عدد النتائج
   useEffect(() => {

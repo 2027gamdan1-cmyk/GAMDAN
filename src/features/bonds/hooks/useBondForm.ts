@@ -7,7 +7,6 @@ import { useParties } from '../../parties/hooks';
 import { useFeedbackStore } from '../../feedback/store';
 import { formatLocalDate } from '../../../core/utils';
 import { createIdempotencyKey } from '../../../core/utils/idempotency';
-import type { InvoiceDocumentAmountsInput } from '../invoiceAllocationGuard';
 import { useBondNumericInputs } from './useBondNumericInputs';
 import { useBondCurrencyConversion } from './useBondCurrencyConversion';
 import { resolveBondPartyBalance } from '../utils/bondPartyBalance';
@@ -25,6 +24,13 @@ import {
   validateBondSubmission,
 } from './bond-form/bondFormHelpers';
 import { useBondInvoiceLink } from './bond-form/useBondInvoiceLink';
+import type {
+  InvoicePaymentPreset,
+  InvoiceSelectOption,
+  SelectedInvoiceSnapshot,
+} from './bond-form/types';
+
+export type { InvoicePaymentPreset, InvoiceSelectOption, SelectedInvoiceSnapshot };
 
 export interface BondPrefill {
   partyId: string;
@@ -40,29 +46,6 @@ interface PartySelectOption {
   id: string;
   name: string;
 }
-
-export interface InvoiceSelectOption extends InvoiceDocumentAmountsInput {
-  id: string;
-  invoice_number?: string;
-  issue_date?: string;
-}
-
-export interface SelectedInvoiceSnapshot {
-  id: string;
-  invoiceNumber: string;
-  issueDate?: string;
-  currency: string;
-  isForeign: boolean;
-  docTotal: number;
-  docPaid: number;
-  docRemaining: number;
-  baseTotal: number;
-  basePaid: number;
-  baseRemaining: number;
-  displayRate: number;
-}
-
-export type InvoicePaymentPreset = 'full' | 'half' | 'quarter' | 'custom';
 
 export function useBondForm(
   isOpen: boolean,

@@ -18,6 +18,7 @@ import { cleanStatementReversalPairs } from '../utils/statementCleanFilter';
 import { classifyStatementMovement } from '../components/statement/excel/statementExcelHelpers';
 import type { StatementBulkInvoiceModalMode } from '../components/statement/StatementBulkInvoiceModal';
 import { DEFAULT_PERIOD_START } from '../../../core/utils/dateUtils';
+import { logger } from '../../../core/utils/logger';
 
 import { DEFAULT_COMPANY_NAME_AR, DEFAULT_COMPANY_NAME_EN } from '@/core/branding';
 export type StatementPartyScope = 'all' | 'customer' | 'supplier';
@@ -119,7 +120,7 @@ const persistRowColors = (storageKey: string | null, colorMap: Map<string, strin
       localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(colorMap.entries())));
     }
   } catch (err) {
-    console.error('Failed to save statement row colors to storage:', err);
+    logger.warn('StatementController', 'Failed to save statement row colors to storage', err);
   }
 };
 

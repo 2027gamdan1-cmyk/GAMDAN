@@ -106,9 +106,13 @@ const PurchasesPage: React.FC = () => {
   const { t } = useTranslation();
   const { user } = useAuthStore();
 
-  useEffect(() => {
+  // Reset to page 0 synchronously when filters or tab change (prevents stale-page double-fetch)
+  const listResetKey = `${debouncedSearch}|${dateFrom}|${dateTo}|${statusFilter}|${paymentMethodFilter}|${activeTab}|${String(limit)}`;
+  const [prevListResetKey, setPrevListResetKey] = useState(listResetKey);
+  if (listResetKey !== prevListResetKey) {
+    setPrevListResetKey(listResetKey);
     setPage(0);
-  }, [debouncedSearch, dateFrom, dateTo, statusFilter, paymentMethodFilter, activeTab, limit]);
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {

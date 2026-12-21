@@ -7,7 +7,7 @@ import {
   exceedsInvoiceRemaining,
   INVOICE_AMOUNT_EPSILON,
 } from '../../invoiceAllocationGuard';
-import type { SelectedInvoiceSnapshot } from '../useBondForm';
+import type { SelectedInvoiceSnapshot } from './types';
 
 export interface BondAccountItem {
   id: string;
