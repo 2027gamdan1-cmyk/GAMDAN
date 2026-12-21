@@ -181,6 +181,8 @@ const AuditItemRow = React.memo<AuditItemRowProps>(
               }}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                 const raw = e.target.value;
+                // منع إدخال قيم سالبة قبل وصولها للخادم (save_audit_progress يرفض < 0).
+                if (raw.trim().startsWith('-')) return;
                 setDraftText(raw);
                 const parsed = parseCountedInput(raw);
                 if (onQuantityChange && productId) {
@@ -189,20 +191,25 @@ const AuditItemRow = React.memo<AuditItemRowProps>(
               }}
               onBlur={() => {
                 isFocusedRef.current = false;
-                const parsed = parseCountedInput(draftText);
+                const rawParsed = parseCountedInput(draftText);
+                const parsed = rawParsed !== null && rawParsed < 0 ? 0 : rawParsed;
                 setDraftText(parsed === null ? '' : String(parsed));
-                if (onQuantityChange && productId) {
+                if (onQuantityChange && productId && parsed !== countedQty) {
                   onQuantityChange(productId, parsed);
                 }
                 if (onSave) onSave();
               }}
               onKeyDown={e => {
+                if (e.key === '-') {
+                  e.preventDefault();
+                  return;
+                }
                 if (e.key === 'Enter') {
                   (e.target as HTMLInputElement).blur();
                 }
               }}
               className="h-10 w-full rounded-lg border border-emerald-200 bg-white text-center font-mono text-base font-black text-gray-900 shadow-sm outline-none transition-all focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-emerald-900/50 dark:bg-slate-950 dark:text-white sm:h-14 sm:rounded-xl sm:text-2xl"
-              placeholder="0"
+              placeholder="—"
             />
           )}
         </td>

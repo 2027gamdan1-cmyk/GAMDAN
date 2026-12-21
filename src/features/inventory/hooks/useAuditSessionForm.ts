@@ -69,7 +69,7 @@ export interface UseAuditSessionFormReturn {
 
 const FORM_DEFAULTS: AuditFormValues = { items: [] };
 
-/** يدمج كميات المسودة المحلية على أصناف الخادم (المحلي أولاً لأنه أحدث). */
+/** يدمج كميات المسودة المحلية على أصناف الخادم (المحلي أولاً بما في ذلك التفريغ الصريح null). */
 const mergeDraftQuantities = (
   serverItems: Array<Record<string, unknown>>,
   sessionItems: Array<Record<string, unknown>>
@@ -79,10 +79,10 @@ const mergeDraftQuantities = (
   return serverItems.map(serverItem => {
     const serverProductId = serverItem.product_id ?? serverItem.id;
     const local = sessionItems.find(item => (item.product_id ?? item.id) === serverProductId);
-    const localCounted = local?.counted_quantity;
-    return localCounted !== null && localCounted !== undefined
-      ? { ...serverItem, counted_quantity: localCounted }
-      : serverItem;
+    if (local !== undefined && Object.prototype.hasOwnProperty.call(local, 'counted_quantity')) {
+      return { ...serverItem, counted_quantity: local.counted_quantity ?? null };
+    }
+    return serverItem;
   });
 };
 
@@ -112,7 +112,6 @@ const useItemsSynchronization = ({
   isRestoring,
   mergeWithServer,
   reset,
-  getValues,
   liveQuantitiesRef,
   lastSyncedRef,
 }: {
@@ -122,7 +121,6 @@ const useItemsSynchronization = ({
   isRestoring: boolean;
   mergeWithServer: (items: Array<Record<string, unknown>>) => void;
   reset: UseFormReturn<AuditFormValues>['reset'];
-  getValues: UseFormReturn<AuditFormValues>['getValues'];
   liveQuantitiesRef: React.RefObject<Map<string, number | null>>;
   lastSyncedRef: React.RefObject<string>;
 }): void => {
@@ -141,18 +139,12 @@ const useItemsSynchronization = ({
 
   useEffect(() => {
     if (isCompleted || sessionItems.length === 0) return;
-    // دمج أي كمية كتبها المستخدم للتو (من خريطة product_id أولاً ثم React Hook Form)
-    // حتى لا تمحو مزامنة الخادم / Realtime الكميات غير المحفوظة بعد (خاصة آخر صنف!).
-    const liveFormItems = getValues('items');
-    const mergedWithLive = applyLiveQuantityMap(
-      mergeLiveQuantities(sessionItems, liveFormItems),
-      liveQuantitiesRef.current
-    );
+    // نحتفظ بالبصمة المحلية فقط ولا نعيد reset() لحقول RHF لأن الجدول الآن متحكَّم به بالكامل بمفتاح product_id.
+    const mergedWithLive = applyLiveQuantityMap(sessionItems, liveQuantitiesRef.current);
     const serialized = computeItemsSignature(mergedWithLive);
     if (serialized === lastSyncedRef.current) return;
     lastSyncedRef.current = serialized;
-    reset({ items: mergedWithLive });
-  }, [sessionItems, isCompleted, reset, getValues, liveQuantitiesRef, lastSyncedRef]);
+  }, [sessionItems, isCompleted, liveQuantitiesRef, lastSyncedRef]);
 
   useEffect(() => {
     if (isCompleted || isRestoring || serverItems.length === 0) return;
@@ -166,49 +158,6 @@ const isSameQuantity = (left: unknown, right: unknown): boolean => {
   const a = toCountedQuantity(left);
   const b = toCountedQuantity(right);
   return a === b;
-};
-
-/**
- * يدمج «الكميات الحيّة» من النموذج (`useWatch`) على الأصناف المعروضة.
- *
- * سبب وجوده: كان `displayItems` يفضّل `sessionItems` بعد أول مزامنة، فلا يصل
- * تعديل المستخدم إلى الجدول أبداً ⇒ عمود «الفرق» والتذييل وبلاطات الإحصاء
- * تتجمّد حتى يغادر الحقل (blur). الدمج هنا **للعرض فقط** (بمفتاح `product_id`،
- * أو بالفهرس عند عدم تسجيل `product_id` بعد) فلا يغيّر ترتيب الصفوف ولا فهارس `register`.
- */
-const mergeLiveQuantities = (
-  base: Array<Record<string, unknown>>,
-  live: Array<Record<string, unknown>>
-): Array<Record<string, unknown>> => {
-  if (base.length === 0 || live.length === 0) return base;
-
-  const liveQuantityById = new Map<string, unknown>();
-  for (const item of live) {
-    const id = itemProductId(item);
-    if (id !== '') liveQuantityById.set(id, item.counted_quantity);
-  }
-
-  // حاوية حالة: المُصرِّف لا يتتبّع الإسناد داخل `map`، فالمتغيّر العادي كان
-  // يُرى دائماً `false`. الحاوية تُبقي الشرط مقروءاً بلا وصول بالفهرس.
-  const state = { changed: false };
-  const merged = base.map((item, idx) => {
-    const id = itemProductId(item);
-    const byId = id !== '' && liveQuantityById.has(id) ? liveQuantityById.get(id) : undefined;
-    const byIndexItem = live.at(idx);
-    const byIndex =
-      byId === undefined &&
-      byIndexItem !== undefined &&
-      (itemProductId(byIndexItem) === '' || itemProductId(byIndexItem) === id)
-        ? byIndexItem.counted_quantity
-        : undefined;
-    const liveQuantity = byId !== undefined ? byId : byIndex;
-    if (liveQuantity === undefined) return item;
-    if (isSameQuantity(item.counted_quantity, liveQuantity)) return item;
-    state.changed = true;
-    return { ...item, counted_quantity: liveQuantity };
-  });
-
-  return state.changed ? merged : base;
 };
 
 export const useAuditSessionForm = ({
@@ -282,7 +231,6 @@ export const useAuditSessionForm = ({
     isRestoring,
     mergeWithServer,
     reset,
-    getValues,
     liveQuantitiesRef,
     lastSyncedRef: lastFormSignatureRef,
   });
@@ -309,15 +257,13 @@ export const useAuditSessionForm = ({
     return map;
   }, [displayItems, liveQuantitiesState]);
 
-  // الإحصاءات ترى كل تغيير لحظي في الكمية بمفتاح product_id.
+  // الإحصاءات تقرأ من نفس خريطة product_id الحيّة المستخدمة في الجدول المتحكَّم به
+  // (دون دمج لقطة React Hook Form القديمة التي لم تعد تسجّل حقول الجدول).
   const statsItems = useMemo(() => {
     if (isCompleted || isRestoring) return displayItems;
-    return applyLiveQuantityMap(
-      mergeLiveQuantities(displayItems, watchedItems),
-      liveQuantitiesRef.current
-    );
+    return applyLiveQuantityMap(displayItems, liveQuantitiesRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- liveQuantitiesState يضمن إعادة حساب الإحصاءات فور كل ضغطة مفتاح
-  }, [isCompleted, isRestoring, displayItems, watchedItems, liveQuantitiesState]);
+  }, [isCompleted, isRestoring, displayItems, liveQuantitiesState]);
 
   const syncItemsMutation = useCallback(
     (items: Array<Record<string, unknown>>): void => {

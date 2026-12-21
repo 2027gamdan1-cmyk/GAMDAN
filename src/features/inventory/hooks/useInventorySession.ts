@@ -81,6 +81,9 @@ const mergeDraftIntoBase = (
       rawDraft.product_id,
       rawDraft.id
     );
+    const hasCountedKey =
+      Object.prototype.hasOwnProperty.call(rawDraft, 'countedQuantity') ||
+      Object.prototype.hasOwnProperty.call(rawDraft, 'counted_quantity');
     const draftCountedQty =
       rawDraft.countedQuantity !== undefined
         ? (rawDraft.countedQuantity as number | null)
@@ -92,7 +95,9 @@ const mergeDraftIntoBase = (
 
     if (existingIndex >= 0) {
       const existing = mergedItems.at(existingIndex);
-      if (existing !== undefined && draftCountedQty !== null && draftCountedQty !== undefined) {
+      // نحتفظ بالتفريغ المتعمّد (null) من المسودة المحلية حتى لا يعود الرقم القديم
+      // من الخادم بعد التحديث إذا مسح المستخدم خانة الكمية صراحةً.
+      if (existing !== undefined && hasCountedKey && draftCountedQty !== undefined) {
         mergedItems[existingIndex] = { ...existing, counted_quantity: draftCountedQty };
       }
     } else if (draftProductId !== '') {

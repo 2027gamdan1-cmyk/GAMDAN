@@ -127,7 +127,7 @@ const AuditSessionPage: React.FC = () => {
     mergeWithServer,
   });
 
-  const { prepareProgressItems, handleSaveProgress, scheduleAutoSaveProgress } =
+  const { prepareProgressItems, handleSaveProgress, scheduleAutoSaveProgress, serverSaveStatus } =
     useAuditProgressPersistence({
       sessionId,
       isCompleted,
@@ -139,6 +139,11 @@ const AuditSessionPage: React.FC = () => {
       dirtyProductIdsRef,
       lastSyncedRef,
     });
+
+  const effectiveSaveStatus =
+    serverSaveStatus !== 'idle' ? serverSaveStatus : saveStatus;
+  const sessionType =
+    (session as { session_type?: 'regular' | 'opening' } | undefined)?.session_type;
 
   const handleQuantityChange = useCallback(
     (productId: string, quantity: number | null): void => {
@@ -290,9 +295,10 @@ const AuditSessionPage: React.FC = () => {
     <AuditSessionLayout
       header={{
         title: typeof session?.title === 'string' ? session.title : 'جلسة جرد',
+        sessionType,
         isCompleted,
         isRestoring,
-        saveStatus,
+        saveStatus: effectiveSaveStatus,
         canManageAudit,
         isSavingProgress,
         isFinalizing,

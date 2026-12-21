@@ -71,7 +71,7 @@ const AuditStats: React.FC<Props> = ({ stats, session }) => {
   // [FIX — NaN] أي قيمة غير منتهية تُعرض صفراً بدل نص `NaN` في البلاطة.
   const rawVal = stats.discrepancyValue ?? 0;
   const val = Number.isFinite(rawVal) ? rawVal : 0;
-  const currencyLabel = pickNonEmpty(stats.currency, 'ر.ي');
+  const currencyLabel = pickNonEmpty(stats.currency, 'ر.س');
   const valFormatted = `${val > 0 ? '+' : ''}${formatNumberDisplay(val)} ${currencyLabel}`;
   const valColor = val > 0 ? 'text-emerald-500' : val < 0 ? 'text-rose-500' : 'text-gray-400';
   // اسم المستودع: الأولوية لـ`warehouse_name` ثم علاقة `warehouses.name_ar`.

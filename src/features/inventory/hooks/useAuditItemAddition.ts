@@ -43,36 +43,18 @@ export interface UseAuditItemAdditionReturn {
 }
 
 const getLiveItemsWithQuantities = (
-  getValues: UseFormReturn<AuditFormValues>['getValues'],
   displayItems?: AuditItems,
   liveMap?: Map<string, number | null> | null
 ): AuditItems => {
-  const formItems = getValues('items');
-  if (!displayItems || displayItems.length === 0) return formItems;
-  // المطابقة بمعرّف المنتج حصراً (خريطة الكميات الحيّة أولاً ثم النموذج).
-  const formByProductId = new Map<string, Record<string, unknown>>();
-  for (const f of formItems) {
-    const fid = itemProductId(f);
-    if (fid !== '') formByProductId.set(fid, f);
-  }
-  return displayItems.map((item, idx) => {
+  if (!displayItems || displayItems.length === 0) return [];
+  if (!liveMap || liveMap.size === 0) return displayItems;
+  // المطابقة بمعرّف المنتج حصراً من خريطة الكميات الحيّة (دون قراءة لقطة RHF قديمة).
+  return displayItems.map(item => {
     const productId = itemProductId(item);
-    if (productId !== '' && liveMap?.has(productId)) {
+    if (productId !== '' && liveMap.has(productId)) {
       return { ...item, counted_quantity: liveMap.get(productId) ?? null };
     }
-    const matchedById = productId !== '' ? formByProductId.get(productId) : undefined;
-    const byIdx = formItems.length === displayItems.length ? formItems.at(idx) : undefined;
-    const matched =
-      matchedById ??
-      (byIdx !== undefined && (itemProductId(byIdx) === '' || itemProductId(byIdx) === productId)
-        ? byIdx
-        : undefined);
-    const liveQty =
-      matched !== undefined && matched.counted_quantity !== undefined && matched.counted_quantity !== ''
-        ? toCountedQuantity(matched.counted_quantity)
-        : null;
-    if (liveQty === null) return item;
-    return { ...item, counted_quantity: liveQty };
+    return item;
   });
 };
 
@@ -80,7 +62,6 @@ export const useAuditItemAddition = ({
   sessionId,
   isCompleted,
   warehouseId,
-  getValues,
   displayItems,
   liveQuantitiesRef,
   syncItems,
@@ -93,6 +74,8 @@ export const useAuditItemAddition = ({
   const [showResults, setShowResults] = useState(false);
   const displayItemsRef = useRef(displayItems);
   displayItemsRef.current = displayItems;
+  // قفل لحظي يمنع النقر المزدوج من إضافة نفس الصنف مرتين قبل إعادة رسم React.
+  const pendingAddsRef = useRef<Set<string>>(new Set());
 
   const resetSearch = useCallback((): void => {
     setFilter('');
@@ -102,11 +85,34 @@ export const useAuditItemAddition = ({
   const handleAddItem = useCallback(
     (product: Product): void => {
       if (isCompleted || sessionId === undefined) return;
+      if (pendingAddsRef.current.has(product.id)) {
+        resetSearch();
+        onFocusExistingProduct?.(product.id);
+        return;
+      }
+
       const currentItems = getLiveItemsWithQuantities(
-        getValues,
         displayItemsRef.current,
         liveQuantitiesRef?.current
       );
+      const alreadyInList = currentItems.some(item => itemProductId(item) === product.id);
+      if (!alreadyInList) {
+        pendingAddsRef.current.add(product.id);
+      }
+
+      const wrappedAddItem: AddItemToAudit = (payload, opts) => {
+        addItemToAudit(payload, {
+          onSuccess: result => {
+            pendingAddsRef.current.delete(product.id);
+            opts?.onSuccess?.(result);
+          },
+          onError: () => {
+            pendingAddsRef.current.delete(product.id);
+            opts?.onError?.();
+          },
+        });
+      };
+
       addProductToSession({
         product,
         sessionId,
@@ -134,17 +140,16 @@ export const useAuditItemAddition = ({
         syncItems,
         resetSearch,
         showToast,
-        addItemToAudit,
+        addItemToAudit: wrappedAddItem,
         onServerIdCreated: patchServerItemId,
         currentItemsAfterMutation: () =>
-          getLiveItemsWithQuantities(getValues, displayItemsRef.current, liveQuantitiesRef?.current),
+          getLiveItemsWithQuantities(displayItemsRef.current, liveQuantitiesRef?.current),
       });
     },
     [
       isCompleted,
       sessionId,
       warehouseId,
-      getValues,
       liveQuantitiesRef,
       syncItems,
       patchServerItemId,

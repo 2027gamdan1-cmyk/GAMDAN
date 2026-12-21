@@ -33,7 +33,7 @@ describe('calculateAuditStats', () => {
     expect(items[3]?.counted_quantity).toBe(0);
   });
 
-  it('uses cost price before purchase price and rounds the final value', () => {
+  it('falls back to purchase price when cost price is 0 (matches SQL COALESCE(NULLIF(cost_price, 0), purchase_price, 0))', () => {
     expect(
       calculateAuditStats([
         {
@@ -43,7 +43,7 @@ describe('calculateAuditStats', () => {
         },
         { counted_quantity: 2, expected_quantity: 1, products: { purchase_price: 1.235 } },
       ]).discrepancyValue
-    ).toBe(1.24);
+    ).toBe(100.24);
   });
 
   it('treats NaN/Infinity counted quantities as not counted (never poisons totals)', () => {
@@ -74,5 +74,9 @@ describe('calculateAuditStats', () => {
         },
       ])
     ).toMatchObject({ counted: 1, discrepancies: 1, discrepancyValue: 0 });
+    const result = calculateAuditStats([
+      { expected_quantity: 0, counted_quantity: 2, products: { cost_price: 0, purchase_price: 120 } },
+    ]);
+    expect(result.discrepancyValue).toBe(240);
   });
 });

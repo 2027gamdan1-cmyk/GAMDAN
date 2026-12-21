@@ -46,8 +46,17 @@ export function calculateAuditStats(
     // `products` قد تأتي كائناً أو غائبة (صفوف legacy) — الدالة المساعدة تمنع
     // تحذير «الشرط صحيح دائماً» وتحافظ على نفس السلوك.
     const product = resolveProductRow(item);
-    const unitCostRaw = Number(product.cost_price ?? product.purchase_price ?? 0);
-    const unitCost = Number.isFinite(unitCostRaw) ? unitCostRaw : 0;
+    // مطابقة قاعدة SQL في finalize_audit_session:
+    // COALESCE(NULLIF(cost_price, 0), purchase_price, 0) حتى لا يتحول cost_price=0 إلى صفر
+    // بينما يوجد purchase_price صالح.
+    const costRaw = Number(product.cost_price);
+    const purchaseRaw = Number(product.purchase_price);
+    const unitCost =
+      Number.isFinite(costRaw) && costRaw > 0
+        ? costRaw
+        : Number.isFinite(purchaseRaw) && purchaseRaw > 0
+          ? purchaseRaw
+          : 0;
     discrepancyValue += difference * unitCost;
   }
 

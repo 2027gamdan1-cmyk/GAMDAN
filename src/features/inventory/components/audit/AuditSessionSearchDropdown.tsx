@@ -191,11 +191,11 @@ export const AuditSessionSearchDropdown: React.FC<AuditSessionSearchDropdownProp
                         setShowResults(false);
                       }}
                       className={cn(
-                        'cursor-pointer transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/80',
-                        isAlreadyAdded && 'bg-emerald-50/40 dark:bg-emerald-950/20'
+                        'cursor-pointer bg-[var(--app-surface)] transition-colors hover:bg-blue-50 dark:hover:bg-slate-700/80',
+                        isAlreadyAdded && 'bg-emerald-50/60 dark:bg-emerald-950/30'
                       )}
                     >
-                      <td className="border border-gray-200 bg-[var(--app-surface)] px-3 py-3 text-sm font-black leading-snug text-slate-900 dark:border-slate-700 dark:text-slate-50 sm:text-[15px]">
+                      <td className="border border-gray-200 px-3 py-3 text-sm font-black leading-snug text-slate-900 dark:border-slate-700 dark:text-slate-50 sm:text-[15px]">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{p.name_ar || p.name}</span>
                           {isAlreadyAdded && (
@@ -206,16 +206,16 @@ export const AuditSessionSearchDropdown: React.FC<AuditSessionSearchDropdownProp
                           )}
                         </div>
                       </td>
-                      <td className="border border-gray-200 bg-[var(--app-surface)] px-2.5 py-3 text-center font-mono text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm">
+                      <td className="border border-gray-200 px-2.5 py-3 text-center font-mono text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm">
                         {p.part_number || p.sku || '-'}
                       </td>
-                      <td className="border border-gray-200 bg-[var(--app-surface)] px-2.5 py-3 text-center text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm">
+                      <td className="border border-gray-200 px-2.5 py-3 text-center text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 sm:text-sm">
                         {p.brand || '-'}
                       </td>
-                      <td className="border border-gray-200 bg-[var(--app-surface)] px-2 py-3 text-center text-xs font-bold text-blue-600 dark:border-slate-700 dark:text-blue-400 sm:text-sm">
+                      <td className="border border-gray-200 px-2 py-3 text-center text-xs font-bold text-blue-600 dark:border-slate-700 dark:text-blue-400 sm:text-sm">
                         {p.size || '-'}
                       </td>
-                      <td className="border border-gray-200 bg-[var(--app-surface)] px-2 py-2.5 text-center dark:border-slate-700">
+                      <td className="border border-gray-200 px-2 py-2.5 text-center dark:border-slate-700">
                         {stockSummaries.length > 0 ? (
                           <div className="flex flex-col items-center gap-1">
                             {stockSummaries.map((entry, idx) => (

@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { Database, ScanBarcode, Plus } from 'lucide-react';
 import SearchInput from '../../../../ui/components/SearchInput';
 import SearchDropdown from '../../../../ui/components/SearchDropdown';
-import { formatNumberDisplay } from '../../../../core/utils';
+import { formatNumberDisplay, cn } from '../../../../core/utils';
 
 interface Warehouse {
   id: string;
@@ -211,9 +211,14 @@ const AuditSearchPanel: React.FC<Props> = ({
                 {searchResults?.map(p => {
                   const purchasePrice = Number(p.purchase_price ?? p.cost_price) || 0;
                   const salePrice = Number(p.sale_price) || 0;
-                  const activeBranches = (p.warehouse_distribution ?? []).filter(
-                    w => w.quantity !== 0 || w.warehouse_id === selectedWarehouseId
-                  );
+                  const activeBranches = (p.warehouse_distribution ?? [])
+                    .filter(w => w.quantity !== 0 || w.warehouse_id === selectedWarehouseId)
+                    .sort((a, b) => {
+                      const aSel = a.warehouse_id === selectedWarehouseId;
+                      const bSel = b.warehouse_id === selectedWarehouseId;
+                      if (aSel !== bSel) return aSel ? -1 : 1;
+                      return (Number(b.quantity) || 0) - (Number(a.quantity) || 0);
+                    });
                   return (
                     <tr
                       key={p.id}
@@ -243,7 +248,12 @@ const AuditSearchPanel: React.FC<Props> = ({
                             {activeBranches.map((w, idx) => (
                               <span
                                 key={`${w.warehouse_id}-${idx}`}
-                                className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                className={cn(
+                                  'rounded border px-2 py-0.5 text-xs font-bold',
+                                  w.warehouse_id === selectedWarehouseId
+                                    ? 'border-blue-300 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300'
+                                    : 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+                                )}
                               >
                                 {w.branch_name || w.branch_code || w.warehouse_name || 'مستودع'}
                               </span>
@@ -255,8 +265,33 @@ const AuditSearchPanel: React.FC<Props> = ({
                           </span>
                         )}
                       </td>
-                      <td className="border-l border-slate-200 bg-emerald-50/30 px-2.5 py-3 text-center font-mono text-sm font-black text-emerald-700 dark:border-slate-800 dark:bg-emerald-950/15 dark:text-emerald-400 sm:text-[15px]">
-                        {getWarehouseStock(p, selectedWarehouseId) ?? '—'}
+                      <td className="border-l border-slate-200 bg-emerald-50/30 px-2.5 py-2.5 text-center font-mono dark:border-slate-800 dark:bg-emerald-950/15">
+                        {activeBranches.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1">
+                            {activeBranches.map((w, idx) => {
+                              const q = Number(w.quantity) || 0;
+                              return (
+                                <span
+                                  key={`qty-${w.warehouse_id}-${idx}`}
+                                  className={cn(
+                                    'text-sm font-black sm:text-[15px]',
+                                    q > 0
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : q < 0
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : 'text-gray-400 dark:text-slate-500'
+                                  )}
+                                >
+                                  {formatNumberDisplay(q)}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-sm font-black text-gray-400 dark:text-slate-500">
+                            {getWarehouseStock(p, selectedWarehouseId) ?? '—'}
+                          </span>
+                        )}
                       </td>
                       <td className="border-l border-slate-200 bg-amber-50/30 px-2.5 py-3 text-center font-mono text-xs font-black text-amber-700 dark:border-slate-800 dark:bg-amber-950/15 dark:text-amber-300 sm:text-sm">
                         {purchasePrice > 0 ? formatNumberDisplay(purchasePrice) : '—'}
