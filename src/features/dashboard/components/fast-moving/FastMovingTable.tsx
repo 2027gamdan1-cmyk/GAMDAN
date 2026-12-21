@@ -2,7 +2,7 @@
 import React from 'react';
 import { CustomizableTableWrapper } from '@/ui/table-settings/TableSettingsButton';
 import { ArrowDown, ArrowUp, ArrowUpDown, Layers } from 'lucide-react';
-import type { TopProduct } from '../TopPerformers';
+import type { TopProduct } from '../top-performers/types';
 import { FastMovingTableRow } from './FastMovingTableRow';
 import {
   getProductValues,

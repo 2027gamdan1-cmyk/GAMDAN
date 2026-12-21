@@ -120,7 +120,7 @@ export const expensesService = {
     if (error) {
       // Log full error for dev debugging
       if (import.meta.env.DEV) {
-        console.error('[ExpenseService] commit_expense_v2 error:', {
+        logger.error('ExpenseService', 'commit_expense_v2 error:', {
           code: error.code,
           message: error.message,
           details: error.details,
@@ -133,7 +133,7 @@ export const expensesService = {
     // Sanity-check: RPC returned falsy or error-shaped result
     if (!rpcData) {
       if (import.meta.env.DEV) {
-        console.warn('[ExpenseService] commit_expense_v2 returned empty result');
+        logger.warn('ExpenseService', 'commit_expense_v2 returned empty result');
       }
       // لا نُرسل إشعار نجاح إذا لم يُؤكِّد الخادم الإنشاء
       return { replay: false };

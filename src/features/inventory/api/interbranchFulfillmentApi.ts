@@ -1,6 +1,25 @@
 import { supabase } from '@/lib/supabaseClient';
 import { parseError } from '@/core/utils/errorUtils';
-import type { InterbranchFulfillmentOrder } from '../hooks/useInterbranchFulfillmentOrders';
+export interface InterbranchFulfillmentOrder {
+  id: string;
+  invoice_id: string;
+  selling_branch_id: string;
+  fulfilling_branch_id: string;
+  fulfilling_warehouse_id: string;
+  product_id: string;
+  quantity: number;
+  unit_cost: number;
+  total_cost: number;
+  status: 'pending_pickup' | 'dispatched' | 'delivered' | 'cancelled';
+  notes: string | null;
+  created_at: string;
+  dispatched_at: string | null;
+  invoice?: { invoice_number: string | null; party?: { name: string | null } | null } | null;
+  product?: { name_ar: string | null; part_number: string | null; sku: string | null } | null;
+  selling_branch?: { name: string | null } | null;
+  fulfilling_branch?: { name: string | null } | null;
+  fulfilling_warehouse?: { name_ar: string | null } | null;
+}
 
 export const interbranchFulfillmentApi = {
   fetchOrders: async (

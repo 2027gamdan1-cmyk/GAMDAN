@@ -1,28 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/features/auth/store';
 import { useFeedbackStore } from '@/features/feedback/store';
-import { interbranchFulfillmentApi } from '../api/interbranchFulfillmentApi';
+import {
+  interbranchFulfillmentApi,
+  type InterbranchFulfillmentOrder,
+} from '../api/interbranchFulfillmentApi';
 
-export interface InterbranchFulfillmentOrder {
-  id: string;
-  invoice_id: string;
-  selling_branch_id: string;
-  fulfilling_branch_id: string;
-  fulfilling_warehouse_id: string;
-  product_id: string;
-  quantity: number;
-  unit_cost: number;
-  total_cost: number;
-  status: 'pending_pickup' | 'dispatched' | 'delivered' | 'cancelled';
-  notes: string | null;
-  created_at: string;
-  dispatched_at: string | null;
-  invoice?: { invoice_number: string | null; party?: { name: string | null } | null } | null;
-  product?: { name_ar: string | null; part_number: string | null; sku: string | null } | null;
-  selling_branch?: { name: string | null } | null;
-  fulfilling_branch?: { name: string | null } | null;
-  fulfilling_warehouse?: { name_ar: string | null } | null;
-}
+export type { InterbranchFulfillmentOrder };
 
 export const useInterbranchFulfillmentOrders = (branchId?: string | null) => {
   const { user } = useAuthStore();

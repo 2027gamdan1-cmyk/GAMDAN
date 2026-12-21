@@ -7,6 +7,7 @@ import {
 } from '../../core/utils/dataFetching';
 import { parseError } from '../../core/utils/errorUtils';
 import { parseNumberFlexible } from '../../core/utils/currencyUtils';
+import { logger } from '../../core/utils/logger';
 import type { ExpenseFormData } from './types';
 
 // Typed interfaces for category create payload
@@ -127,7 +128,7 @@ export const expensesApi = {
     }
 
     if (rpcError !== null && rpcError !== undefined && import.meta.env.DEV) {
-      console.warn('[ExpensesApi] get_unified_expenses error, attempting direct query:', rpcError);
+      logger.warn('ExpensesApi', 'get_unified_expenses error, attempting direct query:', rpcError);
     }
 
     const expData = await fetchDirectExpensesFallback(companyId, branchId, dateFrom, dateTo);

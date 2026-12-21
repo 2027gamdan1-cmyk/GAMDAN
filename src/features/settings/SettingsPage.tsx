@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useState, useMemo, useEffect, useCallback, Suspense, lazy } from 'react';
+import { useState, useMemo, useCallback, Suspense, lazy } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Settings,
@@ -92,13 +92,10 @@ const SettingsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = normalizeSettingsTab(searchParams.get('tab'));
 
-  const [activeSection, setActiveSectionState] = useState<SettingsSection>(
-    () => tabParam ?? 'profile'
-  );
+  const activeSection: SettingsSection = tabParam ?? 'profile';
 
   const setActiveSection = useCallback(
     (nextSection: SettingsSection) => {
-      setActiveSectionState(nextSection);
       setSearchParams(
         prev => {
           const next = new URLSearchParams(prev);
@@ -114,12 +111,6 @@ const SettingsPage: React.FC = () => {
     },
     [setSearchParams]
   );
-
-  // Sync URL `tab` query param changes (never include activeSection in deps —
-  // otherwise clicking another tab snaps back to the old URL tab!).
-  useEffect(() => {
-    setActiveSectionState(tabParam ?? 'profile');
-  }, [tabParam]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

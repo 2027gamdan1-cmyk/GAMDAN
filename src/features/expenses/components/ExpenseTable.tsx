@@ -13,6 +13,16 @@ interface ExpenseTableProps {
   onViewLedger?: (categoryId?: string) => void;
 }
 
+interface ExpenseWithLegacyRef extends Expense {
+  voucher_no?: string | null;
+  reference_no?: string | null;
+}
+
+const getExpenseVoucherRef = (row: Expense): string => {
+  const legacy = row as ExpenseWithLegacyRef;
+  return row.voucher_number || legacy.voucher_no || legacy.reference_no || '---';
+};
+
 const ExpenseTable: React.FC<ExpenseTableProps> = ({
   expenses,
   isLoading,
@@ -22,7 +32,7 @@ const ExpenseTable: React.FC<ExpenseTableProps> = ({
   const handleExport = () => {
     const headers = ['رقم السند', 'البيان', 'التصنيف', 'التاريخ', 'المبلغ', 'العملة', 'الحالة'];
     const rows = expenses.map(e => [
-      e.voucher_number || (e as any).voucher_no || (e as any).reference_no || '---',
+      getExpenseVoucherRef(e),
       e.description,
       e.category_name,
       e.expense_date,
@@ -49,8 +59,7 @@ const ExpenseTable: React.FC<ExpenseTableProps> = ({
     {
       header: 'رقم السند',
       accessor: (row: Expense) => {
-        const val =
-          row.voucher_number || (row as any).voucher_no || (row as any).reference_no || '---';
+        const val = getExpenseVoucherRef(row);
         return (
           <span dir="ltr" className="font-mono font-bold text-gray-400 dark:text-slate-500">
             {val}

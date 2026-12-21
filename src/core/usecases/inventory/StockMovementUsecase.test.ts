@@ -11,12 +11,6 @@ vi.mock('../../../features/inventory/api', () => ({
   },
 }));
 
-vi.mock('../../../features/inventory/services/costingService', () => ({
-  costingService: {
-    calculateNewAverageCost: vi.fn(),
-  },
-}));
-
 vi.mock('../../../lib/supabaseClient', () => ({
   supabase: {
     from: vi.fn(() => ({

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import type { UseFormSetValue, UseFormWatch } from 'react-hook-form';
 import { Camera, X } from 'lucide-react';
 import { cn } from '../../../../core/utils';
@@ -13,11 +13,7 @@ interface Props {
 const ProductImageUploader: React.FC<Props> = ({ setValue, watch }) => {
   const { t } = useTranslation();
   const imageUrl = watch('image_url');
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-
-  useEffect(() => {
-    setImagePreview(imageUrl || null);
-  }, [imageUrl]);
+  const imagePreview = imageUrl || null;
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -25,7 +21,6 @@ const ProductImageUploader: React.FC<Props> = ({ setValue, watch }) => {
       const reader = new FileReader();
       reader.onloadend = () => {
         const result = reader.result as string;
-        setImagePreview(result);
         setValue('image_url', result, { shouldDirty: true });
       };
       reader.readAsDataURL(file);
@@ -33,7 +28,6 @@ const ProductImageUploader: React.FC<Props> = ({ setValue, watch }) => {
   };
 
   const clearImage = () => {
-    setImagePreview(null);
     setValue('image_url', null, { shouldDirty: true });
   };
 

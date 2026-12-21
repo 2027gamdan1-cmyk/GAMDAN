@@ -1,7 +1,7 @@
 /* eslint-disable complexity, max-lines-per-function, @typescript-eslint/consistent-type-imports, @typescript-eslint/array-type, @typescript-eslint/explicit-function-return-type, @typescript-eslint/no-confusing-void-expression, @typescript-eslint/strict-boolean-expressions, @typescript-eslint/prefer-nullish-coalescing, jsx-a11y/label-has-associated-control, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/restrict-template-expressions, @typescript-eslint/no-unnecessary-condition */
 import React, { useMemo, useState } from 'react';
 import { cn } from '../../../core/utils';
-import type { TopProduct } from './TopPerformers';
+import type { TopProduct } from './top-performers/types';
 import { FastMovingFilters } from './fast-moving/FastMovingFilters';
 import { FastMovingHeader } from './fast-moving/FastMovingHeader';
 import { FastMovingKpis } from './fast-moving/FastMovingKpis';

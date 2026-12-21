@@ -163,12 +163,6 @@ export interface EnhancedParty extends Party {
     birthDate?: string;
     preferredContactMethod?: ContactMethod;
     creditLimit?: number;
-    /**
-     * Customer payment terms in days.
-     * @deprecated Both `paymentTerms` and `paymentTermsDays` map to the single
-     * DB column `payment_terms_days` — prefer `paymentTermsDays`.
-     */
-    paymentTerms?: number;
     totalInvoicesCount?: number;
     totalPaidAmount?: number;
     lastContactDate?: string;
@@ -181,7 +175,7 @@ export interface EnhancedParty extends Party {
     supplierType?: SupplierType;
     taxNumber?: string;
     commercialRegistration?: string;
-    /** Supplier payment terms in days — canonical field for `payment_terms_days`. */
+    /** Party payment terms in days — canonical field for `payment_terms_days`. */
     paymentTermsDays?: number;
     minOrderAmount?: number;
     deliveryLeadDays?: number;

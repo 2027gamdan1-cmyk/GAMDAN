@@ -6,6 +6,16 @@ import { invalidateByPreset, type InvalidationPreset } from '../../lib/invalidat
 import { useAuthStore } from '../../features/auth/store';
 import { useConnectionStore } from '../../core/store/connectionStore';
 import { logger } from '../../core/utils/logger';
+import {
+  fallbackPolls,
+  getRealtimeGeneration,
+  registryRef,
+  teardownAllRealtimeSync,
+  type FallbackPollState,
+  type RealtimeChannel,
+} from '../realtimeRegistry';
+
+export { teardownAllRealtimeSync };
 
 /**
  * Fallback polling: when the Realtime WebSocket drops silently, cached
@@ -16,16 +26,6 @@ import { logger } from '../../core/utils/logger';
 const FALLBACK_POLL_BASE_MS = 60_000;
 const FALLBACK_POLL_MAX_MS = 240_000;
 
-interface FallbackPollState {
-  interval: ReturnType<typeof setInterval>;
-  /** Guards against overlapping polls during slow/degraded networks. */
-  running: boolean;
-  /** Consecutive poll cycles while the channel stays down (drives backoff). */
-  failures: number;
-}
-
-type RealtimeChannel = ReturnType<typeof supabase.channel>;
-
 /** Minimal shape of the postgres_changes payload this hook consumes. */
 interface RealtimeChangePayload {
   table: string;
@@ -33,22 +33,6 @@ interface RealtimeChangePayload {
   new?: Record<string, unknown>;
   old?: Record<string, unknown>;
 }
-
-interface AlZahraGlobalRegistry {
-  __ALZ_FALLBACK_INTERVALS__?: Map<string, FallbackPollState>;
-  __ALZ_CHANNELS__?: Map<string, RealtimeChannel>;
-}
-
-// Registry lives on `window` (like __ALZ_CHANNELS__) so a Vite HMR module
-// swap does not orphan a running interval that the new module cannot stop.
-const registryRef = window as unknown as AlZahraGlobalRegistry;
-let fallbackPolls = registryRef.__ALZ_FALLBACK_INTERVALS__;
-if (!fallbackPolls) {
-  fallbackPolls = new Map<string, FallbackPollState>();
-  registryRef.__ALZ_FALLBACK_INTERVALS__ = fallbackPolls;
-}
-
-let realtimeGeneration = 0;
 
 /**
  * One fallback-poll cycle while the Realtime channel is down.
@@ -106,27 +90,6 @@ const stopFallbackPolling = (channelId: string): void => {
     clearInterval(state.interval);
     fallbackPolls.delete(channelId);
     logger.info('Realtime', '✅ Channel restored — fallback polling stopped');
-  }
-};
-
-/**
- * تنظيف كافة قنوات البث اللحظي ومؤقتات الاستطلاع البديل عند تسجيل الخروج
- * لضمان عدم بقاء أي اشتراك لمستخدم سابق في الذاكرة.
- */
-export const teardownAllRealtimeSync = (): void => {
-  realtimeGeneration += 1;
-  if (typeof window === 'undefined') return;
-  if (registryRef.__ALZ_CHANNELS__) {
-    for (const channel of registryRef.__ALZ_CHANNELS__.values()) {
-      void supabase.removeChannel(channel).catch(() => undefined);
-    }
-    registryRef.__ALZ_CHANNELS__.clear();
-  }
-  if (registryRef.__ALZ_FALLBACK_INTERVALS__) {
-    for (const state of registryRef.__ALZ_FALLBACK_INTERVALS__.values()) {
-      clearInterval(state.interval);
-    }
-    registryRef.__ALZ_FALLBACK_INTERVALS__.clear();
   }
 };
 
@@ -300,10 +263,10 @@ const setupCompanyRealtimeChannel = (companyId: string, queryClient: QueryClient
       });
       setRealtimeStatus('disconnected');
       // Only start fallback polling if channel stays down beyond a brief transient drop
-      const genAtDisconnect = realtimeGeneration;
+      const genAtDisconnect = getRealtimeGeneration();
       setTimeout(() => {
         if (
-          realtimeGeneration === genAtDisconnect &&
+          getRealtimeGeneration() === genAtDisconnect &&
           registry.has(channelId) &&
           useConnectionStore.getState().realtimeStatus !== 'connected'
         ) {

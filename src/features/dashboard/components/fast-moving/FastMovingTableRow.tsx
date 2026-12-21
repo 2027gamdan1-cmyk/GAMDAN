@@ -9,7 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { cn, formatCurrency, formatNumberDisplay } from '@/core/utils';
-import type { TopProduct } from '../TopPerformers';
+import type { TopProduct } from '../top-performers/types';
 import type { DisplayCurrency, ProductValues, SortField } from './types';
 
 interface FastMovingTableRowProps {

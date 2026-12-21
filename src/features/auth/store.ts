@@ -8,7 +8,7 @@ import { queryClient } from '../../lib/queryClient';
 import { persister } from '../../lib/persister';
 import { logger } from '../../core/utils/logger';
 import { useBranchFilterStore } from '../branches/store';
-import { teardownAllRealtimeSync } from '../../lib/hooks/useRealtimeSync';
+import { teardownAllRealtimeSync } from '../../lib/realtimeRegistry';
 import { syncStore } from '../../core/lib/sync-store';
 import { useWorkspaceTabStore } from '../../core/store/workspaceTabStore';
 import { partyCache } from '../parties/lib/party-cache';

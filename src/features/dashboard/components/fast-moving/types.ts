@@ -1,5 +1,5 @@
 /* eslint-disable complexity, @typescript-eslint/prefer-nullish-coalescing, @typescript-eslint/no-unnecessary-condition */
-import type { TopProduct } from '../TopPerformers';
+import type { TopProduct } from '../top-performers/types';
 
 export type SortField =
   'index' | 'name' | 'stock' | 'quantity' | 'cost' | 'revenue' | 'profit' | 'margin';

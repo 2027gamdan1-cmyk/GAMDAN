@@ -333,11 +333,10 @@ export const useInventoryMutations = () => {
         user?.id || ''
       );
     },
-    onSuccess: async (_, { sessionId }) => {
+    onSuccess: async () => {
       // Do not trigger immediate full refetch of ['audit_session', sessionId] while the user
       // is typing quantities into the newly added row; `useAuditItemAddition` already patches
       // the returned server `id` into the form and draft state.
-      void sessionId;
     },
     onError: err => {
       showToast('فشل إضافة الصنف: ' + parseError(err).message, 'error');

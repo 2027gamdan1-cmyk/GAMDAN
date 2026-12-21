@@ -123,3 +123,6 @@ local-edge/*.sqlite*
 
 # Playwright auth storage state
 e2e/.auth/
+
+# desloppify local state cache
+.desloppify/
