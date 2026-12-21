@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useState } from 'react';
-import { Scale, ArrowLeftRight, ShieldCheck, Wallet, ShieldAlert } from 'lucide-react';
+import { Scale, ArrowLeftRight, ShieldCheck, Wallet, ShieldAlert, AlertOctagon } from 'lucide-react';
 import PageLoader from '../../../ui/base/PageLoader';
 import ErrorDisplay from '../../../ui/base/ErrorDisplay';
 import { CashCountBoard } from '../components/CashCountBoard';
@@ -22,6 +22,7 @@ const ExchangeReconciliationPanel = lazy(
 const WatchdogPanel = lazy(() => import('../shield/WatchdogPanel'));
 const CashierShiftsPanel = lazy(() => import('../shield/CashierShiftsPanel'));
 const ApprovalsPanel = lazy(() => import('../shield/ApprovalsPanel'));
+const SyncDeadLetterPanel = lazy(() => import('../shield/SyncDeadLetterPanel'));
 
 /** لوحة الجرد + مطابقة الشبكة والتوريد */
 const DailyEntryPanels: React.FC<{ page: ReconciliationPageController }> = ({ page }) => {
@@ -104,7 +105,7 @@ export const ReconciliationPageView: React.FC<{
   page: ReconciliationPageController;
 }> = ({ page }) => {
   const [activeTab, setActiveTab] = useState<
-    'daily' | 'exchange' | 'shifts' | 'watchdog' | 'approvals'
+    'daily' | 'exchange' | 'shifts' | 'watchdog' | 'approvals' | 'dead_letter'
   >('daily');
 
   return (
@@ -165,6 +166,17 @@ export const ReconciliationPageView: React.FC<{
         >
           <ShieldAlert size={14} /> الاعتمادات (Maker-Checker)
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('dead_letter')}
+          className={`flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-black transition-all ${
+            activeTab === 'dead_letter'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-[var(--app-text-secondary)] hover:bg-[var(--app-surface-hover)] hover:text-[var(--app-text)]'
+          }`}
+        >
+          <AlertOctagon size={14} /> أخطاء المزامنة
+        </button>
       </div>
 
       {activeTab === 'exchange' ? (
@@ -182,6 +194,10 @@ export const ReconciliationPageView: React.FC<{
       ) : activeTab === 'approvals' ? (
         <Suspense fallback={<PageLoader variant="form" />}>
           <ApprovalsPanel />
+        </Suspense>
+      ) : activeTab === 'dead_letter' ? (
+        <Suspense fallback={<PageLoader variant="form" />}>
+          <SyncDeadLetterPanel />
         </Suspense>
       ) : (
         <>

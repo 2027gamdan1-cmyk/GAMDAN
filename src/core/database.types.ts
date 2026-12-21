@@ -19762,6 +19762,31 @@ export type Database = {
         Args: { p_shift_id: string }
         Returns: Json
       }
+      get_sync_dead_letter_queue: {
+        Args: {
+          p_company_id: string
+          p_include_resolved?: boolean
+          p_limit?: number
+        }
+        Returns: {
+          attempts: number
+          created_at: string
+          entity: string
+          entity_id: string | null
+          id: string
+          last_error: string | null
+          outbox_id: string | null
+          resolved: boolean
+          resolved_at: string | null
+        }[]
+      }
+      resolve_sync_dead_letter: {
+        Args: {
+          p_company_id: string
+          p_dead_letter_id: string
+        }
+        Returns: boolean
+      }
       open_cashier_shift: {
         Args: {
           p_branch_id: string

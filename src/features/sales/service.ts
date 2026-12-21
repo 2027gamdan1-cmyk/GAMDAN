@@ -1,5 +1,5 @@
 import { salesApi } from './api/index';
-import type { CreateInvoiceDTO, MatchedInvoiceItem } from './types';
+import type { CreateInvoiceDTO, InvoiceStatus, InvoiceType, MatchedInvoiceItem } from './types';
 import { messagingService } from '../notifications/messagingService';
 import { notificationService } from '../notifications/service';
 import { formatLocalDate } from '../../core/utils/dateUtils';
@@ -145,19 +145,25 @@ export const salesService = {
         offset,
       });
 
-      return rows.map(r => ({
+      return rows.map(r => {
+        const extra = r as {
+          party_id?: string | null;
+          created_at?: string | null;
+          total_document_amount?: number | null;
+        };
+        return {
         id: r.id,
         invoiceNumber: r.invoice_number,
         customerName: r.party_name || CASH_CUSTOMER_LABEL,
-        partyId: (r as any).party_id || null,
+        partyId: extra.party_id ?? null,
         partyPhone: r.party_phone,
         date: formatLocalDate(r.issue_date),
-        createdAt: (r as any).created_at || r.issue_date,
+        createdAt: extra.created_at ?? r.issue_date,
         // [CURRENCY] total_amount مخزن بالعملة الأساسية (SAR) مسبقاً؛ نستخدم total_document_amount أولاً،
         // ثم مجموع أصناف الفاتورة بعملتها الأصلية (عند اكتمالها) لتجنب فروق التقريب (±0.20) عند القسمة على سعر الصرف
         total: (() => {
           const base = Number(r.total_amount) || 0;
-          const doc = Number((r as { total_document_amount?: number | null }).total_document_amount) || 0;
+          const doc = Number(extra.total_document_amount) || 0;
           const foreign = (r.currency_code || 'SAR') !== 'SAR';
           if (!foreign) return base;
           if (doc > 0) return doc;
@@ -171,8 +177,8 @@ export const salesService = {
           return rate > 0 && rate !== 1 ? Math.round((base / rate) * 100) / 100 : base;
         })(),
         baseTotal: Number(r.total_amount) || 0,
-        status: r.status as any,
-        type: r.type as any,
+        status: r.status as InvoiceStatus,
+        type: r.type as InvoiceType,
         paymentMethod: r.payment_method,
         currencyCode: r.currency_code || 'SAR',
         exchangeRate: Number(r.exchange_rate) || 1,
@@ -181,7 +187,8 @@ export const salesService = {
         matchedItems: Array.isArray(r.matched_items) ? r.matched_items : [],
         notes: r.notes,
         totalMatchingCount: Number(r.total_matching_count) || 0,
-      }));
+        };
+      });
     } catch (error) {
       logger.error('SalesService', 'Failed to search sales invoices', { companyId, error });
       throw error;
