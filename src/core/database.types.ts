@@ -19773,7 +19773,7 @@ export type Database = {
           created_at: string
           entity: string
           entity_id: string | null
-          id: string
+          id: number
           last_error: string | null
           outbox_id: string | null
           resolved: boolean
@@ -19783,7 +19783,7 @@ export type Database = {
       resolve_sync_dead_letter: {
         Args: {
           p_company_id: string
-          p_dead_letter_id: string
+          p_dead_letter_id: number
         }
         Returns: boolean
       }

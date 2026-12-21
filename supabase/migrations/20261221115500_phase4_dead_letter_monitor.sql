@@ -1,11 +1,16 @@
 -- Phase 4 Dead-Letter Monitor RPCs Snapshot (Applied Live via Supabase MCP)
+-- Note: sync_dead_letter.id is bigint and resolved_by is text.
+DROP FUNCTION IF EXISTS public.get_sync_dead_letter_queue(uuid, boolean, integer);
+DROP FUNCTION IF EXISTS public.resolve_sync_dead_letter(uuid, uuid);
+DROP FUNCTION IF EXISTS public.resolve_sync_dead_letter(uuid, bigint);
+
 CREATE OR REPLACE FUNCTION public.get_sync_dead_letter_queue(
   p_company_id uuid,
   p_include_resolved boolean DEFAULT false,
   p_limit integer DEFAULT 60
 )
 RETURNS TABLE (
-  id uuid,
+  id bigint,
   outbox_id uuid,
   entity text,
   entity_id uuid,
@@ -37,7 +42,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.resolve_sync_dead_letter(
   p_company_id uuid,
-  p_dead_letter_id uuid
+  p_dead_letter_id bigint
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -51,13 +56,13 @@ BEGIN
     'إغلاق سجل خطأ مزامنة'
   );
   UPDATE public.sync_dead_letter
-  SET resolved = true, resolved_at = now(), resolved_by = auth.uid()
+  SET resolved = true, resolved_at = now(), resolved_by = auth.uid()::text
   WHERE id = p_dead_letter_id AND COALESCE(resolved, false) = false;
   RETURN FOUND;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.get_sync_dead_letter_queue(uuid, boolean, integer) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.resolve_sync_dead_letter(uuid, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.resolve_sync_dead_letter(uuid, bigint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_sync_dead_letter_queue(uuid, boolean, integer) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.resolve_sync_dead_letter(uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.resolve_sync_dead_letter(uuid, bigint) TO authenticated;

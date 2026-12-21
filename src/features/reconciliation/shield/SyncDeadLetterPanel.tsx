@@ -19,7 +19,7 @@ const ENTITY_LABELS = new Map<string, string>([
 const DeadLetterRow: FC<{
   item: DeadLetterItem;
   isBusy: boolean;
-  onResolve: (id: string) => void;
+  onResolve: (id: number) => void;
 }> = ({ item, isBusy, onResolve }) => (
   <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
     <td className="px-2.5 py-2 text-[11px] font-black">
@@ -58,7 +58,7 @@ const DeadLetterRow: FC<{
 const DeadLetterTable: FC<{
   items: DeadLetterItem[];
   isBusy: boolean;
-  onResolve: (id: string) => void;
+  onResolve: (id: number) => void;
 }> = ({ items, isBusy, onResolve }) => (
   <div className="overflow-x-auto rounded-xl border border-[var(--app-border)]">
     <table className="w-full text-right text-xs">
@@ -85,7 +85,7 @@ interface DeadLetterController {
   isLoading: boolean;
   isBusy: boolean;
   load: () => Promise<void>;
-  resolveItem: (id: string) => Promise<void>;
+  resolveItem: (id: number) => Promise<void>;
 }
 
 const useDeadLetterController = (
@@ -119,7 +119,7 @@ const useDeadLetterController = (
     void load();
   }, [load]);
 
-  const resolveItem = async (id: string): Promise<void> => {
+  const resolveItem = async (id: number): Promise<void> => {
     if (companyId === '') return;
     setIsBusy(true);
     try {
