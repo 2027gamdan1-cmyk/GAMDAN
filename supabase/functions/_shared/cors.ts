@@ -7,6 +7,7 @@ const PRODUCTION_ORIGINS = [
   'https://alzhra-erp.vercel.app',
   'https://alzhra-erp.netlify.app',
   'https://alzhra-2030karim2-devs-projects.vercel.app',
+  'https://zfglmfzisduofavjibby.supabase.co',
   'https://dagfjncoullstrhbjssr.supabase.co',
   'https://orxlyiokccaodypindye.supabase.co',
 ];
