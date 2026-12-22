@@ -7,6 +7,7 @@ import type { Product } from '../../inventory/types';
 import { summarizeProductBranchAvailability } from '../../inventory/utils/branchStockSummary';
 import { useFeedbackStore } from '../../feedback/store';
 import { logger } from '../../../core/utils/logger';
+import { normalizeArabic } from '../../../core/utils/search';
 
 /**
  * useProductSelectionTable
@@ -91,10 +92,11 @@ export function useProductSelectionTable({
       if (!companyId) return [];
 
       try {
+        const cleanQuery = normalizeArabic(submittedQuery.trim());
         const { data, error } = await supabase.rpc('search_inventory_paginated', {
           p_company_id: companyId,
-          p_term: submittedQuery.trim(),
-          p_limit: filterBySelectedBranch ? 200 : 100,
+          p_term: cleanQuery,
+          p_limit: filterBySelectedBranch ? 100 : 50,
           p_offset: 0,
           p_sort_key: sqlSortKey,
           p_sort_dir: sqlSortDir,

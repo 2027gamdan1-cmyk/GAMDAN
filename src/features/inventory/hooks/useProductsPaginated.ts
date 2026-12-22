@@ -143,38 +143,43 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
     placeholderData: prev => prev, // Keep previous data while loading new page (no flicker)
   });
 
-  // ── Prefetch next page ───────────────────────────────────────────────────
+  // ── Prefetch next page (deferred so active page gets 100% bandwidth/DB priority) ──
 
   useEffect(() => {
     if (!propEnabled || !query.data || page >= (query.data.totalPages ?? 1)) return;
-    const nextKey = productsPageKey(
-      companyId,
-      page + 1,
-      pageSize,
-      debouncedSearch,
-      sortKey,
-      sortDir,
-      effectiveBranchId,
-      isCore ?? null,
-      effectiveWarehouseId
-    );
-    void queryClient.prefetchQuery({
-      queryKey: nextKey,
-      queryFn: async (): Promise<ProductsPage> => {
-        return await productQueryService.fetchPaginated(companyId, {
-          page: page + 1,
-          pageSize,
-          searchTerm: debouncedSearch,
-          sortKey,
-          sortDir,
-          branchId: effectiveBranchId,
-          warehouseId: effectiveWarehouseId,
-          isCore,
-        });
-      },
-      staleTime: 60 * 1000,
-      gcTime: 10 * 60 * 1000,
-    });
+    const timer = setTimeout(() => {
+      const nextKey = productsPageKey(
+        companyId,
+        page + 1,
+        pageSize,
+        debouncedSearch,
+        sortKey,
+        sortDir,
+        effectiveBranchId,
+        isCore ?? null,
+        effectiveWarehouseId
+      );
+      void queryClient.prefetchQuery({
+        queryKey: nextKey,
+        queryFn: async (): Promise<ProductsPage> => {
+          return await productQueryService.fetchPaginated(companyId, {
+            page: page + 1,
+            pageSize,
+            searchTerm: debouncedSearch,
+            sortKey,
+            sortDir,
+            branchId: effectiveBranchId,
+            warehouseId: effectiveWarehouseId,
+            isCore,
+          });
+        },
+        staleTime: 60 * 1000,
+        gcTime: 10 * 60 * 1000,
+      });
+    }, 800);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [
     page,
     query.data,
