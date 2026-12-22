@@ -68,6 +68,33 @@ export const SECRET_FIELDS = ['whatsapp_api_key', 'telegram_bot_token'] as const
 
 type MessagingConfigRow = MessagingConfig & Record<string, unknown>;
 
+const MESSAGING_ENABLED_TTL_MS = 5 * 60_000;
+const messagingEnabledCache = new Map<string, { enabled: boolean; checkedAt: number }>();
+
+const hasEnabledMessagingChannel = async (companyId: string): Promise<boolean> => {
+  const cached = messagingEnabledCache.get(companyId);
+  if (cached && Date.now() - cached.checkedAt < MESSAGING_ENABLED_TTL_MS) {
+    return cached.enabled;
+  }
+  const { data, error } = await supabase
+    .from('messaging_config')
+    .select('telegram_enabled, whatsapp_enabled, sms_enabled')
+    .eq('company_id', companyId)
+    .maybeSingle();
+
+  if (error) {
+    return false;
+  }
+  const enabled = Boolean(
+    data &&
+      (data.telegram_enabled === true ||
+        data.whatsapp_enabled === true ||
+        data.sms_enabled === true)
+  );
+  messagingEnabledCache.set(companyId, { enabled, checkedAt: Date.now() });
+  return enabled;
+};
+
 export const messagingApi = {
   /**
    * إعدادات القنوات — H-1 (هجرة 20260924000001): أعمدة المفاتيح
@@ -159,6 +186,7 @@ export const messagingApi = {
       }
     }
 
+    messagingEnabledCache.delete(config.company_id);
     return { error: null };
   },
 
@@ -175,6 +203,12 @@ export const messagingApi = {
     results?: Array<{ channel?: string; success?: boolean; error?: string }>;
   }> => {
     try {
+      // Skip calling the send-notification Edge Function when no external channel is enabled,
+      // preventing noisy 404/CORS console errors on environments without deployed Edge Functions.
+      if (!(await hasEnabledMessagingChannel(companyId))) {
+        return { success: false, results: [] };
+      }
+
       const {
         data: { session },
       } = await supabase.auth.getSession();

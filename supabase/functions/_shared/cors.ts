@@ -3,6 +3,7 @@
 // ============================================================
 
 const PRODUCTION_ORIGINS = [
+  'https://alnadari.vercel.app',
   'https://alndari.vercel.app',
   'https://alzhra-erp.vercel.app',
   'https://alzhra-erp.netlify.app',
