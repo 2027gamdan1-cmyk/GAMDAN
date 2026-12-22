@@ -10,6 +10,7 @@ import type { DashboardPeriod } from './types';
 
 import MicroHeader from '../../ui/base/MicroHeader';
 import ChartSkeleton from '../../ui/base/ChartSkeleton';
+import { DeferredSection } from '../../ui/base/DeferredSection';
 import { RefreshCw, Activity, TrendingUp } from 'lucide-react';
 import { GlobalErrorBoundary } from '../../ui/common/GlobalErrorBoundary';
 import { formatCurrency, cn } from '../../core/utils';
@@ -305,132 +306,187 @@ const DashboardPage: React.FC = () => {
             </Suspense>
 
             {/* الصف الثاني: التدفق النقدي (4) + نظرة المخزون (4) + أحدث الأنشطة (4) */}
-            <Suspense
-              fallback={
-                <div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[300px] xl:col-span-4" />
-              }
+            <DeferredSection
+              className="md:col-span-1 xl:col-span-4"
+              fallback={<div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[300px]" />}
             >
-              <div className="flex min-h-[200px] flex-col md:col-span-1 md:min-h-[300px] xl:col-span-4 [&>*]:h-full">
-                <CashFlowWidget data={cashFlow} />
-              </div>
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[300px] xl:col-span-4" />
+                }
+              >
+                <div className="flex min-h-[200px] flex-col md:col-span-1 md:min-h-[300px] xl:col-span-4 [&>*]:h-full">
+                  <CashFlowWidget data={cashFlow} />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense
-              fallback={
-                <div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[300px] xl:col-span-4" />
-              }
+            <DeferredSection
+              className="md:col-span-1 xl:col-span-4"
+              fallback={<div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[300px]" />}
             >
-              <div className="flex min-h-[200px] flex-col md:col-span-1 md:min-h-[300px] xl:col-span-4 [&>*]:h-full">
-                <InventoryOverview
-                  lowStockProducts={lowStockProducts}
-                  stockCounts={{
-                    outOfStock: stats.outOfStockCount,
-                    lowStock: stats.lowStockCount,
-                    negativeStock: stats.negativeStockCount,
-                  }}
-                />
-              </div>
-            </Suspense>
-
-            <Suspense
-              fallback={
-                <div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-2 md:h-[300px] xl:col-span-4" />
-              }
-            >
-              <div className="flex min-h-[200px] flex-col md:col-span-2 md:min-h-[300px] xl:col-span-4 [&>*]:h-full">
-                <RecentActivity activities={recentActivities} />
-              </div>
-            </Suspense>
-
-            {/* الصف الثالث: التصنيفات (4) + عروض الأسعار (4) + شرائح العملاء (4) */}
-            <Suspense
-              fallback={
-                <div className="h-[210px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[340px] xl:col-span-4" />
-              }
-            >
-              <div data-declutter="" className="flex min-h-[210px] flex-col rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 md:col-span-1 md:min-h-[340px] md:p-4 xl:col-span-4">
-                <h3 className="mb-2 shrink-0 text-xs font-bold text-[var(--app-text)] md:mb-3">
-                  التصنيفات الأكثر حركة
-                </h3>
-                <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-1">
-                  <CategoriesChart
-                    data={categoryData.map(d => ({ name: d.name, value: d.value ?? 0 }))}
+              <Suspense
+                fallback={
+                  <div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[300px] xl:col-span-4" />
+                }
+              >
+                <div className="flex min-h-[200px] flex-col md:col-span-1 md:min-h-[300px] xl:col-span-4 [&>*]:h-full">
+                  <InventoryOverview
+                    lowStockProducts={lowStockProducts}
+                    stockCounts={{
+                      outOfStock: stats.outOfStockCount,
+                      lowStock: stats.lowStockCount,
+                      negativeStock: stats.negativeStockCount,
+                    }}
                   />
                 </div>
-              </div>
-            </Suspense>
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense
-              fallback={
-                <div className="h-[210px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[340px] xl:col-span-4" />
-              }
+            <DeferredSection
+              className="md:col-span-2 xl:col-span-4"
+              fallback={<div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[300px]" />}
             >
-              <div data-declutter="" className="flex min-h-[210px] flex-col md:col-span-1 md:min-h-[340px] xl:col-span-4 [&>*]:h-full">
-                <QuotationSummaryWidget />
-              </div>
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="h-[200px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-2 md:h-[300px] xl:col-span-4" />
+                }
+              >
+                <div className="flex min-h-[200px] flex-col md:col-span-2 md:min-h-[300px] xl:col-span-4 [&>*]:h-full">
+                  <RecentActivity activities={recentActivities} />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense fallback={null}>
-              <div data-declutter="" className="flex min-h-[210px] flex-col md:col-span-2 md:min-h-[340px] xl:col-span-4 [&>*]:h-full">
-                <CustomerSegmentation companyId={companyId} />
-              </div>
-            </Suspense>
+            {/* الصف الثالث: التصنيفات (4) + عروض الأسعار (4) + شرائح العملاء (4) */}
+            <DeferredSection
+              className="md:col-span-1 xl:col-span-4"
+              fallback={<div className="h-[210px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[340px]" />}
+            >
+              <Suspense
+                fallback={
+                  <div className="h-[210px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[340px] xl:col-span-4" />
+                }
+              >
+                <div data-declutter="" className="flex min-h-[210px] flex-col rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 md:col-span-1 md:min-h-[340px] md:p-4 xl:col-span-4">
+                  <h3 className="mb-2 shrink-0 text-xs font-bold text-[var(--app-text)] md:mb-3">
+                    التصنيفات الأكثر حركة
+                  </h3>
+                  <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-1">
+                    <CategoriesChart
+                      data={categoryData.map(d => ({ name: d.name, value: d.value ?? 0 }))}
+                    />
+                  </div>
+                </div>
+              </Suspense>
+            </DeferredSection>
+
+            <DeferredSection
+              className="md:col-span-1 xl:col-span-4"
+              fallback={<div className="h-[210px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[340px]" />}
+            >
+              <Suspense
+                fallback={
+                  <div className="h-[210px] animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-1 md:h-[340px] xl:col-span-4" />
+                }
+              >
+                <div data-declutter="" className="flex min-h-[210px] flex-col md:col-span-1 md:min-h-[340px] xl:col-span-4 [&>*]:h-full">
+                  <QuotationSummaryWidget />
+                </div>
+              </Suspense>
+            </DeferredSection>
+
+            <DeferredSection
+              className="md:col-span-2 xl:col-span-4"
+              fallback={<div className="h-[160px] animate-pulse rounded-xl bg-[var(--app-surface)]" />}
+            >
+              <Suspense fallback={null}>
+                <div data-declutter="" className="flex min-h-[210px] flex-col md:col-span-2 md:min-h-[340px] xl:col-span-4 [&>*]:h-full">
+                  <CustomerSegmentation companyId={companyId} />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
             {/* الصف الرابع: الأعلى أداءً بعرض كامل */}
-            <Suspense
-              fallback={
-                <div className="col-span-1 h-48 animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-2 md:h-72 xl:col-span-12" />
-              }
+            <DeferredSection
+              className="col-span-1 md:col-span-2 xl:col-span-12"
+              fallback={<div className="h-48 animate-pulse rounded-xl bg-[var(--app-surface)] md:h-72" />}
             >
-              <div data-declutter="" className="col-span-1 md:col-span-2 xl:col-span-12">
-                <TopPerformers
-                  products={topProducts as unknown as TopProduct[]}
-                  customers={topCustomers as unknown as TopCustomer[]}
-                  periodLabel={periodLabel}
-                  className="col-span-1 md:col-span-2 xl:col-span-12"
-                />
-              </div>
-            </Suspense>
+              <Suspense
+                fallback={
+                  <div className="col-span-1 h-48 animate-pulse rounded-xl bg-[var(--app-surface)] md:col-span-2 md:h-72 xl:col-span-12" />
+                }
+              >
+                <div data-declutter="" className="col-span-1 md:col-span-2 xl:col-span-12">
+                  <TopPerformers
+                    products={topProducts as unknown as TopProduct[]}
+                    customers={topCustomers as unknown as TopCustomer[]}
+                    periodLabel={periodLabel}
+                    className="col-span-1 md:col-span-2 xl:col-span-12"
+                  />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
             {/* الصف الخامس: اقتراحات النقل (6) + التنبيهات (3) + تنبيه المشتريات الذكي (3) */}
-            <Suspense fallback={null}>
-              <div data-declutter="" className="flex min-h-[175px] flex-col md:col-span-2 md:min-h-[260px] xl:col-span-6 [&>*]:h-full">
-                <WarehouseTransferSuggestions />
-              </div>
-            </Suspense>
+            <DeferredSection
+              className="md:col-span-2 xl:col-span-6"
+              fallback={<div className="h-[175px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[260px]" />}
+            >
+              <Suspense fallback={null}>
+                <div data-declutter="" className="flex min-h-[175px] flex-col md:col-span-2 md:min-h-[260px] xl:col-span-6 [&>*]:h-full">
+                  <WarehouseTransferSuggestions />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense fallback={null}>
-              <div data-declutter="" className="flex min-h-[175px] flex-col md:col-span-1 md:min-h-[260px] xl:col-span-3 [&>*]:h-full">
-                <AlertsPanel
-                  alerts={alerts.map(a => ({
-                    id: a.id,
-                    type: a.type === 'critical' ? 'urgent' : a.type,
-                    message: a.message,
-                    time: a.time ?? '',
-                  }))}
-                />
-              </div>
-            </Suspense>
+            <DeferredSection
+              className="md:col-span-1 xl:col-span-3"
+              fallback={<div className="h-[175px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[260px]" />}
+            >
+              <Suspense fallback={null}>
+                <div data-declutter="" className="flex min-h-[175px] flex-col md:col-span-1 md:min-h-[260px] xl:col-span-3 [&>*]:h-full">
+                  <AlertsPanel
+                    alerts={alerts.map(a => ({
+                      id: a.id,
+                      type: a.type === 'critical' ? 'urgent' : a.type,
+                      message: a.message,
+                      time: a.time ?? '',
+                    }))}
+                  />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
-            <Suspense fallback={null}>
-              <div data-declutter="" className="flex min-h-[175px] flex-col md:col-span-1 md:min-h-[260px] xl:col-span-3 [&>*]:h-full">
-                <SmartPurchaseAlert
-                  lowStockItems={lowStockProducts}
-                  totalLowStockCount={
-                    typeof stats.lowStockCount === 'number' && typeof stats.outOfStockCount === 'number'
-                      ? stats.lowStockCount + stats.outOfStockCount
-                      : undefined
-                  }
-                />
-              </div>
-            </Suspense>
+            <DeferredSection
+              className="md:col-span-1 xl:col-span-3"
+              fallback={<div className="h-[175px] animate-pulse rounded-xl bg-[var(--app-surface)] md:h-[260px]" />}
+            >
+              <Suspense fallback={null}>
+                <div data-declutter="" className="flex min-h-[175px] flex-col md:col-span-1 md:min-h-[260px] xl:col-span-3 [&>*]:h-full">
+                  <SmartPurchaseAlert
+                    lowStockItems={lowStockProducts}
+                    totalLowStockCount={
+                      typeof stats.lowStockCount === 'number' && typeof stats.outOfStockCount === 'number'
+                        ? stats.lowStockCount + stats.outOfStockCount
+                        : undefined
+                    }
+                  />
+                </div>
+              </Suspense>
+            </DeferredSection>
 
             {/* الصف السادس: الأهداف الذكية بعرض كامل */}
-            <Suspense fallback={null}>
-              <div data-declutter="" className="md:col-span-2 xl:col-span-12">
-                <SmartTargets targets={targets} />
-              </div>
-            </Suspense>
+            <DeferredSection
+              className="md:col-span-2 xl:col-span-12"
+              fallback={<div className="h-32 animate-pulse rounded-xl bg-[var(--app-surface)]" />}
+            >
+              <Suspense fallback={null}>
+                <div data-declutter="" className="md:col-span-2 xl:col-span-12">
+                  <SmartTargets targets={targets} />
+                </div>
+              </Suspense>
+            </DeferredSection>
           </div>
         </ContentContainer>
       </div>
