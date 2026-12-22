@@ -211,7 +211,7 @@ export const useAuthStore = create<AuthState>()(
             let profile: Record<string, unknown> | null = null;
 
             const profilePromise = authApi
-              .getProfile(session.user.id)
+              .getProfile(session.user.id, session.user)
               .catch(() => ({ data: null, error: null, isAborted: false }));
             const profileTimeout = new Promise<{ timeout: boolean }>(resolve =>
               setTimeout(() => {

@@ -101,7 +101,10 @@ export const authApi = {
     });
   },
 
-  getProfile: async (userId: string): Promise<ProfileResult> => {
+  getProfile: async (
+    userId: string,
+    hintUser?: { email?: string | null; user_metadata?: Record<string, unknown> | null } | null
+  ): Promise<ProfileResult> => {
     // 1. Check if a request for this user is already in progress
     if (profileRequests.has(userId)) {
       return profileRequests.get(userId)!;
@@ -120,17 +123,26 @@ export const authApi = {
         const { data, error } = rpcResult;
 
         if (!error && data && Object.keys(data).length > 2) {
-          // Fetch email from session as RPC does not return it
-          const { data: authData } = await supabase.auth.getUser();
-          const user = authData?.user ?? null;
+          // Use the already-loaded session user to avoid a redundant /auth/v1/user
+          // network round-trip on startup (which timed out whenever GoTrue was busy).
+          let user = hintUser ?? null;
+          if (!user) {
+            const { data: authData } = await supabase.auth.getUser();
+            user = authData?.user ?? null;
+          }
 
           const firstCompany = Array.isArray(data.companies) && data.companies.length > 0 ? data.companies[0] : null;
 
           const flatData = {
             id: data.id,
             email: user?.email || '',
-            full_name: data.full_name || user?.user_metadata?.full_name || '',
-            avatar_url: data.avatar_url || user?.user_metadata?.avatar_url,
+            full_name:
+              data.full_name ||
+              (typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '') ||
+              '',
+            avatar_url:
+              data.avatar_url ||
+              (typeof user?.user_metadata?.avatar_url === 'string' ? user.user_metadata.avatar_url : null),
             role: firstCompany?.role || 'viewer',
             company_id: firstCompany?.company_id ?? null,
             company_name: firstCompany?.company_name ?? null,
