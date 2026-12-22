@@ -8,6 +8,12 @@ import { summarizeProductBranchAvailability } from '../../inventory/utils/branch
 import { useFeedbackStore } from '../../feedback/store';
 import { logger } from '../../../core/utils/logger';
 import { normalizeArabic } from '../../../core/utils/search';
+import {
+  QUERY_STALE_TIMES,
+  buildQueryScopeMeta,
+  keepPreviousDataIfSameScope,
+  withAbortSignal,
+} from '../../../core/lib/queryHelpers';
 
 /**
  * useProductSelectionTable
@@ -88,29 +94,34 @@ export function useProductSelectionTable({
       sqlSortKey,
       sqlSortDir,
     ],
-    queryFn: async () => {
+    meta: buildQueryScopeMeta(companyId, effectiveBranchId),
+    queryFn: async ({ signal }) => {
       if (!companyId) return [];
 
       try {
         const cleanQuery = normalizeArabic(submittedQuery.trim());
-        const { data, error } = await supabase.rpc('search_inventory_paginated', {
-          p_company_id: companyId,
-          p_term: cleanQuery,
-          p_limit: filterBySelectedBranch ? 100 : 50,
-          p_offset: 0,
-          p_sort_key: sqlSortKey,
-          p_sort_dir: sqlSortDir,
-          ...(effectiveBranchId ? { p_branch_id: effectiveBranchId } : {}),
-        });
+        const { data, error } = await withAbortSignal(
+          supabase.rpc('search_inventory_paginated', {
+            p_company_id: companyId,
+            p_term: cleanQuery,
+            p_limit: filterBySelectedBranch ? 100 : 50,
+            p_offset: 0,
+            p_sort_key: sqlSortKey,
+            p_sort_dir: sqlSortDir,
+            ...(effectiveBranchId ? { p_branch_id: effectiveBranchId } : {}),
+          }),
+          signal
+        );
 
         if (error) {
+          if (signal.aborted) return [];
           logger.warn('useProductSelectionTable', 'RPC search error, falling back:', error.message);
           const fallbackProds = await productService.getProducts(
             companyId,
             1,
             80,
             warehouseId,
-            undefined,
+            signal,
             effectiveBranchId
           );
           const q = submittedQuery.trim().toLowerCase();
@@ -127,13 +138,14 @@ export function useProductSelectionTable({
 
         return productService.mapRawProducts(data ?? [], warehouseId, effectiveBranchId);
       } catch (err) {
+        if (signal.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
         logger.error('useProductSelectionTable', 'Failed to fetch products:', err);
         return [];
       }
     },
-    enabled: isOpen && !!companyId,
-    staleTime: 1000 * 60,
-    placeholderData: prev => prev,
+    enabled: isOpen && Boolean(companyId),
+    staleTime: QUERY_STALE_TIMES.OPERATIONAL,
+    placeholderData: keepPreviousDataIfSameScope(companyId, effectiveBranchId),
   });
 
   // In-stock & explicit branch filter

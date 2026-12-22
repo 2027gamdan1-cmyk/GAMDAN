@@ -21,6 +21,11 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useAuthStore } from '../../auth/store';
 import { productQueryService, type PaginatedProductsResponse } from '../services/productQueryService';
 import { useBranchFilter } from '../../branches/hooks/useBranchFilter';
+import {
+  QUERY_STALE_TIMES,
+  buildQueryScopeMeta,
+  keepPreviousDataIfSameScope,
+} from '../../../core/lib/queryHelpers';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -124,23 +129,28 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
 
   const query = useQuery<ProductsPage>({
     queryKey,
-    queryFn: async (): Promise<ProductsPage> => {
+    meta: buildQueryScopeMeta(companyId, effectiveBranchId),
+    queryFn: async ({ signal }): Promise<ProductsPage> => {
       if (!companyId) return { data: [], totalCount: 0, page, pageSize, totalPages: 0 };
-      return await productQueryService.fetchPaginated(companyId, {
-        page,
-        pageSize,
-        searchTerm: debouncedSearch,
-        sortKey,
-        sortDir,
-        branchId: effectiveBranchId,
-        warehouseId: effectiveWarehouseId,
-        isCore,
-      });
+      return await productQueryService.fetchPaginated(
+        companyId,
+        {
+          page,
+          pageSize,
+          searchTerm: debouncedSearch,
+          sortKey,
+          sortDir,
+          branchId: effectiveBranchId,
+          warehouseId: effectiveWarehouseId,
+          isCore,
+        },
+        signal
+      );
     },
     enabled: Boolean(companyId) && propEnabled,
-    staleTime: 60 * 1000, // 60s - centralized product cache
+    staleTime: QUERY_STALE_TIMES.OPERATIONAL,
     gcTime: 10 * 60 * 1000,
-    placeholderData: prev => prev, // Keep previous data while loading new page (no flicker)
+    placeholderData: keepPreviousDataIfSameScope(companyId, effectiveBranchId),
   });
 
   // ── Prefetch next page (deferred so active page gets 100% bandwidth/DB priority) ──
@@ -161,19 +171,24 @@ export const useProductsPaginated = (options: UseProductsPaginatedOptions = {}) 
       );
       void queryClient.prefetchQuery({
         queryKey: nextKey,
-        queryFn: async (): Promise<ProductsPage> => {
-          return await productQueryService.fetchPaginated(companyId, {
-            page: page + 1,
-            pageSize,
-            searchTerm: debouncedSearch,
-            sortKey,
-            sortDir,
-            branchId: effectiveBranchId,
-            warehouseId: effectiveWarehouseId,
-            isCore,
-          });
+        meta: buildQueryScopeMeta(companyId, effectiveBranchId),
+        queryFn: async ({ signal }): Promise<ProductsPage> => {
+          return await productQueryService.fetchPaginated(
+            companyId,
+            {
+              page: page + 1,
+              pageSize,
+              searchTerm: debouncedSearch,
+              sortKey,
+              sortDir,
+              branchId: effectiveBranchId,
+              warehouseId: effectiveWarehouseId,
+              isCore,
+            },
+            signal
+          );
         },
-        staleTime: 60 * 1000,
+        staleTime: QUERY_STALE_TIMES.OPERATIONAL,
         gcTime: 10 * 60 * 1000,
       });
     }, 800);

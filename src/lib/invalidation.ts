@@ -332,14 +332,18 @@ export function invalidateByPreset(
     return;
   }
 
-  // Single-pass predicate invalidation: traverses the cache once instead of sequential iterations
-  void queryClient.invalidateQueries({
-    predicate: query => {
-      const firstKey = query.queryKey[0];
-      return typeof firstKey === 'string' && uniqueKeys.has(firstKey);
+  // Single-pass predicate invalidation: traverses the cache once instead of sequential iterations.
+  // cancelRefetch: false keeps already in-flight requests from being aborted mid-flight.
+  void queryClient.invalidateQueries(
+    {
+      predicate: query => {
+        const firstKey = query.queryKey[0];
+        return typeof firstKey === 'string' && uniqueKeys.has(firstKey);
+      },
+      refetchType: 'active',
     },
-    refetchType: 'active',
-  });
+    { cancelRefetch: false }
+  );
 }
 
 /**

@@ -141,6 +141,7 @@ export const batchLookupProducts = async (
 export interface FetchRpcPagesOptions<T = Record<string, unknown>> {
   orderColumns?: string[];
   pageSize?: number;
+  signal?: AbortSignal | undefined;
   mapRow?: (row: Record<string, unknown>) => T;
 }
 
@@ -149,14 +150,16 @@ const normalizeRpcPagesOptions = <T>(
 ): {
   orderColumns: string[];
   pageSize: number;
+  signal: AbortSignal | undefined;
   mapRow: ((row: Record<string, unknown>) => T) | undefined;
 } => {
   if (Array.isArray(orderOrOptions)) {
-    return { orderColumns: orderOrOptions, pageSize: 1000, mapRow: undefined };
+    return { orderColumns: orderOrOptions, pageSize: 1000, signal: undefined, mapRow: undefined };
   }
   return {
     orderColumns: orderOrOptions.orderColumns ?? ['party_id'],
     pageSize: orderOrOptions.pageSize ?? 1000,
+    signal: orderOrOptions.signal,
     mapRow: orderOrOptions.mapRow,
   };
 };
@@ -174,6 +177,7 @@ export type RpcCapableClient =
 
 interface RpcPageQueryHandle {
   order?: (col: string, opts: { ascending: boolean }) => unknown;
+  abortSignal?: (signal: AbortSignal) => unknown;
   range?: (from: number, to: number) => Promise<{ data: unknown; error: unknown }>;
 }
 
@@ -184,6 +188,7 @@ const runSingleRpcPage = async (params: {
   orderColumns: string[];
   from: number;
   pageSize: number;
+  signal?: AbortSignal | undefined;
 }): Promise<{ data: unknown; error: unknown }> => {
   let query = (
     params.client as { rpc: (fn: string, a: Record<string, unknown>) => unknown }
@@ -192,6 +197,9 @@ const runSingleRpcPage = async (params: {
     if (typeof query.order === 'function') {
       query = query.order(col, { ascending: true }) as RpcPageQueryHandle;
     }
+  }
+  if (params.signal && typeof query.abortSignal === 'function') {
+    query = query.abortSignal(params.signal) as RpcPageQueryHandle;
   }
   if (typeof query.range === 'function') {
     return await query.range(params.from, params.from + params.pageSize - 1);
@@ -211,12 +219,15 @@ export const fetchAllRpcPages = async <T = Record<string, unknown>>(
   args: Record<string, unknown>,
   orderOrOptions: string[] | FetchRpcPagesOptions<T> = ['party_id']
 ): Promise<{ data: T[]; error: RpcPaginationError | null }> => {
-  const { orderColumns, pageSize, mapRow } = normalizeRpcPagesOptions(orderOrOptions);
+  const { orderColumns, pageSize, signal, mapRow } = normalizeRpcPagesOptions(orderOrOptions);
   const allRows: T[] = [];
   let from = 0;
   let hasMore = true;
 
   while (hasMore) {
+    if (signal?.aborted) {
+      return { data: allRows, error: { name: 'AbortError', message: 'Request aborted' } as RpcPaginationError };
+    }
     const { data, error } = await runSingleRpcPage({
       client,
       fnName,
@@ -224,6 +235,7 @@ export const fetchAllRpcPages = async <T = Record<string, unknown>>(
       orderColumns,
       from,
       pageSize,
+      signal,
     });
 
     if (hasRpcError(error)) {
@@ -247,6 +259,7 @@ export const fetchAllRpcPages = async <T = Record<string, unknown>>(
 export interface FetchQueryPagesOptions {
   pageSize?: number;
   maxPages?: number;
+  signal?: AbortSignal | undefined;
 }
 
 /**
@@ -263,6 +276,9 @@ export const fetchAllQueryPages = async <T>(
   const allRows: T[] = [];
 
   for (let page = 0; page < maxPages; page += 1) {
+    if (options.signal?.aborted) {
+      return { data: allRows, error: new DOMException('Request aborted', 'AbortError') };
+    }
     const from = page * pageSize;
     const to = from + pageSize - 1;
     const { data, error } = await buildPageQuery(from, to);

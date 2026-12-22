@@ -19,6 +19,7 @@ import type { Product } from '../types';
 import { logger } from '../../../core/utils/logger';
 import { normalizeArabic } from '../../../core/utils/search';
 import { optArg } from '@/core/utils/rpcArgs';
+import { withAbortSignal } from '../../../core/lib/queryHelpers';
 
 export interface ProductQueryFilters {
   searchTerm?: string | undefined;
@@ -72,7 +73,8 @@ export const productQueryService = {
    */
   async fetchPaginated(
     companyId: string,
-    filters: ProductQueryFilters = {}
+    filters: ProductQueryFilters = {},
+    signal?: AbortSignal
   ): Promise<PaginatedProductsResponse> {
     if (!companyId) {
       return { data: [], totalCount: 0, page: 1, pageSize: 50, totalPages: 0 };
@@ -94,20 +96,24 @@ export const productQueryService = {
     const cleanTerm = normalizeArabic(searchTerm).trim();
 
     try {
-      const { data, error } = await supabase.rpc('search_inventory_paginated', {
-        p_company_id: companyId,
-        p_term: cleanTerm,
-        p_limit: pageSize,
-        p_offset: offset,
-        p_sort_key: sortKey,
-        p_sort_dir: sortDir,
-        ...(branchId ? { p_branch_id: branchId } : {}),
-        ...optArg('p_is_core', isCore),
-      });
+      const { data, error } = await withAbortSignal(
+        supabase.rpc('search_inventory_paginated', {
+          p_company_id: companyId,
+          p_term: cleanTerm,
+          p_limit: pageSize,
+          p_offset: offset,
+          p_sort_key: sortKey,
+          p_sort_dir: sortDir,
+          ...(branchId ? { p_branch_id: branchId } : {}),
+          ...optArg('p_is_core', isCore),
+        }),
+        signal
+      );
 
       if (error) {
+        if (signal?.aborted) throw error;
         logger.warn('productQueryService', 'search_inventory_paginated error, using service fallback:', error.message);
-        return await this.fetchDirectFallback(companyId, filters);
+        return await this.fetchDirectFallback(companyId, filters, signal);
       }
 
       let products = productService.mapRawProducts(data ?? [], warehouseId, branchId);
@@ -127,8 +133,9 @@ export const productQueryService = {
         totalPages: Math.max(1, totalPages),
       };
     } catch (err) {
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
       logger.error('productQueryService', 'Exception in fetchPaginated:', err);
-      return await this.fetchDirectFallback(companyId, filters);
+      return await this.fetchDirectFallback(companyId, filters, signal);
     }
   },
 
@@ -137,7 +144,8 @@ export const productQueryService = {
    */
   async fetchDirectFallback(
     companyId: string,
-    filters: ProductQueryFilters
+    filters: ProductQueryFilters,
+    signal?: AbortSignal
   ): Promise<PaginatedProductsResponse> {
     const {
       searchTerm = '',
@@ -192,7 +200,7 @@ export const productQueryService = {
     const orderCol = validCols[sortKey] || 'created_at';
     query = query.order(orderCol, { ascending: sortDir === 'asc' }).range(from, to);
 
-    const { data, count, error } = await query;
+    const { data, count, error } = await withAbortSignal(query, signal);
     if (error) throw error;
 
     const products = productService.mapRawProducts(data ?? [], warehouseId, branchId);
@@ -214,30 +222,35 @@ export const productQueryService = {
     companyId: string,
     term: string,
     branchId?: string | null,
-    limit = 30
+    limit = 30,
+    signal?: AbortSignal
   ): Promise<Product[]> {
     if (!companyId || !term.trim()) return [];
     const cleanTerm = normalizeArabic(term).trim();
 
     try {
-      const { data, error } = await supabase.rpc('search_inventory_paginated', {
-        p_company_id: companyId,
-        p_term: cleanTerm,
-        p_limit: limit,
-        p_offset: 0,
-        p_sort_key: 'updated_at',
-        p_sort_dir: 'desc',
-        ...(branchId ? { p_branch_id: branchId } : {}),
-      });
+      const { data, error } = await withAbortSignal(
+        supabase.rpc('search_inventory_paginated', {
+          p_company_id: companyId,
+          p_term: cleanTerm,
+          p_limit: limit,
+          p_offset: 0,
+          p_sort_key: 'updated_at',
+          p_sort_dir: 'desc',
+          ...(branchId ? { p_branch_id: branchId } : {}),
+        }),
+        signal
+      );
 
       if (!error && Array.isArray(data)) {
         return productService.mapRawProducts(data, undefined, branchId);
       }
-    } catch {
+    } catch (err) {
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
       // Fallback
     }
 
-    return productService.getProducts(companyId, 1, limit, undefined, undefined, branchId);
+    return productService.getProducts(companyId, 1, limit, undefined, signal, branchId);
   },
 
   /**

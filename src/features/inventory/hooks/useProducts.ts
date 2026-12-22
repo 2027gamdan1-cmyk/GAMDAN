@@ -400,9 +400,9 @@ export const useSearchProducts = (
   return useQuery({
     queryKey: ['products_search', companyId, normalizedTerm, branchId],
     meta: buildQueryScopeMeta(companyId, branchId),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       companyId !== undefined && companyId !== '' && normalizedTerm.length > 1
-        ? inventoryService.searchProducts(companyId, normalizedTerm, branchId)
+        ? inventoryService.searchProducts(companyId, normalizedTerm, branchId, signal)
         : Promise.resolve([]),
     enabled: isSearchable,
     staleTime: 5 * 60 * 1000,

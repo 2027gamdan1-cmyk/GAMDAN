@@ -41,12 +41,11 @@ describe('shouldRetryQuery (regression guard against 4xx/5xx/timeout retry storm
     expect(shouldRetryQuery(0, { message })).toBe(false);
   });
 
-  it('retries transient network errors up to 3 times', () => {
+  it('retries transient network errors up to 2 times', () => {
     const err = { message: 'Failed to fetch' };
     expect(shouldRetryQuery(0, err)).toBe(true);
     expect(shouldRetryQuery(1, err)).toBe(true);
-    expect(shouldRetryQuery(2, err)).toBe(true);
-    expect(shouldRetryQuery(3, err)).toBe(false);
+    expect(shouldRetryQuery(2, err)).toBe(false);
   });
 
   it('disables automatic retries on mutations to avoid duplicate writes and UI stalls', () => {

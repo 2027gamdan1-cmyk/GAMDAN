@@ -102,29 +102,48 @@ const reportNetworkSuccess = (): void => {
   useConnectionStore.getState().reportSuccess();
 };
 
-// Custom fetch with timeout, bounded retry and circuit breaker
+// Custom fetch with configurable timeout, leak-free AbortSignal merging,
+// bounded idempotent-only retries, and circuit breaker
+const DEFAULT_FETCH_TIMEOUT_MS = 20_000;
+const READ_RPC_PATH_RE =
+  /\/rest\/v1\/rpc\/(get_|report_|list_|calculate_|search_|fetch_|audit_|fn_canonical_)/i;
+
+const resolveRequestTimeoutMs = (headers: HeadersInit | undefined): number => {
+  if (!headers) return DEFAULT_FETCH_TIMEOUT_MS;
+  const raw =
+    typeof (headers as Headers).get === 'function'
+      ? (headers as Headers).get('x-request-timeout-ms')
+      : (headers as Record<string, string | undefined>)['x-request-timeout-ms'];
+  const parsed = raw !== null && raw !== undefined ? Number(raw) : NaN;
+  return Number.isFinite(parsed) && parsed >= 1000 && parsed <= 120_000
+    ? parsed
+    : DEFAULT_FETCH_TIMEOUT_MS;
+};
+
 const customFetch = async (
   url: RequestInfo | URL,
   options: RequestInit = {}
 ): Promise<Response> => {
-  const MAX_RETRIES = 2;
+  // Single transport retry for transient failures; React Query handles higher-level retries
+  // so outages never multiply into 2×3 = 6+ redundant requests.
+  const MAX_RETRIES = 1;
   let lastError: Error | unknown;
 
   const skipRetry = (() => {
     const headers = options.headers;
-    if (headers && typeof (headers as Record<string, string>).has === 'function') {
-      // `Headers` instance
+    if (headers && typeof (headers as Headers).get === 'function') {
       return (headers as Headers).get('x-skip-network-retry') === '1';
     }
     return (headers as Record<string, string> | undefined)?.['x-skip-network-retry'] === '1';
   })();
 
+  const timeoutMs = resolveRequestTimeoutMs(options.headers);
   const method = (options.method ?? 'GET').toUpperCase();
   const urlStr = typeof url === 'string' ? url : (url as URL).toString();
   const isSafeTransientRetry =
     method === 'GET' ||
     method === 'HEAD' ||
-    (method === 'POST' && /\/rest\/v1\/rpc\/(get_|report_|list_|calculate_)/i.test(urlStr));
+    (method === 'POST' && READ_RPC_PATH_RE.test(urlStr));
 
   for (let i = 0; i <= MAX_RETRIES; i++) {
     const timeoutController = new AbortController();
@@ -134,30 +153,32 @@ const customFetch = async (
       } catch {
         /* ignore */
       }
-    }, 45000);
+    }, timeoutMs);
 
-    // Merge signals if options.signal exists
-    const signal = timeoutController.signal;
-    if (options.signal) {
-      // If signal is already aborted, silently bail out
-      if (options.signal.aborted) {
+    // Merge external AbortSignal cleanly and always remove the listener to avoid leaks
+    const externalSignal = options.signal;
+    let onExternalAbort: (() => void) | null = null;
+    if (externalSignal) {
+      if (externalSignal.aborted) {
         clearTimeout(timeoutId);
-        // Return a dummy response instead of throwing to prevent unhandled rejections
-        // This happens during HMR and auth token refresh
         throw new DOMException('Request aborted', 'AbortError');
       }
-      options.signal.addEventListener(
-        'abort',
-        () => {
-          try {
-            timeoutController.abort(options.signal?.reason || 'signal-merge');
-          } catch {
-            /* ignore */
-          }
-        },
-        { once: true }
-      );
+      onExternalAbort = () => {
+        try {
+          timeoutController.abort(externalSignal.reason || 'signal-merge');
+        } catch {
+          /* ignore */
+        }
+      };
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
     }
+
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      if (externalSignal && onExternalAbort) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    };
 
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -166,9 +187,9 @@ const customFetch = async (
 
       const response = await fetch(url, {
         ...options,
-        signal,
+        signal: timeoutController.signal,
       });
-      clearTimeout(timeoutId);
+      cleanup();
 
       if (response.status >= 500) {
         if (response.status === 504) {
@@ -187,7 +208,7 @@ const customFetch = async (
           isSafeTransientRetry &&
           (response.status === 502 || response.status === 503 || response.status === 504)
         ) {
-          const backoff = (i + 1) * 700 + Math.random() * 300;
+          const backoff = (i + 1) * 600 + Math.random() * 250;
           await new Promise(resolve => setTimeout(resolve, backoff));
           continue;
         }
@@ -199,27 +220,21 @@ const customFetch = async (
 
       return response;
     } catch (error: unknown) {
-      clearTimeout(timeoutId);
+      cleanup();
 
       const err = error as Error & { name: string; message: string; reason?: string };
       const isTimeout =
         err.name === 'AbortError' &&
-        (err.message?.includes('timeout') || signal.reason === 'timeout');
+        (err.message?.includes('timeout') || timeoutController.signal.reason === 'timeout');
       if (isTimeout) {
         useConnectionStore.getState().reportTimeout();
       } else if (err.name !== 'AbortError') {
         useConnectionStore.getState().reportFailure();
       }
 
-      // Gracefully handle AbortErrors - these happen during:
-      // 1. Supabase auth token refresh (internal signal abort)
-      // 2. Vite HMR module reloads (component unmount mid-request)
-      // 3. Navigation away during pending requests
+      // Gracefully handle AbortErrors (token refresh, HMR, navigation away)
       if (err.name === 'AbortError') {
-        if (options.signal?.aborted) {
-          throw err;
-        }
-        if (!err.message?.includes('timeout')) {
+        if (externalSignal?.aborted || !isTimeout) {
           throw err;
         }
       }
@@ -246,22 +261,26 @@ const customFetch = async (
         reportNetworkFailure();
       }
 
-      // Retry only while the circuit is closed and the request opted in.
-      if (i < MAX_RETRIES && isNetworkError && !skipRetry && !isCircuitOpen()) {
-        // SECURITY (R-11): never log the request options — they include the
-        // bearer Authorization header, which would be leaked to the browser
-        // console (and any console-capturing extension / Sentry replay).
+      // Retry ONLY idempotent reads/read-only RPCs while the circuit is closed
+      // so a dropped connection never duplicates mutating financial POST requests.
+      if (
+        i < MAX_RETRIES &&
+        isNetworkError &&
+        isSafeTransientRetry &&
+        !skipRetry &&
+        !isCircuitOpen()
+      ) {
         logger.warn(
           'Supabase',
           `Request failed (network instability), retrying ${i + 1}/${MAX_RETRIES}...`,
           {
             attempt: i + 1,
-            url: typeof url === 'string' ? url : (url as URL).toString(),
-            method: options.method ?? 'GET',
+            url: urlStr,
+            method,
           }
         );
 
-        const backoff = Math.pow(2, i) * 1000 + Math.random() * 500;
+        const backoff = Math.pow(2, i) * 700 + Math.random() * 300;
         await new Promise(resolve => setTimeout(resolve, backoff));
         continue;
       }

@@ -59,8 +59,13 @@ export const inventoryService = {
     return productService.getProductsWithStock(companyId, signal);
   },
 
-  searchProducts: async (companyId: string, term: string, branchId?: string | null) => {
-    return productService.searchProducts(companyId, term, branchId);
+  searchProducts: async (
+    companyId: string,
+    term: string,
+    branchId?: string | null,
+    signal?: AbortSignal
+  ) => {
+    return productService.searchProducts(companyId, term, branchId, signal);
   },
 
   getProductById: async (id: string) => {

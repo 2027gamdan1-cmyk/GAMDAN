@@ -65,7 +65,9 @@ export const shouldRetryQuery = (
   const noRetryMessage = NO_RETRY_FRAGMENTS.some(fragment => msg.includes(fragment));
 
   if (noRetryCode || noRetryMessage) return false;
-  return failureCount < 3;
+  // Transport layer (`customFetch`) already performs 1 retry on transient reads;
+  // keep React Query retries capped at 2 so failures resolve quickly.
+  return failureCount < 2;
 };
 
 export const queryClient = new QueryClient({

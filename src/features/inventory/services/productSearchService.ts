@@ -1,6 +1,7 @@
 import { supabase } from '../../../lib/supabaseClient';
 import { logger } from '../../../core/utils/logger';
 import { normalizeArabic } from '../../../core/utils/search';
+import { withAbortSignal } from '../../../core/lib/queryHelpers';
 
 /** Shape returned by the product search RPC — minimal fields for dropdowns/rows. */
 export interface SearchResultStockEntry {
@@ -110,22 +111,26 @@ async function searchProductsFallback(
   companyId: string,
   term: string,
   limit = 50,
-  branchId?: string | null
+  branchId?: string | null,
+  signal?: AbortSignal
 ): Promise<SearchResultProduct[]> {
-  const { data, error } = await supabase
-    .from('products')
-    .select(
-      'id, name_ar, sku, part_number, brand, size, cost_price, purchase_price, sale_price, stock:product_stock(warehouse_id, quantity, warehouses(branch_id, name_ar, location, branches(name, code)))'
-    )
-    .eq('company_id', companyId)
-    .eq('status', 'active')
-    .or(
-      `normalized_search_text.ilike.%${term}%,` +
-        `name_ar.ilike.%${term}%,sku.ilike.%${term}%,` +
-        `part_number.ilike.%${term}%,alternative_numbers.ilike.%${term}%,` +
-        `barcode.ilike.%${term}%`
-    )
-    .limit(limit);
+  const { data, error } = await withAbortSignal(
+    supabase
+      .from('products')
+      .select(
+        'id, name_ar, sku, part_number, brand, size, cost_price, purchase_price, sale_price, stock:product_stock(warehouse_id, quantity, warehouses(branch_id, name_ar, location, branches(name, code)))'
+      )
+      .eq('company_id', companyId)
+      .eq('status', 'active')
+      .or(
+        `normalized_search_text.ilike.%${term}%,` +
+          `name_ar.ilike.%${term}%,sku.ilike.%${term}%,` +
+          `part_number.ilike.%${term}%,alternative_numbers.ilike.%${term}%,` +
+          `barcode.ilike.%${term}%`
+      )
+      .limit(limit),
+    signal
+  );
 
   if (error) return [];
   return (data as unknown as SearchRow[]).map(row => mapSearchRow(row, branchId));
@@ -140,28 +145,34 @@ export const productSearchService = {
   searchProducts: async (
     companyId: string,
     term: string,
-    branchId?: string | null
+    branchId?: string | null,
+    signal?: AbortSignal
   ): Promise<SearchResultProduct[]> => {
     const cleanTerm = normalizeArabic(term).trim();
     try {
-      const { data, error } = await supabase.rpc('search_inventory_paginated', {
-        p_company_id: companyId,
-        p_term: cleanTerm,
-        p_limit: 50,
-        p_offset: 0,
-        p_sort_key: 'updated_at',
-        p_sort_dir: 'desc',
-        ...(branchId ? { p_branch_id: branchId } : {}),
-      });
+      const { data, error } = await withAbortSignal(
+        supabase.rpc('search_inventory_paginated', {
+          p_company_id: companyId,
+          p_term: cleanTerm,
+          p_limit: 50,
+          p_offset: 0,
+          p_sort_key: 'updated_at',
+          p_sort_dir: 'desc',
+          ...(branchId ? { p_branch_id: branchId } : {}),
+        }),
+        signal
+      );
       if (error) {
+        if (signal?.aborted) return [];
         logger.warn('inventory', 'searchProducts RPC error, falling back to ILIKE:', error.message);
-        return await searchProductsFallback(companyId, cleanTerm, 50, branchId);
+        return await searchProductsFallback(companyId, cleanTerm, 50, branchId, signal);
       }
       return (data as unknown as SearchRow[]).map(r => mapSearchRow(r, branchId));
     } catch (err: unknown) {
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) return [];
       const message = err instanceof Error ? err.message : String(err);
       logger.warn('inventory', 'searchProducts failed, using fallback:', message);
-      return searchProductsFallback(companyId, cleanTerm, 50, branchId);
+      return searchProductsFallback(companyId, cleanTerm, 50, branchId, signal);
     }
   },
 
