@@ -192,12 +192,21 @@ const customFetch = async (
       cleanup();
 
       if (response.status >= 500) {
+        const isGatewayError =
+          response.status === 502 || response.status === 503 || response.status === 504;
+
         if (response.status === 504) {
           useConnectionStore.getState().reportTimeout();
-        } else {
+        } else if (isGatewayError) {
           useConnectionStore.getState().reportFailure();
         }
-        reportNetworkFailure();
+
+        // Only open the global network circuit breaker on gateway outages (502/503/504).
+        // SQL/application HTTP 500 (e.g. a single RPC hitting statement_timeout) must NOT
+        // poison unrelated requests or force a 30s outage cascade.
+        if (isGatewayError) {
+          reportNetworkFailure();
+        }
 
         // Retry transient 502/503/504 (e.g., PostgREST PGRST002 schema cache reload)
         // for idempotent GET/read-only RPC calls before surfacing an error to the caller.
@@ -206,7 +215,7 @@ const customFetch = async (
           !skipRetry &&
           !isCircuitOpen() &&
           isSafeTransientRetry &&
-          (response.status === 502 || response.status === 503 || response.status === 504)
+          isGatewayError
         ) {
           const backoff = (i + 1) * 600 + Math.random() * 250;
           await new Promise(resolve => setTimeout(resolve, backoff));

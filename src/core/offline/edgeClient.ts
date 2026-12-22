@@ -465,10 +465,21 @@ export function startEdgeFailoverMonitor(intervalMs = 15_000): () => void {
     }, delayMs);
   };
 
+  const isPublicHttpsWithoutEdge = (): boolean =>
+    window.location.protocol === 'https:' &&
+    !wasEverAvailable &&
+    !hasConfiguredEdgeEndpoint() &&
+    !useConnectionStore.getState().edgeAvailable &&
+    navigator.onLine;
+
   const probe = async (): Promise<void> => {
     clearScheduled();
     if (!active) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (isPublicHttpsWithoutEdge()) {
+      pollingPausedUntilSignal = true;
+      return;
+    }
 
     const health = await edgeClient.checkHealth();
     if (!active) return;

@@ -103,4 +103,30 @@ describe('edgeClient', () => {
     expect(checkSpy).toHaveBeenCalledTimes(2);
     stop();
   });
+
+  it('skips initial /health probe on HTTPS origin when no edge endpoint is configured', async () => {
+    vi.useFakeTimers();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: {
+        ...originalLocation,
+        protocol: 'https:',
+        origin: 'https://alnadari.vercel.app',
+        port: '',
+      },
+    });
+    try {
+      const checkSpy = vi.spyOn(edgeClient, 'checkHealth').mockResolvedValue(null);
+      const stop = startEdgeFailoverMonitor(15_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(checkSpy).not.toHaveBeenCalled();
+      stop();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });
