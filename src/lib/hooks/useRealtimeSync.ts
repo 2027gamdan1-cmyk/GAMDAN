@@ -146,7 +146,6 @@ const REALTIME_SUBSCRIBED_TABLES: readonly string[] = [
   'payments',
   'expenses',
   'journal_entries',
-  'products',
   'product_stock',
   'stock_transfers',
   'parties',
