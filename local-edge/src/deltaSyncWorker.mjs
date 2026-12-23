@@ -365,10 +365,9 @@ export class DeltaSyncWorker {
     this.lastError = null;
     try {
       const outboxResult = await this.replayOutbox();
-      let mirrorResult = null;
-      if (this.mirror.getStats().pendingOutboxCount === 0) {
-        mirrorResult = await this.pullMirrorDelta();
-      }
+      // Always pull mirror deltas to prevent head-of-line blocking when one outbox item awaits retry/review.
+      // pullMirrorDelta() only resets local_delta_* when pendingOutboxCount === 0.
+      const mirrorResult = await this.pullMirrorDelta();
       await this.sendHeartbeat('online');
       return { skipped: false, outboxResult, mirrorResult, stats: this.mirror.getStats() };
     } catch (err) {

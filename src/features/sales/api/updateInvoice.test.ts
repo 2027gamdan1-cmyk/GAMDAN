@@ -34,10 +34,10 @@ describe('invoicesApi.updateInvoice', () => {
       status: 'paid',
     };
 
-    (supabase.rpc as any).mockResolvedValue({
+    vi.mocked(supabase.rpc).mockResolvedValue({
       data: mockResponse,
       error: null,
-    });
+    } as never);
 
     const result = await invoicesApi.updateInvoice({
       invoiceId: 'inv-123',

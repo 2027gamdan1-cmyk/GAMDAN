@@ -1,8 +1,9 @@
 import { type FC, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertOctagon, CheckCircle2, Clock, RefreshCcw } from 'lucide-react';
-import { supabase } from '@/lib/supabaseClient';
+import { getSyncDeadLetterQueue, resolveSyncDeadLetter } from './shieldApi';
 import { useAuthStore } from '@/features/auth/store';
 import { useFeedbackStore } from '@/features/feedback/store';
+import { parseError } from '@/core/utils/errorUtils';
 import type { Database } from '@/core/database.types';
 
 type DeadLetterItem =
@@ -103,16 +104,16 @@ const useDeadLetterController = (
     const seq = ++reqSeqRef.current;
     setIsLoading(true);
     try {
-      const { data, error } = await supabase.rpc('get_sync_dead_letter_queue', {
-        p_company_id: companyId,
-        p_include_resolved: includeResolved,
-        p_limit: 80,
+      const data = await getSyncDeadLetterQueue({
+        companyId,
+        includeResolved,
+        limit: 80,
       });
-      if (error !== null) throw error;
       if (seq === reqSeqRef.current) setItems(data);
-    } catch {
+    } catch (err) {
       if (seq === reqSeqRef.current) {
-        showToast('تعذر تحميل سلة أخطاء المزامنة (يتطلب صلاحية إدارة)', 'error');
+        const parsed = parseError(err);
+        showToast(parsed.message || 'تعذر تحميل سلة أخطاء المزامنة (يتطلب صلاحية إدارة)', 'error');
       }
     } finally {
       if (seq === reqSeqRef.current) setIsLoading(false);
@@ -127,11 +128,15 @@ const useDeadLetterController = (
     if (companyId === '') return;
     setIsBusy(true);
     try {
-      const { error } = await supabase.rpc('resolve_sync_dead_letter', { p_company_id: companyId, p_dead_letter_id: id });
-      if (error !== null) throw error;
+      await resolveSyncDeadLetter({ companyId, deadLetterId: id });
       setItems(prev => (includeResolved ? prev.map(x => (x.id === id ? { ...x, resolved: true } : x)) : prev.filter(x => x.id !== id)));
       showToast('تم إغلاق سجل الخطأ بنجاح', 'success');
-    } catch { showToast('إغلاق السجل متاح للمالك والمسؤول فقط', 'error'); } finally { setIsBusy(false); }
+    } catch (err) {
+      const parsed = parseError(err);
+      showToast(parsed.message || 'إغلاق السجل متاح للمالك والمسؤول فقط', 'error');
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   return { items, isLoading, isBusy, load, resolveItem };

@@ -295,6 +295,19 @@ serve(async req => {
       finalMessages.push({ role: 'user', content: prompt });
     }
     const isMultimodal = hasMultimodalImages(finalMessages);
+    const MAX_TEXT_PAYLOAD_BYTES = 128 * 1024; // 128 KB limit for non-multimodal payloads
+    if (!isMultimodal) {
+      const approxBytes = new TextEncoder().encode(JSON.stringify(finalMessages)).length;
+      if (approxBytes > MAX_TEXT_PAYLOAD_BYTES) {
+        return new Response(
+          JSON.stringify({
+            error: 'Prompt payload exceeds the 128KB limit',
+            code: 'PAYLOAD_TOO_LARGE',
+          }),
+          { status: 413, headers: { ...headers, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
 
     let selectedProvider =
       typeof provider === 'string' && provider.trim()
@@ -613,7 +626,7 @@ serve(async req => {
     console.error('AI Proxy Error:', error);
     return new Response(
       JSON.stringify({
-        error: error.message || 'Internal server error',
+        error: 'Internal server error',
         code: 'INTERNAL_ERROR',
         timestamp: new Date().toISOString(),
       }),

@@ -540,7 +540,7 @@ Deno.serve(async (req: Request) => {
     });
   } catch (error) {
     console.error('[InboundWebhook] Global exception:', error);
-    return json({ error: (error as Error).message }, 500);
+    return json({ error: 'Internal server error' }, 500);
   }
 });
 

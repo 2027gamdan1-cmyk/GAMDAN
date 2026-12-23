@@ -11,6 +11,7 @@ import { loadConfig, loadRuntimeBackupConfig, saveRuntimeBackupConfig } from './
 import { SqliteMirror } from './sqliteMirror.mjs';
 import { DeltaSyncWorker } from './deltaSyncWorker.mjs';
 import { GoogleDriveBackupWorker } from './googleDriveBackupWorker.mjs';
+import { RealtimeTrigger } from './realtimeTrigger.mjs';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -375,11 +376,23 @@ async function main() {
     );
   });
 
-  // Periodic background sync (every 2 minutes by default)
+  // Periodic background sync (every 2 minutes by default — fallback safety net)
   const syncTimer = setInterval(() => {
     void syncWorker.runFullCycle();
   }, config.syncIntervalMs);
   syncTimer.unref?.();
+
+  // Instant Supabase Realtime WebSocket trigger (< 2s debounced sync when online)
+  const realtime = new RealtimeTrigger({
+    supabaseUrl: config.supabaseUrl,
+    anonKey: config.supabaseAnonKey,
+    onChange: () => {
+      void syncWorker.runFullCycle();
+    },
+  });
+  if (realtime.start()) {
+    console.info('[AlNadary Edge] Realtime WebSocket trigger enabled');
+  }
 
   // Check every 60s whether scheduled daily/weekly/monthly backup hour:minute has arrived
   let lastBackupDay = '';
@@ -407,6 +420,7 @@ async function main() {
   const shutdown = () => {
     clearInterval(syncTimer);
     clearInterval(backupTimer);
+    realtime.stop();
     server.close(() => {
       mirror.close();
       process.exit(0);

@@ -629,3 +629,66 @@ test('HTTP routes /outbox/*, /sync/now, /backup/run propagate userId/token, hono
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Offline accounting guards reject negative stock and credit limit overflow', () => {
+  const mirror = new SqliteMirror(':memory:', 'WA');
+  try {
+    mirror.setReference('warehouses', [
+      { id: 'wh-1', name_ar: 'مخزن وائل', is_primary: true, branch_id: 'wa' },
+    ]);
+    mirror.upsertProducts([
+      { id: 'p-guard', name_ar: 'رديتر هايلكس', part_number: '16400-0L010', sale_price: 500 },
+    ]);
+    mirror.upsertStock([{ product_id: 'p-guard', warehouse_id: 'wh-1', quantity: 2 }]);
+    mirror.upsertParties([
+      {
+        id: 'cust-limit',
+        name: 'عميل محدود الائتمان',
+        type: 'customer',
+        credit_limit: 800,
+        balances_json: { SAR: 400 },
+      },
+    ]);
+
+    assert.throws(
+      () =>
+        mirror.enqueueSalesInvoice({
+          p_party_id: 'cust-limit',
+          p_invoice_date: '2026-12-23',
+          p_payment_type: 'cash',
+          p_currency_code: 'SAR',
+          p_exchange_rate: 1,
+          p_items: [{ product_id: 'p-guard', quantity: 3, unit_price: 500, tax_rate: 0 }],
+        }),
+      err => err.statusCode === 422 && String(err.message).includes('غير متوفرة')
+    );
+
+    assert.throws(
+      () =>
+        mirror.enqueueSalesInvoice({
+          p_party_id: 'cust-limit',
+          p_invoice_date: '2026-12-23',
+          p_payment_type: 'credit',
+          p_currency_code: 'SAR',
+          p_exchange_rate: 1,
+          p_paid_amount: 0,
+          p_items: [{ product_id: 'p-guard', quantity: 1, unit_price: 500, tax_rate: 0 }],
+        }),
+      err => err.statusCode === 422 && String(err.message).includes('حد الائتمان')
+    );
+
+    const ok = mirror.enqueueSalesInvoice({
+      p_party_id: 'cust-limit',
+      p_invoice_date: '2026-12-23',
+      p_payment_type: 'credit',
+      p_currency_code: 'SAR',
+      p_exchange_rate: 1,
+      p_paid_amount: 200,
+      p_items: [{ product_id: 'p-guard', quantity: 1, unit_price: 500, tax_rate: 0 }],
+    });
+    assert.match(ok.offline_ref, /^OFF-WA-20261223-0001$/);
+    assert.equal(ok.status, 'offline_queued');
+  } finally {
+    mirror.close();
+  }
+});

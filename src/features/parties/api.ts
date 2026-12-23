@@ -534,6 +534,38 @@ export const partiesApi = {
       p_target_id: targetPartyId,
     });
   },
+
+  getCustomerSegmentationCounts: async (companyId: string) => {
+    const [totalRes, activeRes, vipRes] = await Promise.all([
+      supabase
+        .from('parties')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId)
+        .in('type', ['customer', 'both'])
+        .is('deleted_at', null),
+      supabase
+        .from('parties')
+        .select('id', { count: 'exact', head: true })
+        .eq('company_id', companyId)
+        .in('type', ['customer', 'both'])
+        .is('deleted_at', null)
+        .or('status.eq.active,status.is.null'),
+      supabase
+        .from('party_balances')
+        .select('party_id', { count: 'exact', head: true })
+        .eq('company_id', companyId)
+        .in('type', ['customer', 'both'])
+        .gt('balance', 10000),
+    ]);
+    if (totalRes.error) throw totalRes.error;
+    if (activeRes.error) throw activeRes.error;
+    if (vipRes.error) throw vipRes.error;
+    return {
+      total: totalRes.count ?? 0,
+      active: activeRes.count ?? 0,
+      vip: vipRes.count ?? 0,
+    };
+  },
 };
 
 export { customerApi } from './api/enhanced/customerApi';

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users, UserCheck, Crown } from 'lucide-react';
-import { supabase } from '../../../lib/supabaseClient';
+import { partiesApi } from '../api';
 import { useAuthStore } from '../../auth/store';
 
 interface CustomerSegmentationProps {
@@ -16,32 +16,7 @@ export const CustomerSegmentation: React.FC<CustomerSegmentationProps> = ({ comp
     queryKey: ['customer_segmentation_counts', companyId],
     queryFn: async () => {
       if (!companyId) return { total: 0, active: 0, vip: 0 };
-      const [totalRes, activeRes, vipRes] = await Promise.all([
-        supabase
-          .from('parties')
-          .select('id', { count: 'exact', head: true })
-          .eq('company_id', companyId)
-          .in('type', ['customer', 'both'])
-          .is('deleted_at', null),
-        supabase
-          .from('parties')
-          .select('id', { count: 'exact', head: true })
-          .eq('company_id', companyId)
-          .in('type', ['customer', 'both'])
-          .is('deleted_at', null)
-          .or('status.eq.active,status.is.null'),
-        supabase
-          .from('party_balances')
-          .select('party_id', { count: 'exact', head: true })
-          .eq('company_id', companyId)
-          .in('type', ['customer', 'both'])
-          .gt('balance', 10000),
-      ]);
-      return {
-        total: totalRes.count ?? 0,
-        active: activeRes.count ?? 0,
-        vip: vipRes.count ?? 0,
-      };
+      return partiesApi.getCustomerSegmentationCounts(companyId);
     },
     enabled: Boolean(companyId),
     staleTime: 2 * 60 * 1000,

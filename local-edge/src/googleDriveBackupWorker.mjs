@@ -265,7 +265,8 @@ export class GoogleDriveBackupWorker {
       const filesJson = await filesResp.json();
       const files = Array.isArray(filesJson.files) ? filesJson.files : [];
       for (const file of files) {
-        if (!file.name || !String(file.name).endsWith('.json.gz')) continue;
+        const fName = String(file.name || '');
+        if (!fName || (!fName.endsWith('.json.gz') && !fName.endsWith('.json.gz.enc'))) continue;
         if (/_\d{4}-\d{2}-01_/.test(file.name)) continue;
         const createdMs = file.createdTime ? Date.parse(file.createdTime) : NaN;
         if (Number.isFinite(createdMs) && createdMs < cutoff) {
@@ -446,46 +447,63 @@ export class GoogleDriveBackupWorker {
           callback(null, chunk);
         },
       });
-      const out = fs.createWriteStream(localPath);
-      if (hasEncryption) {
-        const key = crypto
-          .createHash('sha256')
-          .update(String(this.config.backupEncryptionKey), 'utf8')
-          .digest();
-        const iv = crypto.randomBytes(12);
-        const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
-        let headerEmitted = false;
-        const encryptTransform = new Transform({
-          transform(chunk, _encoding, callback) {
-            try {
-              const outChunks = [];
-              if (!headerEmitted) {
-                headerEmitted = true;
-                outChunks.push(Buffer.from('NDARIENC1', 'ascii'), iv);
+      const tmpPath = `${localPath}.tmp`;
+      const out = fs.createWriteStream(tmpPath);
+      try {
+        if (hasEncryption) {
+          const key = crypto
+            .createHash('sha256')
+            .update(String(this.config.backupEncryptionKey), 'utf8')
+            .digest();
+          const iv = crypto.randomBytes(12);
+          const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+          let headerEmitted = false;
+          const encryptTransform = new Transform({
+            transform(chunk, _encoding, callback) {
+              try {
+                const outChunks = [];
+                if (!headerEmitted) {
+                  headerEmitted = true;
+                  outChunks.push(Buffer.from('NDARIENC1', 'ascii'), iv);
+                }
+                const enc = cipher.update(chunk);
+                if (enc.length > 0) outChunks.push(enc);
+                callback(null, Buffer.concat(outChunks));
+              } catch (encErr) {
+                callback(encErr);
               }
-              const enc = cipher.update(chunk);
-              if (enc.length > 0) outChunks.push(enc);
-              callback(null, Buffer.concat(outChunks));
-            } catch (encErr) {
-              callback(encErr);
-            }
-          },
-          flush(callback) {
-            try {
-              const tail = [cipher.final(), cipher.getAuthTag()];
-              if (!headerEmitted) {
-                headerEmitted = true;
-                tail.unshift(Buffer.from('NDARIENC1', 'ascii'), iv);
+            },
+            flush(callback) {
+              try {
+                const tail = [cipher.final(), cipher.getAuthTag()];
+                if (!headerEmitted) {
+                  headerEmitted = true;
+                  tail.unshift(Buffer.from('NDARIENC1', 'ascii'), iv);
+                }
+                callback(null, Buffer.concat(tail));
+              } catch (flushErr) {
+                callback(flushErr);
               }
-              callback(null, Buffer.concat(tail));
-            } catch (flushErr) {
-              callback(flushErr);
-            }
-          },
-        });
-        await pipeline(source, gzip, encryptTransform, hashTap, out);
-      } else {
-        await pipeline(source, gzip, hashTap, out);
+            },
+          });
+          await pipeline(source, gzip, encryptTransform, hashTap, out);
+        } else {
+          await pipeline(source, gzip, hashTap, out);
+        }
+        const fd = fs.openSync(tmpPath, 'r+');
+        try {
+          fs.fsyncSync(fd);
+        } finally {
+          fs.closeSync(fd);
+        }
+        fs.renameSync(tmpPath, localPath);
+      } catch (writeErr) {
+        try {
+          if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+        } catch {
+          // best-effort temp cleanup
+        }
+        throw writeErr;
       }
 
       const compressedBytes = fs.statSync(localPath).size;

@@ -24,7 +24,8 @@ export class SqliteMirror {
   initSchema() {
     this.db.exec(`
       PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
+      PRAGMA synchronous = FULL;
+      PRAGMA busy_timeout = 5000;
       PRAGMA cache_size = -16000;
       PRAGMA temp_store = MEMORY;
       PRAGMA foreign_keys = ON;
@@ -596,7 +597,6 @@ export class SqliteMirror {
 
     const id = crypto.randomUUID();
     const issueDate = String(rpcPayload.p_invoice_date || new Date().toISOString().slice(0, 10));
-    const offlineRef = this.nextOfflineReference(issueDate);
     const now = new Date().toISOString();
     const currency = String(rpcPayload.p_currency_code || 'SAR').toUpperCase();
     const exRate = Number(rpcPayload.p_exchange_rate || 1);
@@ -616,13 +616,64 @@ export class SqliteMirror {
     const effRate = currency === 'YER' && exRate > 1 ? 1 / exRate : exRate > 0 ? exRate : 1;
     const baseTotal = Math.round(docTotal * effRate * 100) / 100;
 
-    const payloadToStore = {
-      ...rpcPayload,
-      p_idempotency_key: idempotencyKey,
-      p_notes: [rpcPayload.p_notes, `[مرجع محلي: ${offlineRef}]`].filter(Boolean).join(' '),
-    };
-
     return this.runInTransaction(() => {
+      // Offline accounting guard #1: block selling below 0 on mirrored stock rows
+      if (rpcPayload.p_allow_negative_stock !== true) {
+        const checkStockStmt = this.db.prepare(
+          'SELECT quantity, local_delta_qty FROM mirror_stock WHERE product_id = ? AND warehouse_id = ?'
+        );
+        for (const item of items) {
+          const whId = item.warehouse_id || defaultWhId;
+          const qty = Math.abs(Number(item.quantity || 0));
+          if (!whId || !item.product_id || qty <= 0) continue;
+          const stockRow = checkStockStmt.get(String(item.product_id), String(whId));
+          if (stockRow) {
+            const avail = Number(stockRow.quantity || 0) + Number(stockRow.local_delta_qty || 0);
+            if (avail - qty < -0.0001) {
+              const err = new Error(
+                `الكمية المطلوبة غير متوفرة محلياً (المتاح: ${avail}، المطلوب: ${qty})`
+              );
+              err.statusCode = 422;
+              throw err;
+            }
+          }
+        }
+      }
+
+      // Offline accounting guard #2: enforce credit_limit on credit sales when configured (> 0)
+      if (!isCash && rpcPayload.p_party_id) {
+        const pRow = this.db
+          .prepare('SELECT name, credit_limit, balances_json, local_delta_sar FROM mirror_parties WHERE id = ?')
+          .get(String(rpcPayload.p_party_id));
+        const limit = Number(pRow?.credit_limit || 0);
+        if (limit > 0) {
+          let serverSar = 0;
+          try {
+            const bObj = JSON.parse(pRow?.balances_json || '{}');
+            serverSar = Number(bObj?.SAR || 0);
+          } catch {
+            serverSar = 0;
+          }
+          const unpaidDoc = Math.max(0, docTotal - Number(rpcPayload.p_paid_amount || 0));
+          const unpaidBase = Math.round(unpaidDoc * effRate * 100) / 100;
+          const projected = serverSar + Number(pRow?.local_delta_sar || 0) + unpaidBase;
+          if (projected > limit + 0.01) {
+            const err = new Error(
+              `تجاوز حد الائتمان للعميل "${pRow?.name || ''}" أوفلاين (المتوقع: ${projected.toFixed(2)}، الحد: ${limit.toFixed(2)})`
+            );
+            err.statusCode = 422;
+            throw err;
+          }
+        }
+      }
+
+      const offlineRef = this.nextOfflineReference(issueDate);
+      const payloadToStore = {
+        ...rpcPayload,
+        p_idempotency_key: idempotencyKey,
+        p_notes: [rpcPayload.p_notes, `[مرجع محلي: ${offlineRef}]`].filter(Boolean).join(' '),
+      };
+
       this.db
         .prepare(
           `INSERT INTO offline_outbox (

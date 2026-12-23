@@ -90,9 +90,10 @@ export const useSystemInitialization = () => {
       void runHealthCheck();
     }, 30000);
 
-    // Run interval checks every 10 minutes
+    // Run interval checks every 10 minutes (skip when tab is hidden)
     const interval = setInterval(
       () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
         void runHealthCheck();
       },
       1000 * 60 * 10

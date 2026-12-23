@@ -218,3 +218,28 @@ export const decideApprovalRequest = async (params: {
   if (error !== null) throw error;
   return data;
 };
+
+export const getSyncDeadLetterQueue = async (params: {
+  companyId: string;
+  includeResolved: boolean;
+  limit?: number;
+}) => {
+  const { data, error } = await supabase.rpc('get_sync_dead_letter_queue', {
+    p_company_id: params.companyId,
+    p_include_resolved: params.includeResolved,
+    p_limit: params.limit ?? 80,
+  });
+  if (error !== null) throw error;
+  return data;
+};
+
+export const resolveSyncDeadLetter = async (params: {
+  companyId: string;
+  deadLetterId: number;
+}) => {
+  const { error } = await supabase.rpc('resolve_sync_dead_letter', {
+    p_company_id: params.companyId,
+    p_dead_letter_id: params.deadLetterId,
+  });
+  if (error !== null) throw error;
+};
