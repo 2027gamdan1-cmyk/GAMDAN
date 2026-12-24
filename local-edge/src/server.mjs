@@ -167,15 +167,38 @@ export function createEdgeServer({ config, mirror, syncWorker, backupWorker }) {
     }
 
     const token = isProtectedApi ? extractBearer(req) : null;
-    const userId =
+    const rawUserId =
       isProtectedApi && req.headers['x-edge-user-id']
         ? String(req.headers['x-edge-user-id'])
         : null;
+    let userId = rawUserId;
     if (token) {
+      let tokenSub = null;
+      const parts = token.split('.');
+      if (parts.length === 3) {
+        try {
+          const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+          if (payload?.sub) tokenSub = String(payload.sub);
+        } catch {
+          tokenSub = null;
+        }
+      }
+      if (tokenSub && rawUserId && tokenSub !== rawUserId) {
+        return sendJson(res, 401, { error: 'user_id_token_mismatch' }, origin, config);
+      }
+      userId = tokenSub || rawUserId;
       syncWorker.setBearerToken(token, userId);
     }
 
     try {
+      if (req.method === 'POST' && pathname === '/auth/clear') {
+        if (config.edgeSharedSecret && !secretAuthorized) {
+          return sendJson(res, 401, { error: 'unauthorized_edge_secret' }, origin, config);
+        }
+        syncWorker.clearBearerToken(userId || null);
+        return sendJson(res, 200, { ok: true }, origin, config);
+      }
+
       if (req.method === 'GET' && pathname === '/health') {
         if (config.edgeSharedSecret && !secretAuthorized) {
           return sendJson(
@@ -341,7 +364,8 @@ export function createEdgeServer({ config, mirror, syncWorker, backupWorker }) {
 
       return sendJson(res, 404, { error: 'not_found' }, origin, config);
     } catch (err) {
-      const status = Number(err?.httpStatus) || (err instanceof SyntaxError ? 400 : 500);
+      const status =
+        Number(err?.httpStatus || err?.statusCode) || (err instanceof SyntaxError ? 400 : 500);
       return sendJson(res, status, { error: err?.message || 'internal_error' }, origin, config);
     }
   });
@@ -351,7 +375,13 @@ export function createEdgeServer({ config, mirror, syncWorker, backupWorker }) {
 
 async function main() {
   const config = loadConfig();
+  if (config.supabaseServiceRoleKey) {
+    console.warn(
+      '[AlNadary Edge SECURITY WARNING] SUPABASE_SERVICE_ROLE_KEY is configured on this machine. Leave it EMPTY on branch shop PCs!'
+    );
+  }
   const mirror = new SqliteMirror(config.sqlitePath, config.branchCode);
+  mirror.assertIdentity(config);
   const syncWorker = new DeltaSyncWorker({ config, mirror });
   const backupWorker = new GoogleDriveBackupWorker({ config, mirror, syncWorker });
 
@@ -391,7 +421,7 @@ async function main() {
     },
   });
   if (realtime.start()) {
-    console.info('[AlNadary Edge] Realtime WebSocket trigger enabled');
+    console.info('[AlNadary Edge] Realtime WebSocket trigger initialized');
   }
 
   // Check every 60s whether scheduled daily/weekly/monthly backup hour:minute has arrived

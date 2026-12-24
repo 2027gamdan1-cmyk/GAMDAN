@@ -301,7 +301,9 @@ export class DeltaSyncWorker {
       offset += pageSize;
     }
 
-    this.mirror.setCheckpoint(entity, serverTime, totalFetched);
+    if (serverTime && !Number.isNaN(Date.parse(serverTime))) {
+      this.mirror.setCheckpoint(entity, serverTime, totalFetched);
+    }
     return totalFetched;
   }
 
@@ -314,8 +316,12 @@ export class DeltaSyncWorker {
     results.recent_invoices = await this.pullEntityPages('recent_invoices');
 
     const stats = this.mirror.getStats();
-    if (stats.pendingOutboxCount === 0) {
+    if (stats.pendingOutboxCount === 0 && stats.failedOutboxCount === 0) {
       this.mirror.resetAllLocalDeltas();
+    }
+    const pulledAny = Object.values(results).some(n => Number(n) > 0);
+    if (pulledAny && typeof this.mirror.checkpoint === 'function') {
+      this.mirror.checkpoint('PASSIVE');
     }
     return results;
   }

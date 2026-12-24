@@ -25,8 +25,19 @@ export class RealtimeTrigger {
     this.reconnectTimer = null;
     this.debounceTimer = null;
     this.stopped = true;
+    this.connected = false;
+    this.lastEventAt = null;
     this.reconnectAttempt = 0;
     this.ref = 1;
+  }
+
+  getStatus() {
+    return {
+      connected: this.connected,
+      lastEventAt: this.lastEventAt,
+      reconnectAttempt: this.reconnectAttempt,
+      stopped: this.stopped,
+    };
   }
 
   getWsUrl() {
@@ -79,6 +90,7 @@ export class RealtimeTrigger {
           ws.close();
           return;
         }
+        this.connected = true;
         this.reconnectAttempt = 0;
         const postgresChanges = WATCHED_TABLES.map(table => ({
           event: '*',
@@ -106,6 +118,7 @@ export class RealtimeTrigger {
         try {
           const msg = JSON.parse(String(event.data || '{}'));
           if (msg.event === 'postgres_changes') {
+            this.lastEventAt = new Date().toISOString();
             const table = msg?.payload?.data?.table;
             this.scheduleSync(table);
           }
@@ -115,6 +128,7 @@ export class RealtimeTrigger {
       });
 
       const handleCloseOrError = () => {
+        this.connected = false;
         this.clearTimers();
         this.ws = null;
         if (!this.stopped) {

@@ -137,6 +137,12 @@ export class SqliteMirror {
         seq_date TEXT PRIMARY KEY,
         last_seq INTEGER NOT NULL DEFAULT 0
       );
+
+      CREATE TABLE IF NOT EXISTS edge_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
     `);
 
     const partyCols = this.db.prepare('PRAGMA table_info(mirror_parties)').all();
@@ -145,6 +151,46 @@ export class SqliteMirror {
     }
     this.ensureFtsRowidAlignment();
     this.recoverStuckSyncing();
+  }
+
+  /**
+   * Locks this SQLite file to a single company/branch/project to prevent cross-branch DB mix-ups.
+   */
+  assertIdentity({ companyId = '', branchId = '', branchCode = '', supabaseUrl = '' } = {}) {
+    const entries = {
+      company_id: String(companyId || '').trim(),
+      branch_id: String(branchId || '').trim(),
+      branch_code: String(branchCode || '').trim().toUpperCase(),
+      supabase_url: String(supabaseUrl || '').trim().replace(/\/+$/, ''),
+    };
+    const getStmt = this.db.prepare('SELECT value FROM edge_meta WHERE key = ?');
+    const setStmt = this.db.prepare(
+      `INSERT INTO edge_meta (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO NOTHING`
+    );
+    const now = new Date().toISOString();
+    for (const [k, expected] of Object.entries(entries)) {
+      if (!expected) continue;
+      const existing = getStmt.get(k)?.value;
+      if (existing && existing !== expected) {
+        throw new Error(
+          `SQLite mirror identity mismatch for "${k}": DB="${existing}", config="${expected}". Refusing to start.`
+        );
+      }
+      if (!existing) {
+        setStmt.run(k, expected, now);
+      }
+    }
+  }
+
+  checkpoint(mode = 'PASSIVE') {
+    const allowed = new Set(['PASSIVE', 'FULL', 'RESTART', 'TRUNCATE']);
+    const safeMode = allowed.has(mode) ? mode : 'PASSIVE';
+    try {
+      this.db.exec(`PRAGMA wal_checkpoint(${safeMode})`);
+    } catch {
+      // Non-fatal: active reader may defer checkpoint until next cycle
+    }
   }
 
   ensureFtsRowidAlignment() {
@@ -179,6 +225,7 @@ export class SqliteMirror {
   }
 
   close() {
+    this.checkpoint('TRUNCATE');
     this.db.close();
   }
 
@@ -582,24 +629,19 @@ export class SqliteMirror {
     const idempotencyKey =
       rpcPayload.p_idempotency_key || `${this.branchCode.toLowerCase()}_inv_${crypto.randomUUID()}`;
 
-    const existing = this.db
-      .prepare('SELECT * FROM offline_outbox WHERE idempotency_key = ?')
-      .get(idempotencyKey);
-    if (existing) {
-      return {
-        id: existing.id,
-        offline_ref: existing.offline_ref,
-        idempotency_key: existing.idempotency_key,
-        status: existing.status,
-        duplicate: true,
-      };
-    }
-
     const id = crypto.randomUUID();
-    const issueDate = String(rpcPayload.p_invoice_date || new Date().toISOString().slice(0, 10));
+    const rawDate = String(rpcPayload.p_invoice_date || new Date().toISOString().slice(0, 10)).trim();
+    const issueDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+      ? rawDate
+      : new Date().toISOString().slice(0, 10);
     const now = new Date().toISOString();
     const currency = String(rpcPayload.p_currency_code || 'SAR').toUpperCase();
-    const exRate = Number(rpcPayload.p_exchange_rate || 1);
+    const exRate = Number(rpcPayload.p_exchange_rate ?? 1);
+    if (currency !== 'SAR' && (!Number.isFinite(exRate) || exRate <= 0)) {
+      const err = new Error(`سعر الصرف غير صالح للعملة ${currency}`);
+      err.httpStatus = 422;
+      throw err;
+    }
     const isCash = (rpcPayload.p_payment_type || 'cash') !== 'credit';
     const items = Array.isArray(rpcPayload.p_items) ? rpcPayload.p_items : [];
     const defaultWhId = this.getDefaultBranchWarehouseId();
@@ -617,23 +659,43 @@ export class SqliteMirror {
     const baseTotal = Math.round(docTotal * effRate * 100) / 100;
 
     return this.runInTransaction(() => {
-      // Offline accounting guard #1: block selling below 0 on mirrored stock rows
+      const existing = this.db
+        .prepare('SELECT * FROM offline_outbox WHERE idempotency_key = ?')
+        .get(idempotencyKey);
+      if (existing) {
+        return {
+          id: existing.id,
+          offline_ref: existing.offline_ref,
+          idempotency_key: existing.idempotency_key,
+          status: existing.status,
+          duplicate: true,
+        };
+      }
+
+      // Offline accounting guard #1: block selling below 0 on mirrored stock rows (aggregated per product+warehouse)
       if (rpcPayload.p_allow_negative_stock !== true) {
-        const checkStockStmt = this.db.prepare(
-          'SELECT quantity, local_delta_qty FROM mirror_stock WHERE product_id = ? AND warehouse_id = ?'
-        );
+        const requiredByKey = new Map();
         for (const item of items) {
           const whId = item.warehouse_id || defaultWhId;
           const qty = Math.abs(Number(item.quantity || 0));
           if (!whId || !item.product_id || qty <= 0) continue;
-          const stockRow = checkStockStmt.get(String(item.product_id), String(whId));
+          const k = `${String(item.product_id)}::${String(whId)}`;
+          const prev = requiredByKey.get(k);
+          if (prev) prev.qty += qty;
+          else requiredByKey.set(k, { productId: String(item.product_id), whId: String(whId), qty });
+        }
+        const checkStockStmt = this.db.prepare(
+          'SELECT quantity, local_delta_qty FROM mirror_stock WHERE product_id = ? AND warehouse_id = ?'
+        );
+        for (const { productId, whId, qty } of requiredByKey.values()) {
+          const stockRow = checkStockStmt.get(productId, whId);
           if (stockRow) {
             const avail = Number(stockRow.quantity || 0) + Number(stockRow.local_delta_qty || 0);
             if (avail - qty < -0.0001) {
               const err = new Error(
                 `الكمية المطلوبة غير متوفرة محلياً (المتاح: ${avail}، المطلوب: ${qty})`
               );
-              err.statusCode = 422;
+              err.httpStatus = 422;
               throw err;
             }
           }
@@ -661,7 +723,7 @@ export class SqliteMirror {
             const err = new Error(
               `تجاوز حد الائتمان للعميل "${pRow?.name || ''}" أوفلاين (المتوقع: ${projected.toFixed(2)}، الحد: ${limit.toFixed(2)})`
             );
-            err.statusCode = 422;
+            err.httpStatus = 422;
             throw err;
           }
         }

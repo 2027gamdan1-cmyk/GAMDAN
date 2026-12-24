@@ -660,7 +660,7 @@ test('Offline accounting guards reject negative stock and credit limit overflow'
           p_exchange_rate: 1,
           p_items: [{ product_id: 'p-guard', quantity: 3, unit_price: 500, tax_rate: 0 }],
         }),
-      err => err.statusCode === 422 && String(err.message).includes('غير متوفرة')
+      err => err.httpStatus === 422 && String(err.message).includes('غير متوفرة')
     );
 
     assert.throws(
@@ -674,7 +674,7 @@ test('Offline accounting guards reject negative stock and credit limit overflow'
           p_paid_amount: 0,
           p_items: [{ product_id: 'p-guard', quantity: 1, unit_price: 500, tax_rate: 0 }],
         }),
-      err => err.statusCode === 422 && String(err.message).includes('حد الائتمان')
+      err => err.httpStatus === 422 && String(err.message).includes('حد الائتمان')
     );
 
     const ok = mirror.enqueueSalesInvoice({
@@ -689,6 +689,112 @@ test('Offline accounting guards reject negative stock and credit limit overflow'
     assert.match(ok.offline_ref, /^OFF-WA-20261223-0001$/);
     assert.equal(ok.status, 'offline_queued');
   } finally {
+    mirror.close();
+  }
+});
+
+test('GM Council hardening: identity lock, aggregated stock, FX guard, HTTP 422, JWT sub check & /auth/clear', async () => {
+  const mirror = new SqliteMirror(':memory:', 'GM');
+  const config = loadConfig({
+    branchCode: 'GM',
+    branchId: '9c2e5d71-3a8f-4b6c-8d24-1e7f0a9b6c58',
+    companyId: '7f3a9c21-5b4e-4d8a-9e12-6c0d3b8a5f47',
+    supabaseUrl: 'https://owiqubhnxeutnsinjsqd.supabase.co',
+    supabaseAnonKey: 'anon-gm',
+    host: '127.0.0.1',
+  });
+  const syncWorker = new DeltaSyncWorker({ config, mirror });
+  const backupWorker = new GoogleDriveBackupWorker({ config, mirror, syncWorker });
+  const server = createEdgeServer({ config, mirror, syncWorker, backupWorker });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+
+  try {
+    // 1. Identity lock refuses cross-branch DB reuse
+    mirror.assertIdentity(config);
+    assert.throws(
+      () =>
+        mirror.assertIdentity({
+          ...config,
+          branchCode: 'WA',
+          branchId: 'd8771318-20f8-4260-9ac6-e40c3378a5e1',
+        }),
+      /identity mismatch/i
+    );
+
+    // 2. Aggregated duplicate-line stock guard
+    mirror.setReference('warehouses', [
+      { id: 'wh-gm', name_ar: 'المحل - غمدان', is_primary: true, branch_id: config.branchId },
+    ]);
+    mirror.upsertProducts([
+      { id: 'p-dup', name_ar: 'فلتر زيت غمدان', part_number: 'GM-FLT-1', sale_price: 30 },
+    ]);
+    mirror.upsertStock([{ product_id: 'p-dup', warehouse_id: 'wh-gm', quantity: 3 }]);
+
+    const overRes = await fetch(`http://127.0.0.1:${port}/outbox/sales-invoice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_invoice_date: '2026-12-24',
+        p_payment_type: 'cash',
+        p_currency_code: 'SAR',
+        p_exchange_rate: 1,
+        p_items: [
+          { product_id: 'p-dup', quantity: 2, unit_price: 30 },
+          { product_id: 'p-dup', quantity: 2, unit_price: 30 },
+        ],
+      }),
+    });
+    assert.equal(overRes.status, 422);
+
+    // 3. Invalid non-SAR exchange rate rejected with HTTP 422
+    const fxRes = await fetch(`http://127.0.0.1:${port}/outbox/sales-invoice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_invoice_date: '2026-12-24',
+        p_payment_type: 'cash',
+        p_currency_code: 'YER',
+        p_exchange_rate: 0,
+        p_items: [{ product_id: 'p-dup', quantity: 1, unit_price: 30 }],
+      }),
+    });
+    assert.equal(fxRes.status, 422);
+
+    // 4. JWT sub mismatch rejected with HTTP 401
+    const fakeHeader = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const fakePayload = Buffer.from(JSON.stringify({ sub: 'user-real-123' })).toString('base64url');
+    const fakeJwt = `${fakeHeader}.${fakePayload}.sigplaceholder1234567890`;
+    const spoofRes = await fetch(`http://127.0.0.1:${port}/mirror/products/search?q=GM`, {
+      headers: {
+        Authorization: `Bearer ${fakeJwt}`,
+        'x-edge-user-id': 'user-spoofed-999',
+      },
+    });
+    assert.equal(spoofRes.status, 401);
+
+    // 5. Valid JWT stores under sub and POST /auth/clear evicts it
+    const okRes = await fetch(`http://127.0.0.1:${port}/mirror/products/search?q=GM`, {
+      headers: {
+        Authorization: `Bearer ${fakeJwt}`,
+        'x-edge-user-id': 'user-real-123',
+      },
+    });
+    assert.equal(okRes.status, 200);
+    assert.ok(syncWorker.userTokens.has('user-real-123'));
+
+    const clearRes = await fetch(`http://127.0.0.1:${port}/auth/clear`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-edge-user-id': 'user-real-123',
+      },
+      body: '{}',
+    });
+    assert.equal(clearRes.status, 200);
+    assert.equal(syncWorker.userTokens.has('user-real-123'), false);
+  } finally {
+    server.close();
     mirror.close();
   }
 });

@@ -49,7 +49,10 @@ export function loadConfig(overrides = {}) {
     EDGE_ROOT_DIR,
     overrides.backupDir || env.BACKUP_DIR || 'C:\\AlNadary_Backups'
   );
-  const distDir = path.resolve(EDGE_ROOT_DIR, overrides.distDir || env.DIST_DIR || '..\\dist');
+  const distDir = path.resolve(
+    EDGE_ROOT_DIR,
+    overrides.distDir || env.DIST_DIR || path.join('..', 'dist')
+  );
 
   return {
     edgeVersion: '1.0.0',
