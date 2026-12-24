@@ -198,7 +198,8 @@ async function fetchAllParties(
   companyId: string,
   typeFilter: string[],
   branchId?: string | null,
-  requestedType: PartyType = 'customer'
+  requestedType: PartyType = 'customer',
+  includeAllBranches = false
 ): Promise<{ data: Array<Record<string, unknown>>; error: PostgrestError | null }> {
   const buildPageQuery = (from: number, includeCount = false) => {
     let query = supabase
@@ -211,10 +212,10 @@ async function fetchAllParties(
       .in('type', typeFilter)
       .is('deleted_at', null);
 
-    // Strict per-branch isolation: prevents Ghamdan/Mohammed/Wael customers from
-    // mixing or appearing duplicated across branches. Company-wide shared suppliers
-    // (branch_id IS NULL) remain visible for supplier/all views.
-    if (branchId) {
+    // Strict per-branch isolation by default: prevents Ghamdan/Mohammed/Wael customers from
+    // mixing or appearing duplicated across branches. Callers may opt in to includeAllBranches
+    // for cross-branch lookup while AR/AP balances remain strictly scoped to branchId.
+    if (branchId && !includeAllBranches) {
       if (requestedType === 'customer' || requestedType === 'employee') {
         query = query.eq('branch_id', branchId);
       } else {
@@ -270,7 +271,12 @@ let partyBalancesBranchRpcUnavailable = false;
 let partyBalancesJsonRpcUnavailable = false;
 
 export const partiesApi = {
-  getParties: async (companyId: string, type: PartyType, branchId?: string | null) => {
+  getParties: async (
+    companyId: string,
+    type: PartyType,
+    branchId?: string | null,
+    includeAllBranches = false
+  ) => {
     // 'all' → جلب جميع الأطراف بغض النظر عن النوع (عملاء وموردين وموظفين)
     const typeFilter =
       type === 'all'
@@ -350,7 +356,7 @@ export const partiesApi = {
     // ⚡ Wave 80: Single RPC call returns BOTH currency breakdown & base balances
     // (fallback to fetchBalances() ONLY if legacy backend doesn't include base_balance).
     const [partiesRes, currencyResult] = await Promise.all([
-      fetchAllParties(companyId, typeFilter, branchId, type),
+      fetchAllParties(companyId, typeFilter, branchId, type, includeAllBranches),
       fetchCurrenciesSafe(),
     ]);
 
@@ -463,18 +469,27 @@ export const partiesApi = {
     companyId: string,
     type: PartyType,
     query: string,
-    _branchId?: string | null
+    branchId?: string | null,
+    includeAllBranches = false
   ) => {
     const sanitized = query.replace(/[%_\\*()]/g, '');
     if (!sanitized.trim()) return { data: [], error: null };
     // 'all' → البحث في جميع الأطراف؛ غير ذلك نشمل 'both' أيضاً
     const typeFilter = type === 'all' ? ['customer', 'supplier', 'both'] : [type, 'both'];
-    const req = supabase
+    let req = supabase
       .from('parties')
       .select('*')
       .eq('company_id', companyId)
       .in('type', typeFilter)
       .is('deleted_at', null);
+
+    if (branchId && !includeAllBranches) {
+      if (type === 'customer' || type === 'employee') {
+        req = req.eq('branch_id', branchId);
+      } else {
+        req = req.or(`branch_id.eq.${branchId},branch_id.is.null`);
+      }
+    }
 
     return await req
       .textSearch('search_vector', sanitized, {
