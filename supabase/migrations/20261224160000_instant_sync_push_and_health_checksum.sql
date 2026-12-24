@@ -86,7 +86,7 @@ GRANT EXECUTE ON FUNCTION public.fn_notify_sync_dispatch() TO service_role;
 
 DROP TRIGGER IF EXISTS trg_notify_sync_dispatch ON public.sync_outbox;
 CREATE TRIGGER trg_notify_sync_dispatch
-  AFTER INSERT OR UPDATE ON public.sync_outbox
+  AFTER INSERT ON public.sync_outbox
   FOR EACH STATEMENT
   EXECUTE FUNCTION public.fn_notify_sync_dispatch();
 

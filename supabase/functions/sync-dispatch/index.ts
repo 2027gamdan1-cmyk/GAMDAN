@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 const SUPABASE_INGEST_RE = /^https:\/\/[a-z0-9-]+\.supabase\.co\/functions\/v1\/sync-ingest$/;
 const BATCH_SIZE = 25;
+const CONCURRENCY = 5;
 
 async function timingSafeEqualStr(a: string, b: string): Promise<boolean> {
   const enc = new TextEncoder();
@@ -86,11 +87,12 @@ Deno.serve(async (req: Request) => {
     let failed = 0;
     let deadLettered = 0;
 
-    for (const ev of events ?? []) {
+    type OutboxEvent = NonNullable<typeof events>[number];
+    const dispatchOne = async (ev: OutboxEvent): Promise<void> => {
       const target = ev.target_ref ? remoteByRef.get(ev.target_ref) : undefined;
       if (!target || !SUPABASE_INGEST_RE.test(target.ingest_url)) {
         failed++;
-        continue;
+        return;
       }
 
       const nextAttempts = (ev.attempts ?? 0) + 1;
@@ -108,7 +110,7 @@ Deno.serve(async (req: Request) => {
             operation: ev.operation,
             payload: ev.payload,
           }),
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(10_000),
         });
 
         if (res.ok) {
@@ -143,7 +145,7 @@ Deno.serve(async (req: Request) => {
           if (dlErr) {
             console.error('[sync-dispatch] failed to insert sync_dead_letter:', dlErr.message);
             failed++;
-            continue;
+            return;
           }
           await admin
             .from('sync_outbox')
@@ -170,7 +172,30 @@ Deno.serve(async (req: Request) => {
           failed++;
         }
       }
+    };
+
+    // Group events by entity:entity_id so updates to the same record stay strictly ordered.
+    const groupsMap = new Map<string, OutboxEvent[]>();
+    for (const ev of events ?? []) {
+      const key = `${ev.entity}:${ev.entity_id}`;
+      const list = groupsMap.get(key);
+      if (list) list.push(ev);
+      else groupsMap.set(key, [ev]);
     }
+    const groups = Array.from(groupsMap.values());
+    let nextGroupIdx = 0;
+
+    const worker = async (): Promise<void> => {
+      while (nextGroupIdx < groups.length) {
+        const group = groups[nextGroupIdx++]!;
+        for (const ev of group) {
+          await dispatchOne(ev);
+        }
+      }
+    };
+
+    const workerCount = Math.min(CONCURRENCY, groups.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
 
     return json({ ok: true, processed: (events ?? []).length, sent, failed, dead_lettered: deadLettered });
   } catch (err) {
